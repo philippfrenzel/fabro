@@ -15,12 +15,13 @@
 
 
 /**
- * What an activity entry is: `message` is assistant text, `thought` is the agent\'s reasoning text.
+ * What an activity entry is: `message` is assistant text, `thought` is the agent\'s reasoning text, `tool_call` is one tool call across its lifecycle.
  */
 
 export const AcpActivityKind = {
     MESSAGE: 'message',
-    THOUGHT: 'thought'
+    THOUGHT: 'thought',
+    TOOL_CALL: 'tool_call'
 } as const;
 
 export type AcpActivityKind = typeof AcpActivityKind[keyof typeof AcpActivityKind];

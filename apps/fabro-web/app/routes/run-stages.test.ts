@@ -1090,6 +1090,47 @@ describe("buildPetriStageActivity for an ACP stage", () => {
     expect(buildChatItems([thought])).toEqual([]);
   });
 
+  test("shows one row per tool call at its first position", () => {
+    const stage = acpStage({
+      acp: {
+        activity: [
+          { kind: "message", session_id: "s", seq: 1, at: AT, text: "Running tests." },
+          {
+            kind: "tool_call",
+            session_id: "s",
+            seq: 2,
+            at: AT,
+            tool_call: { tool_call_id: "t1", title: "Run tests", status: "running", updated_at: AT },
+          },
+          { kind: "message", session_id: "s", seq: 5, at: AT, text: "Still going." },
+        ],
+      },
+    });
+
+    const turns = buildPetriStageActivity([], stage, "agent").turns;
+
+    expect(turns.map((turn) => turn.kind)).toEqual(["system", "assistant", "tool", "assistant"]);
+    expect(turnSummary(turns[2]!)).toBe("Run tests");
+    expect(searchableText(turns[2]!)).toContain("Run tests");
+  });
+
+  test("ACP calls with the same title keep one row each", () => {
+    const call = (id: string, seq: number, status: "completed" | "running") => ({
+      kind: "tool_call" as const,
+      session_id: "s",
+      seq,
+      at: AT,
+      tool_call: { tool_call_id: id, title: "Read src/my-file.rs", status, updated_at: AT },
+    });
+    const stage = acpStage({ prompt: null, acp: { activity: [call("t1", 1, "completed"), call("t2", 2, "running")] } });
+    const turns = buildPetriStageActivity([], stage, "agent").turns;
+
+    const items = groupConsecutiveTools(turns.map((turn, index) => ({ turn, index })));
+
+    expect(items.map((item) => item.kind)).toEqual(["single", "single"]);
+    expect(turnSummary(turns[0]!)).toBe("Read src/my-file.rs");
+  });
+
   test("a Pebble stage in the same run keeps its own turns", () => {
     const items = [
       pebble(1, "AssistantMessage", { text: "from pebble", usage: makeUsage() }),

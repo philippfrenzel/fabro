@@ -402,6 +402,14 @@ fn main() {
         ),
         ("AcpActivity", "fabro_types::AcpActivity", &[]),
         ("AcpActivityKind", "fabro_types::AcpActivityKind", &[]),
+        ("AcpToolCall", "fabro_types::AcpToolCall", &[]),
+        ("AcpToolStatus", "fabro_types::AcpToolStatus", &[]),
+        ("AcpToolContent", "fabro_types::AcpToolContent", &[]),
+        (
+            "AcpToolContentKind",
+            "fabro_types::AcpToolContentKind",
+            &[],
+        ),
         ("LlmOutputKind", "fabro_types::LlmOutputKind", &[]),
         ("PermissionLevel", "fabro_types::PermissionLevel", &[]),
         (

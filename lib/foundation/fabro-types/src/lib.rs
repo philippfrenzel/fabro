@@ -67,7 +67,10 @@ pub mod workflow_path;
 pub mod workflow_version;
 pub mod workflow_version_id;
 
-pub use acp_projection::{AcpActivity, AcpActivityKind, StageAcpProjection};
+pub use acp_projection::{
+    AcpActivity, AcpActivityKind, AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus,
+    StageAcpProjection,
+};
 pub use agent_props::{
     AgentEventProps, AgentSessionActivatedProps, AgentToolsAvailableProps, CODING_EVENT_NAMES,
     SessionCapability, StagePromptProps, coding_event_name, is_coding_event_name,

@@ -5,9 +5,14 @@ use std::any::{TypeId, type_name};
 
 use fabro_api::types::{
     AcpActivity as ApiAcpActivity, AcpActivityKind as ApiAcpActivityKind,
+    AcpToolCall as ApiAcpToolCall, AcpToolContent as ApiAcpToolContent,
+    AcpToolContentKind as ApiAcpToolContentKind, AcpToolStatus as ApiAcpToolStatus,
     StageAcpProjection as ApiStageAcpProjection,
 };
-use fabro_types::{AcpActivity, AcpActivityKind, StageAcpProjection, StageProjection};
+use fabro_types::{
+    AcpActivity, AcpActivityKind, AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus,
+    StageAcpProjection, StageProjection,
+};
 use serde_json::json;
 
 #[test]
@@ -15,6 +20,73 @@ fn acp_projection_reuses_canonical_types() {
     assert_same_type::<ApiStageAcpProjection, StageAcpProjection>();
     assert_same_type::<ApiAcpActivity, AcpActivity>();
     assert_same_type::<ApiAcpActivityKind, AcpActivityKind>();
+    assert_same_type::<ApiAcpToolCall, AcpToolCall>();
+    assert_same_type::<ApiAcpToolStatus, AcpToolStatus>();
+    assert_same_type::<ApiAcpToolContent, AcpToolContent>();
+    assert_same_type::<ApiAcpToolContentKind, AcpToolContentKind>();
+}
+
+#[test]
+fn acp_tool_call_activity_matches_openapi_json_shape() {
+    let value = json!({
+        "kind": "tool_call",
+        "session_id": "sess-1",
+        "seq": 4,
+        "at": "2026-12-12T10:00:02Z",
+        "tool_call": {
+            "tool_call_id": "call-1",
+            "title": "Run tests",
+            "tool_kind": "execute",
+            "status": "failed",
+            "raw_input": { "command": "cargo test" },
+            "raw_output": "exit 1",
+            "content": [
+                { "kind": "text", "text": "1 failed" },
+                { "kind": "diff", "path": "src/a.rs", "old_text": "a", "new_text": "b" }
+            ],
+            "truncated": true,
+            "updated_at": "2026-12-12T10:00:09Z"
+        }
+    });
+
+    let entry: AcpActivity = serde_json::from_value(value.clone()).unwrap();
+    let call = entry.tool_call.as_ref().unwrap();
+    assert_eq!(entry.kind, AcpActivityKind::ToolCall);
+    assert_eq!(call.status, AcpToolStatus::Failed);
+    assert_eq!(call.content[1].kind, AcpToolContentKind::Diff);
+    assert_eq!(serde_json::to_value(&entry).unwrap(), value);
+}
+
+/// A call that reported only its id carries the required fields and
+/// nothing else.
+#[test]
+fn a_bare_acp_tool_call_serializes_only_its_required_fields() {
+    let call = AcpToolCall::new("call-1", "2026-12-12T10:00:02Z".parse().unwrap());
+    assert_eq!(
+        serde_json::to_value(&call).unwrap(),
+        json!({
+            "tool_call_id": "call-1",
+            "status": "pending",
+            "updated_at": "2026-12-12T10:00:02Z"
+        })
+    );
+}
+
+#[test]
+fn acp_tool_statuses_match_openapi_values() {
+    for (value, status, terminal) in [
+        ("pending", AcpToolStatus::Pending, false),
+        ("running", AcpToolStatus::Running, false),
+        ("completed", AcpToolStatus::Completed, true),
+        ("failed", AcpToolStatus::Failed, true),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<AcpToolStatus>(json!(value)).unwrap(),
+            status
+        );
+        assert_eq!(serde_json::to_value(status).unwrap(), json!(value));
+        assert_eq!(status.is_terminal(), terminal);
+    }
 }
 
 #[test]
@@ -49,6 +121,7 @@ fn acp_activity_kinds_match_openapi_values() {
     for (value, kind) in [
         ("message", AcpActivityKind::Message),
         ("thought", AcpActivityKind::Thought),
+        ("tool_call", AcpActivityKind::ToolCall),
     ] {
         assert_eq!(
             serde_json::from_value::<AcpActivityKind>(json!(value)).unwrap(),

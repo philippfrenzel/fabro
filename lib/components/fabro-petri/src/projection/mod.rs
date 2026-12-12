@@ -25,7 +25,7 @@
 //! milliseconds from the run's creation to the stage's `visit.started`,
 //! plus one, which is the same however the records were delivered.
 
-mod acp;
+pub(crate) mod acp;
 mod coordinator;
 mod engine;
 mod model;

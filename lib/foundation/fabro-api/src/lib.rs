@@ -37,8 +37,9 @@ pub mod types {
         BlockedReason, FailureReason, PendingReason, RunControlAction, RunStatus, SuccessReason,
     };
     pub use fabro_types::{
-        AcpActivity, AcpActivityKind, AgentEventProps, AgentSessionActivatedProps,
-        AgentToolsAvailableProps, ArtifactSource, AskFabro, AuthMethod, AutomationRef, BlobHash,
+        AcpActivity, AcpActivityKind, AcpToolCall, AcpToolContent, AcpToolContentKind,
+        AcpToolStatus, AgentEventProps, AgentSessionActivatedProps, AgentToolsAvailableProps,
+        ArtifactSource, AskFabro, AuthMethod, AutomationRef, BlobHash,
         CommandTermination, Conclusion, ContextWindowBreakdownItem, ContextWindowCategory,
         ContextWindowCountMethod, ContextWindowSnapshot, ContextWindowStaleness,
         ContextWindowWarning, CreateVariableRequest, DiffStats, DiffSummary, DirtyStatus,

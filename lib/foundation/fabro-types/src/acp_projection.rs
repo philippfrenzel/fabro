@@ -38,6 +38,8 @@ pub enum AcpActivityKind {
     Message,
     /// The agent's reasoning text.
     Thought,
+    /// One tool call across its lifecycle.
+    ToolCall,
 }
 
 /// One entry of an ACP stage's activity. A `message` or `thought` entry is
@@ -57,6 +59,9 @@ pub struct AcpActivity {
     /// The group's text, for `message` and `thought` entries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text:       Option<String>,
+    /// The call, for a `tool_call` entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call:  Option<AcpToolCall>,
 }
 
 impl AcpActivity {
@@ -75,6 +80,164 @@ impl AcpActivity {
             seq,
             at,
             text: Some(text.into()),
+            tool_call: None,
+        }
+    }
+
+    /// A tool call at the position of its first update.
+    #[must_use]
+    pub fn tool_call(
+        session_id: impl Into<String>,
+        seq: u64,
+        at: DateTime<Utc>,
+        tool_call: AcpToolCall,
+    ) -> Self {
+        Self {
+            kind: AcpActivityKind::ToolCall,
+            session_id: session_id.into(),
+            seq,
+            at,
+            text: None,
+            tool_call: Some(tool_call),
+        }
+    }
+}
+
+/// Where a tool call stands. `Completed` and `Failed` are terminal.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AcpToolStatus {
+    /// Reported, not yet running; also a call that has reported no status.
+    #[default]
+    Pending,
+    /// The agent reported the call in progress.
+    Running,
+    /// The call finished and the agent reported success.
+    Completed,
+    /// The call finished and the agent reported an error.
+    Failed,
+}
+
+impl AcpToolStatus {
+    /// Whether the call has finished, either way.
+    #[must_use]
+    pub fn is_terminal(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed)
+    }
+}
+
+/// One tool call of an ACP session, folded from its sparse updates.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AcpToolCall {
+    /// The call's id, unique within its ACP session.
+    pub tool_call_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title:        Option<String>,
+    /// The agent's category for the tool (`read`, `edit`, `execute`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_kind:    Option<String>,
+    pub status:       AcpToolStatus,
+    /// The reported input, bounded to the projection's per-field limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_input:    Option<serde_json::Value>,
+    /// The reported output, bounded like `raw_input`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_output:   Option<serde_json::Value>,
+    /// The text and diff content of the latest update that carried content.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub content:      Vec<AcpToolContent>,
+    /// Whether a detail was cut to the per-field limit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated:    bool,
+    /// When the call's latest update was recorded.
+    pub updated_at:   DateTime<Utc>,
+}
+
+impl AcpToolCall {
+    /// A call that has reported nothing but its id.
+    #[must_use]
+    pub fn new(tool_call_id: impl Into<String>, at: DateTime<Utc>) -> Self {
+        Self {
+            tool_call_id: tool_call_id.into(),
+            title:        None,
+            tool_kind:    None,
+            status:       AcpToolStatus::default(),
+            raw_input:    None,
+            raw_output:   None,
+            content:      Vec::new(),
+            truncated:    false,
+            updated_at:   at,
+        }
+    }
+}
+
+/// What a tool content item is.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AcpToolContentKind {
+    Text,
+    Diff,
+}
+
+/// One piece of content a tool call produced: text, or one file's diff.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AcpToolContent {
+    pub kind:     AcpToolContentKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text:     Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path:     Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_text: Option<String>,
+}
+
+impl AcpToolContent {
+    #[must_use]
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            kind:     AcpToolContentKind::Text,
+            text:     Some(text.into()),
+            path:     None,
+            old_text: None,
+            new_text: None,
+        }
+    }
+
+    #[must_use]
+    pub fn diff(path: impl Into<String>, old_text: Option<String>, new_text: String) -> Self {
+        Self {
+            kind: AcpToolContentKind::Diff,
+            text: None,
+            path: Some(path.into()),
+            old_text,
+            new_text: Some(new_text),
         }
     }
 }

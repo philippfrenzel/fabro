@@ -6,7 +6,7 @@
 ## Stage activity
 
 - [x] 1. Read ACP messages in stage Chat and Thread.
-- [ ] 2. Inspect an ACP tool call across its lifecycle.
+- [x] 2. Inspect an ACP tool call across its lifecycle.
 - [ ] Checkpoint. Verify the API build, web typecheck, ACP/Pebble activity replay and cursor-preserving refresh path.
 
 ## Stage plan and consumption

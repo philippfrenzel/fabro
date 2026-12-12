@@ -1,6 +1,7 @@
 //! Petri's ACP progress envelopes folded into their stage
 //! (`StageProjection.acp`): the agent's messages and thoughts as display
-//! groups, in the order they were recorded.
+//! groups and each tool call as one entry patched in place, in the order
+//! they were first recorded.
 //!
 //! A stage is one firing of one execution, so the stage an envelope belongs
 //! to is the recording event's `(execution, firing)`, never the envelope's
@@ -15,7 +16,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use fabro_types::{AcpActivity, StageAcpProjection};
+use fabro_types::{AcpActivity, AcpToolCall, StageAcpProjection};
 use petri_execution::ExecutionId;
 use petri_execution::events::RunEvent;
 use serde::{Deserialize, Serialize};
@@ -163,14 +164,41 @@ fn apply(
             }
             *text_open = true;
         }
+        AcpUpdate::ToolCall(patch) => {
+            // A call is its session's: another session may reuse the id.
+            let known = acp.activity.iter_mut().find_map(|entry| {
+                if entry.session_id != envelope.session_id {
+                    return None;
+                }
+                entry
+                    .tool_call
+                    .as_mut()
+                    .filter(|call| call.tool_call_id == patch.tool_call_id)
+            });
+            if let Some(call) = known {
+                patch.apply_to(call, at);
+            } else {
+                let mut call = AcpToolCall::new(patch.tool_call_id.clone(), at);
+                patch.apply_to(&mut call, at);
+                acp.activity.push(AcpActivity::tool_call(
+                    envelope.session_id.clone(),
+                    envelope.seq,
+                    at,
+                    call,
+                ));
+            }
+            *text_open = false;
+        }
         AcpUpdate::Other => {}
     }
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use fabro_store::platform_records::{PlatformRecord, RunCreatedRecord, StoredPlatformRecord};
-    use fabro_types::{AcpActivityKind, StageId, test_support as types_support};
+    use fabro_types::{
+        AcpActivityKind, AcpToolContent, AcpToolStatus, StageId, test_support as types_support,
+    };
     use petri_execution::StoredEngineRecord;
     use petri_execution::events::{
         Context, EventId, EventSource, NodeRef, Record, RecordOrigin, Subject,
@@ -185,7 +213,7 @@ pub(super) mod tests {
 
     /// A run with one agent stage per `(execution, firing)` given, every
     /// one named `build` and started.
-    pub(in super::super) fn view_with_stages(firings: &[(u64, u64)]) -> RunView {
+    pub(crate) fn view_with_stages(firings: &[(u64, u64)]) -> RunView {
         let mut view = RunView::new();
         let created = StoredPlatformRecord {
             seq:         1,
@@ -227,7 +255,7 @@ pub(super) mod tests {
     }
 
     /// An engine record's own event, as the projector hands it to the fold.
-    pub(in super::super) fn engine_event(
+    pub(crate) fn engine_event(
         execution: u64,
         firing: u64,
         attempt: u32,
@@ -261,7 +289,7 @@ pub(super) mod tests {
     }
 
     /// One recorded ACP exchange of `(execution, firing)` at `attempt`.
-    pub(in super::super) fn acp_event(
+    pub(crate) fn acp_event(
         (execution, firing): (u64, u64),
         attempt: u32,
         recorded_at: u64,
@@ -286,7 +314,7 @@ pub(super) mod tests {
         )
     }
 
-    pub(in super::super) fn step_started(
+    pub(crate) fn step_started(
         (execution, firing): (u64, u64),
         attempt: u32,
         recorded_at: u64,
@@ -297,7 +325,7 @@ pub(super) mod tests {
         })
     }
 
-    pub(in super::super) fn step_finished(
+    pub(crate) fn step_finished(
         (execution, firing): (u64, u64),
         attempt: u32,
         recorded_at: u64,
@@ -310,7 +338,7 @@ pub(super) mod tests {
         })
     }
 
-    pub(in super::super) fn chunk(session: &str, seq: u64, kind: &str, text: &str) -> Value {
+    pub(crate) fn chunk(session: &str, seq: u64, kind: &str, text: &str) -> Value {
         json!({
             "session_id": session,
             "seq": seq,
@@ -322,13 +350,13 @@ pub(super) mod tests {
         })
     }
 
-    pub(in super::super) fn fold_all(view: &mut RunView, events: &[RunEvent]) {
+    pub(crate) fn fold_all(view: &mut RunView, events: &[RunEvent]) {
         for (index, event) in events.iter().enumerate() {
             view.fold(&Item::Petri(event), index as u64 + 2);
         }
     }
 
-    pub(in super::super) fn acp_of(view: &RunView, label: &str) -> Option<StageAcpProjection> {
+    pub(crate) fn acp_of(view: &RunView, label: &str) -> Option<StageAcpProjection> {
         let stage_id: StageId = label.parse().expect("a stage id");
         view.projection()
             .expect("the run was created")
@@ -527,6 +555,139 @@ pub(super) mod tests {
             1,
             "second"
         )]);
+    }
+
+    fn tool(session: &str, seq: u64, update: &Value) -> Value {
+        json!({
+            "session_id": session,
+            "seq": seq,
+            "tool_call_id": update["toolCallId"],
+            "method": "session/update",
+            "update": update,
+        })
+    }
+
+    fn calls(acp: &StageAcpProjection) -> Vec<&AcpToolCall> {
+        acp.activity
+            .iter()
+            .filter_map(|entry| entry.tool_call.as_ref())
+            .collect()
+    }
+
+    /// A call is one entry at the position of its first update; later
+    /// sparse updates patch it in place and keep what they omit.
+    #[test]
+    fn a_tool_call_updates_in_place_at_its_first_position() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_message_chunk", "I will ")),
+            acp_event(STAGE, 1, 3_001, &tool("s", 2, &json!({
+                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
+                "kind": "execute", "status": "pending", "rawInput": { "command": "cargo test" },
+            }))),
+            acp_event(STAGE, 1, 3_002, &chunk("s", 3, "agent_message_chunk", "wait.")),
+            acp_event(STAGE, 1, 3_003, &tool("s", 4, &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "in_progress",
+            }))),
+            acp_event(STAGE, 1, 3_004, &tool("s", 5, &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+                "rawOutput": "ok",
+                "content": [
+                    { "type": "content", "content": { "type": "text", "text": "3 passed" } },
+                ],
+            }))),
+            acp_event(STAGE, 1, 3_005, &chunk("s", 6, "agent_message_chunk", "Done.")),
+        ]);
+
+        let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
+        let kinds: Vec<AcpActivityKind> = acp.activity.iter().map(|entry| entry.kind).collect();
+        assert_eq!(kinds, vec![
+            AcpActivityKind::Message,
+            AcpActivityKind::ToolCall,
+            AcpActivityKind::Message,
+            AcpActivityKind::Message,
+        ]);
+        assert_eq!(acp.activity[1].seq, 2);
+        assert_eq!(acp.activity[1].at, millis(3_001));
+        let call = calls(&acp)[0];
+        assert_eq!(call.status, AcpToolStatus::Completed);
+        assert_eq!(call.title.as_deref(), Some("Run tests"));
+        assert_eq!(call.tool_kind.as_deref(), Some("execute"));
+        assert_eq!(call.raw_input, Some(json!({ "command": "cargo test" })));
+        assert_eq!(call.raw_output, Some(json!("ok")));
+        assert_eq!(call.content, vec![AcpToolContent::text("3 passed")]);
+        assert_eq!(call.updated_at, millis(3_004));
+        // The tool and its updates each closed the text group around them.
+        assert_eq!(acp.activity[0].text.as_deref(), Some("I will "));
+        assert_eq!(acp.activity[2].text.as_deref(), Some("wait."));
+        assert_eq!(acp.activity[3].text.as_deref(), Some("Done."));
+    }
+
+    /// A call first seen in an update, already finished, is a call; a
+    /// failed call keeps its failure; a repeated terminal update is one
+    /// entry.
+    #[test]
+    fn a_completion_first_and_a_failed_call_are_kept() {
+        let done = acp_event(STAGE, 1, 3_000, &tool("s", 1, &json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+            "title": "Read a.rs",
+        })));
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            done.clone(),
+            done,
+            acp_event(STAGE, 1, 3_001, &tool("s", 2, &json!({
+                "sessionUpdate": "tool_call", "toolCallId": "t2", "kind": "execute",
+            }))),
+            acp_event(STAGE, 1, 3_002, &tool("s", 3, &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t2", "status": "failed",
+                "rawOutput": { "error": "exit 1" },
+            }))),
+        ]);
+
+        let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
+        let calls = calls(&acp);
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].status, AcpToolStatus::Completed);
+        assert_eq!(calls[0].title.as_deref(), Some("Read a.rs"));
+        assert_eq!(calls[1].status, AcpToolStatus::Failed);
+        assert_eq!(calls[1].tool_kind.as_deref(), Some("execute"));
+        assert_eq!(calls[1].raw_output, Some(json!({ "error": "exit 1" })));
+    }
+
+    /// Two sessions of one attempt reuse a call id without sharing a call,
+    /// and a permission exchange alone makes no call.
+    #[test]
+    fn a_call_id_is_scoped_to_its_session() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_000, &json!({
+                "session_id": "a", "seq": 1, "tool_call_id": "t1",
+                "method": "session/request_permission",
+                "params": { "toolCall": { "toolCallId": "t1", "title": "rm -rf" } },
+                "outcome": { "outcome": "selected", "optionId": "allow" },
+            })),
+        ]);
+        assert_eq!(acp_of(&view, "build@1"), None);
+
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_001, &tool("a", 2, &json!({
+                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "first",
+            }))),
+            acp_event(STAGE, 1, 3_002, &tool("b", 1, &json!({
+                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "second",
+            }))),
+            acp_event(STAGE, 1, 3_003, &tool("a", 3, &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+            }))),
+        ]);
+        let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
+        let calls = calls(&acp);
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].title.as_deref(), Some("first"));
+        assert_eq!(calls[0].status, AcpToolStatus::Completed);
+        assert_eq!(calls[1].title.as_deref(), Some("second"));
+        assert_eq!(calls[1].status, AcpToolStatus::Pending);
     }
 
     /// A stage without ACP activity keeps no fold state, and state stored

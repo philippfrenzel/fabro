@@ -16,6 +16,9 @@
 // May contain unused imports in some cases
 // @ts-ignore
 import type { AcpActivityKind } from './acp-activity-kind';
+// May contain unused imports in some cases
+// @ts-ignore
+import type { AcpToolCall } from './acp-tool-call';
 
 /**
  * One entry of an ACP stage\'s activity. A `message` or `thought` entry is a display group: the consecutive text chunks one ACP session sent as the same speaker, appended in order with their whitespace intact. A change of session or speaker, a tool call or a plan closes the group; a usage update does not. The agent reports no message or turn boundary, so a group is not a turn. Clients should ignore entries whose `kind` they do not recognize.
@@ -38,4 +41,5 @@ export interface AcpActivity {
      * The group\'s text, for `message` and `thought` entries. Thought text is the agent\'s reasoning; show it only on request.
      */
     'text'?: string | null;
+    'tool_call'?: AcpToolCall | null;
 }

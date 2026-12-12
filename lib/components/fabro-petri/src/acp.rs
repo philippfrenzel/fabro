@@ -17,12 +17,19 @@
 //! request, an unknown update, a content block that is not text) is
 //! [`AcpUpdate::Other`], never an error.
 
-use fabro_types::AcpActivityKind;
+use chrono::{DateTime, Utc};
+use fabro_types::{AcpActivityKind, AcpToolCall, AcpToolContent, AcpToolStatus};
 use serde_json::Value;
 
 /// The `kind` of the progress payload Petri records ACP exchanges under. A
 /// test holds it to the constant the Attractor steps export.
 pub const ENVELOPE_KIND: &str = "acp";
+
+/// The most bytes of one tool detail (the input, the output, one content
+/// text) the projection keeps. A stage's projection is rewritten on every
+/// fold pass and served whole, so a tool that prints megabytes must not
+/// ride in it; the whole value stays in the run's event stream.
+pub const TOOL_DETAIL_LIMIT: usize = 16 * 1024;
 
 /// One recorded ACP exchange, with the identity Petri stamped on it.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,10 +54,58 @@ pub enum AcpUpdate {
         speaker: AcpActivityKind,
         text:    String,
     },
+    /// A `tool_call` or `tool_call_update`: the fields this update carried
+    /// for its call.
+    ToolCall(Box<AcpToolPatch>),
     /// An exchange Fabro does not project: a permission request, another
     /// ACP method, an unknown update or an unsupported content block. Its
     /// record stays in the run's event stream.
     Other,
+}
+
+/// One sparse update of a tool call. `None` is a field the update did not
+/// carry, which keeps what an earlier update reported.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AcpToolPatch {
+    pub tool_call_id: String,
+    pub title:        Option<String>,
+    pub tool_kind:    Option<String>,
+    pub status:       Option<AcpToolStatus>,
+    pub raw_input:    Option<Value>,
+    pub raw_output:   Option<Value>,
+    /// The update's text and diff content, when it carried a content list.
+    pub content:      Option<Vec<AcpToolContent>>,
+    /// Whether a detail of this update was cut to [`TOOL_DETAIL_LIMIT`].
+    pub truncated:    bool,
+}
+
+impl AcpToolPatch {
+    /// Apply the update to its call: every field it carries replaces the
+    /// call's, every field it omits is retained. A call first seen in an
+    /// update starts from [`AcpToolCall::new`], so the same merge serves a
+    /// `tool_call` and a `tool_call_update` in either order.
+    pub fn apply_to(&self, call: &mut AcpToolCall, at: DateTime<Utc>) {
+        if let Some(title) = &self.title {
+            call.title = Some(title.clone());
+        }
+        if let Some(kind) = &self.tool_kind {
+            call.tool_kind = Some(kind.clone());
+        }
+        if let Some(status) = self.status {
+            call.status = status;
+        }
+        if let Some(input) = &self.raw_input {
+            call.raw_input = Some(input.clone());
+        }
+        if let Some(output) = &self.raw_output {
+            call.raw_output = Some(output.clone());
+        }
+        if let Some(content) = &self.content {
+            call.content.clone_from(content);
+        }
+        call.truncated |= self.truncated;
+        call.updated_at = at;
+    }
 }
 
 /// Decode a `step.progress.recorded` custom payload as an ACP envelope.
@@ -85,6 +140,11 @@ fn decode_update(update: &Value) -> AcpUpdate {
     match update.get("sessionUpdate").and_then(Value::as_str) {
         Some("agent_message_chunk") => text_chunk(AcpActivityKind::Message, update),
         Some("agent_thought_chunk") => text_chunk(AcpActivityKind::Thought, update),
+        Some("tool_call" | "tool_call_update") => {
+            tool_patch(update).map_or(AcpUpdate::Other, |patch| {
+                AcpUpdate::ToolCall(Box::new(patch))
+            })
+        }
         _ => AcpUpdate::Other,
     }
 }
@@ -106,6 +166,116 @@ fn text_chunk(speaker: AcpActivityKind, update: &Value) -> AcpUpdate {
         },
         _ => AcpUpdate::Other,
     }
+}
+
+/// A tool update's fields. `None` when it names no call. The running wire
+/// status is `in_progress`; a status Fabro does not know leaves the call's
+/// status where it was, like any other unrecognized metadata.
+fn tool_patch(update: &Value) -> Option<AcpToolPatch> {
+    let text = |key: &str| update.get(key).and_then(Value::as_str).map(str::to_string);
+    let mut truncated = false;
+    let mut detail = |key: &str| {
+        let value = update.get(key).filter(|value| !value.is_null())?;
+        Some(bounded_value(value, &mut truncated))
+    };
+    let raw_input = detail("rawInput");
+    let raw_output = detail("rawOutput");
+    let content = update.get("content").and_then(Value::as_array).map(|items| {
+        items
+            .iter()
+            .filter_map(|item| tool_content(item, &mut truncated))
+            .collect()
+    });
+    Some(AcpToolPatch {
+        tool_call_id: text("toolCallId")?,
+        title: text("title"),
+        tool_kind: text("kind"),
+        status: match update.get("status").and_then(Value::as_str) {
+            Some("pending") => Some(AcpToolStatus::Pending),
+            Some("in_progress") => Some(AcpToolStatus::Running),
+            Some("completed") => Some(AcpToolStatus::Completed),
+            Some("failed") => Some(AcpToolStatus::Failed),
+            _ => None,
+        },
+        raw_input,
+        raw_output,
+        content,
+        truncated,
+    })
+}
+
+/// One item of a tool update's content list: a text block or a diff. A
+/// terminal, an image and anything newer are not projected.
+fn tool_content(item: &Value, truncated: &mut bool) -> Option<AcpToolContent> {
+    let field = |value: &Value, key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    match item.get("type").and_then(Value::as_str) {
+        Some("content") => {
+            let block = item.get("content")?;
+            if block.get("type").and_then(Value::as_str) != Some("text") {
+                return None;
+            }
+            Some(AcpToolContent::text(bounded_text(
+                &field(block, "text")?,
+                truncated,
+            )))
+        }
+        Some("diff") => Some(AcpToolContent::diff(
+            field(item, "path")?,
+            field(item, "oldText").map(|text| bounded_text(&text, truncated)),
+            bounded_text(&field(item, "newText")?, truncated),
+        )),
+        _ => None,
+    }
+}
+
+/// `text`, or its leading [`TOOL_DETAIL_LIMIT`] bytes on a character
+/// boundary.
+fn bounded_text(text: &str, truncated: &mut bool) -> String {
+    if text.len() <= TOOL_DETAIL_LIMIT {
+        return text.to_string();
+    }
+    *truncated = true;
+    let mut end = TOOL_DETAIL_LIMIT;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_string()
+}
+
+/// `value`, or the leading part of its JSON text when that is over the
+/// limit: a cut JSON document is no longer JSON, so it is kept as a string.
+fn bounded_value(value: &Value, truncated: &mut bool) -> Value {
+    let Value::String(text) = value else {
+        let json = value.to_string();
+        if json.len() <= TOOL_DETAIL_LIMIT {
+            return value.clone();
+        }
+        return Value::String(bounded_text(&json, truncated));
+    };
+    Value::String(bounded_text(text, truncated))
+}
+
+/// The output a finished tool call reported, as text: its `raw_output`
+/// when it has one (a string as it is, anything else as JSON), else its
+/// text content joined by newlines.
+#[must_use]
+pub fn tool_output_text(call: &AcpToolCall) -> Option<String> {
+    match &call.raw_output {
+        Some(Value::String(text)) => return Some(text.clone()),
+        Some(value) => return Some(value.to_string()),
+        None => {}
+    }
+    let texts: Vec<&str> = call
+        .content
+        .iter()
+        .filter_map(|item| item.text.as_deref())
+        .collect();
+    (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
 #[cfg(test)]
@@ -196,6 +366,142 @@ mod tests {
             let decoded = decode(&envelope(&event)).expect("an ACP envelope decodes");
             assert_eq!(decoded.update, AcpUpdate::Other, "{event}");
         }
+    }
+
+    fn tool_update(update: &Value) -> AcpUpdate {
+        decode(&envelope(&json!({
+            "session_id": "s",
+            "seq": 1,
+            "tool_call_id": update["toolCallId"],
+            "method": "session/update",
+            "update": update,
+        })))
+        .expect("an ACP envelope decodes")
+        .update
+    }
+
+    fn at(second: u32) -> DateTime<Utc> {
+        format!("2026-12-12T10:00:{second:02}Z")
+            .parse()
+            .expect("a timestamp")
+    }
+
+    #[test]
+    fn a_tool_call_decodes_its_reported_fields() {
+        let update = tool_update(&json!({
+            "sessionUpdate": "tool_call",
+            "toolCallId": "t1",
+            "title": "Run tests",
+            "kind": "execute",
+            "status": "in_progress",
+            "rawInput": { "command": "cargo test" },
+            "locations": [{ "path": "/w/src" }],
+            "content": [
+                { "type": "content", "content": { "type": "text", "text": "running" } },
+                { "type": "diff", "path": "a.rs", "oldText": null, "newText": "fn a() {}" },
+                { "type": "terminal", "terminalId": "term-1" },
+                { "type": "content", "content": { "type": "image", "data": "…" } },
+            ],
+        }));
+
+        assert_eq!(
+            update,
+            AcpUpdate::ToolCall(Box::new(AcpToolPatch {
+                tool_call_id: "t1".to_string(),
+                title:        Some("Run tests".to_string()),
+                tool_kind:    Some("execute".to_string()),
+                status:       Some(AcpToolStatus::Running),
+                raw_input:    Some(json!({ "command": "cargo test" })),
+                raw_output:   None,
+                content:      Some(vec![
+                    AcpToolContent::text("running"),
+                    AcpToolContent::diff("a.rs", None, "fn a() {}".to_string()),
+                ]),
+                truncated:    false,
+            }))
+        );
+    }
+
+    /// A sparse update carries only what changed; an unknown status and a
+    /// null detail are fields it did not carry.
+    #[test]
+    fn a_sparse_tool_update_decodes_only_what_it_carries() {
+        let update = tool_update(&json!({
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "t1",
+            "status": "hibernating",
+            "rawOutput": null,
+        }));
+
+        assert_eq!(
+            update,
+            AcpUpdate::ToolCall(Box::new(AcpToolPatch {
+                tool_call_id: "t1".to_string(),
+                ..AcpToolPatch::default()
+            }))
+        );
+        assert_eq!(
+            tool_update(&json!({ "sessionUpdate": "tool_call_update", "status": "completed" })),
+            AcpUpdate::Other,
+            "an update that names no call is not a call"
+        );
+    }
+
+    /// Omitted fields keep their value, in whichever order the call's
+    /// updates arrive.
+    #[test]
+    fn a_patch_retains_what_it_omits() {
+        let AcpUpdate::ToolCall(first) = tool_update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+            "status": "completed", "rawOutput": "ok",
+        })) else {
+            panic!("not a tool update");
+        };
+        let AcpUpdate::ToolCall(second) = tool_update(&json!({
+            "sessionUpdate": "tool_call", "toolCallId": "t1",
+            "title": "Read file", "kind": "read", "rawInput": { "path": "a" },
+        })) else {
+            panic!("not a tool update");
+        };
+        let mut call = AcpToolCall::new("t1", at(1));
+        assert_eq!(call.status, AcpToolStatus::Pending);
+
+        first.apply_to(&mut call, at(2));
+        second.apply_to(&mut call, at(3));
+
+        assert_eq!(call.status, AcpToolStatus::Completed);
+        assert_eq!(call.title.as_deref(), Some("Read file"));
+        assert_eq!(call.tool_kind.as_deref(), Some("read"));
+        assert_eq!(call.raw_input, Some(json!({ "path": "a" })));
+        assert_eq!(call.raw_output, Some(json!("ok")));
+        assert_eq!(call.updated_at, at(3));
+        assert_eq!(tool_output_text(&call).as_deref(), Some("ok"));
+    }
+
+    /// A detail over the limit is cut on a character boundary and marked;
+    /// cut JSON is kept as text.
+    #[test]
+    fn an_oversized_tool_detail_is_bounded() {
+        let long = "é".repeat(TOOL_DETAIL_LIMIT);
+        let AcpUpdate::ToolCall(patch) = tool_update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+            "rawOutput": { "stdout": long },
+            "rawInput": "short",
+            "content": [{ "type": "content", "content": { "type": "text", "text": long } }],
+        })) else {
+            panic!("not a tool update");
+        };
+
+        assert!(patch.truncated);
+        assert_eq!(patch.raw_input, Some(json!("short")));
+        let Some(Value::String(output)) = &patch.raw_output else {
+            panic!("a cut output is text");
+        };
+        assert!(output.len() <= TOOL_DETAIL_LIMIT);
+        assert!(output.starts_with("{\"stdout\":\"é"));
+        let text = patch.content.expect("content")[0].text.clone().expect("text");
+        assert!(text.len() <= TOOL_DETAIL_LIMIT);
+        assert!(text.chars().all(|c| c == 'é'));
     }
 
     #[test]
