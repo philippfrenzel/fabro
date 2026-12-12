@@ -17,12 +17,13 @@
 //! request, an unknown update, a content block that is not text) is
 //! [`AcpUpdate::Other`], never an error.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
-use fabro_types::{
-    AcpActivityKind, AcpPlanEntry, AcpPlanEntryPriority, AcpPlanEntryStatus, AcpToolCall,
-    AcpToolContent, AcpToolStatus,
-};
+use fabro_types::{AcpActivityKind, AcpPlanEntry, AcpToolCall, AcpToolContent, AcpToolStatus};
+use lithos_llm::types::Usage;
 use serde_json::Value;
+use smol_str::SmolStr;
 
 /// The `kind` of the progress payload Petri records ACP exchanges under. A
 /// test holds it to the constant the Attractor steps export.
@@ -63,10 +64,48 @@ pub enum AcpUpdate {
     /// A valid `plan`: the agent's whole plan, replacing the one before
     /// it. No entries is the agent clearing its plan.
     Plan(Vec<AcpPlanEntry>),
+    /// A `usage_update` with at least one figure Fabro can use.
+    Usage(AcpUsageUpdate),
     /// An exchange Fabro does not project: a permission request, another
     /// ACP method, an unknown update or an unsupported content block. Its
     /// record stays in the run's event stream.
     Other,
+}
+
+/// The usable figures of one live `usage_update`. Each is independent: an
+/// update may carry one and not the other, and `None` keeps what an
+/// earlier update reported.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AcpUsageUpdate {
+    /// The session's cumulative cost in millionths of a US dollar. A cost
+    /// in another currency, or without a finite non-negative amount, is not
+    /// a figure Fabro can use.
+    pub cost_usd_micros: Option<u64>,
+}
+
+/// The metrics Petri's ACP step puts on a finished attempt (`acp.turns`,
+/// `acp.usage`), each `None` when absent or unreadable.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AcpStageMetrics {
+    /// The prompt turns the attempt took.
+    pub turns: Option<u64>,
+    /// The tokens the agent's usage extension reported and the session's
+    /// last US dollar cost. Token counters the agent never reported are
+    /// zero, which is how "not reported" reads here.
+    pub usage: Option<Usage>,
+}
+
+/// The ACP metrics among a finished attempt's custom metrics. `None` when
+/// the attempt was not an ACP agent's.
+#[must_use]
+pub fn stage_metrics(custom: &BTreeMap<SmolStr, Value>) -> Option<AcpStageMetrics> {
+    let metrics = AcpStageMetrics {
+        turns: custom.get("acp.turns").and_then(Value::as_u64),
+        usage: custom
+            .get("acp.usage")
+            .and_then(|usage| serde_json::from_value(usage.clone()).ok()),
+    };
+    (metrics != AcpStageMetrics::default()).then_some(metrics)
 }
 
 /// One sparse update of a tool call. `None` is a field the update did not
@@ -152,6 +191,7 @@ fn decode_update(update: &Value) -> AcpUpdate {
             })
         }
         Some("plan") => plan(update).map_or(AcpUpdate::Other, AcpUpdate::Plan),
+        Some("usage_update") => usage_update(update).map_or(AcpUpdate::Other, AcpUpdate::Usage),
         _ => AcpUpdate::Other,
     }
 }
@@ -175,6 +215,34 @@ fn plan(update: &Value) -> Option<Vec<AcpPlanEntry>> {
             })
         })
         .collect()
+}
+
+/// A `usage_update`'s usable figures; `None` when it carries none.
+fn usage_update(update: &Value) -> Option<AcpUsageUpdate> {
+    let usage = AcpUsageUpdate {
+        cost_usd_micros: update.get("cost").and_then(usd_micros),
+    };
+    (usage != AcpUsageUpdate::default()).then_some(usage)
+}
+
+/// An ACP cost (`{ amount, currency }`) in millionths of a US dollar, by
+/// the rule Petri's own tally applies: US dollars only, a finite
+/// non-negative amount, rounded to the micro.
+fn usd_micros(cost: &Value) -> Option<u64> {
+    if cost.get("currency").and_then(Value::as_str) != Some("USD") {
+        return None;
+    }
+    let amount = cost.get("amount").and_then(Value::as_f64)?;
+    if !amount.is_finite() || amount < 0.0 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "rounded and non-negative; the cast saturates on an absurd amount"
+    )]
+    let micros = (amount * 1_000_000.0).round() as u64;
+    Some(micros)
 }
 
 /// A chunk's text, when its content block is a text block.
@@ -308,6 +376,7 @@ pub fn tool_output_text(call: &AcpToolCall) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use fabro_types::{AcpPlanEntryPriority, AcpPlanEntryStatus};
     use petri_attractor_steps::acp as petri_acp;
     use serde_json::json;
 
@@ -591,6 +660,64 @@ mod tests {
         ] {
             assert_eq!(plan_update(&update), AcpUpdate::Other, "{update}");
         }
+    }
+
+    /// A usage update decodes the cost by Petri's rule; one without a
+    /// usable figure is not projected.
+    #[test]
+    fn a_usage_update_decodes_a_us_dollar_cost() {
+        let cost = |cost: Value| {
+            plan_update(&json!({ "sessionUpdate": "usage_update", "used": 1, "cost": cost }))
+        };
+        assert_eq!(
+            cost(json!({ "amount": 0.123_456_7, "currency": "USD" })),
+            AcpUpdate::Usage(AcpUsageUpdate {
+                cost_usd_micros: Some(123_457),
+            })
+        );
+        assert_eq!(
+            cost(json!({ "amount": 0, "currency": "USD" })),
+            AcpUpdate::Usage(AcpUsageUpdate {
+                cost_usd_micros: Some(0),
+            })
+        );
+        for unusable in [
+            json!({ "amount": 1.0, "currency": "EUR" }),
+            json!({ "amount": 1.0 }),
+            json!({ "amount": -0.5, "currency": "USD" }),
+            json!({ "amount": "1.0", "currency": "USD" }),
+            json!({ "currency": "USD" }),
+            json!(null),
+        ] {
+            assert_eq!(cost(unusable.clone()), AcpUpdate::Other, "{unusable}");
+        }
+    }
+
+    /// The terminal metrics read as Petri writes them, and an attempt
+    /// without them is not an ACP agent's.
+    #[test]
+    fn stage_metrics_read_petris_terminal_metrics() {
+        let mut custom: BTreeMap<SmolStr, Value> = BTreeMap::new();
+        custom.insert("pebble.usage".into(), json!({}));
+        assert_eq!(stage_metrics(&custom), None);
+
+        custom.insert("acp.turns".into(), json!(0));
+        custom.insert(
+            "acp.usage".into(),
+            json!({
+                "tokens": { "input": 10, "output": 2, "reasoning": 0,
+                            "cache_read": 0, "cache_write": 0 },
+                "cost": { "usd_micros": 1_500, "source": "provider" },
+            }),
+        );
+        let metrics = stage_metrics(&custom).expect("ACP metrics");
+        assert_eq!(metrics.turns, Some(0));
+        let usage = metrics.usage.expect("a usage");
+        assert_eq!(usage.tokens.input, 10);
+        assert_eq!(usage.cost.map(|cost| cost.usd_micros), Some(1_500));
+
+        custom.insert("acp.usage".into(), json!("garbled"));
+        assert_eq!(stage_metrics(&custom).and_then(|metrics| metrics.usage), None);
     }
 
     #[test]

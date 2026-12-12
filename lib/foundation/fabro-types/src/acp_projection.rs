@@ -21,6 +21,10 @@ pub struct StageAcpProjection {
     /// reported none or has cleared it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plan:     Vec<AcpPlanEntry>,
+    /// The prompt turns the attempt took, known once it has finished. Zero
+    /// is a reported value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns:    Option<u64>,
 }
 
 /// Where a plan entry stands.

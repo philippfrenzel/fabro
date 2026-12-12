@@ -214,6 +214,20 @@ fn a_stage_carries_its_acp_projection() {
     assert_eq!(back.acp, stage.acp);
 }
 
+/// Turns are absent until the attempt finishes, and a reported zero is
+/// written.
+#[test]
+fn acp_turns_match_openapi_json_shape() {
+    let value = json!({ "activity": [], "turns": 0 });
+    let acp: StageAcpProjection = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(acp.turns, Some(0));
+    assert_eq!(serde_json::to_value(&acp).unwrap(), value);
+
+    let running: StageAcpProjection = serde_json::from_value(json!({ "activity": [] })).unwrap();
+    assert_eq!(running.turns, None);
+    assert!(serde_json::to_value(&running).unwrap().get("turns").is_none());
+}
+
 fn assert_same_type<T: 'static, U: 'static>() {
     assert_eq!(
         TypeId::of::<T>(),

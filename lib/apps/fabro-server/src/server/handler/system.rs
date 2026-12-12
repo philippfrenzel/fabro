@@ -720,7 +720,12 @@ async fn get_aggregate_usage(_auth: RequiredUser, State(state): State<Arc<AppSta
             usage:  totals.usage,
         })
         .collect();
-    let usage = sum_usage(agg.by_model.values().map(|totals| totals.usage));
+    let usage = sum_usage(
+        agg.by_model
+            .values()
+            .map(|totals| totals.usage)
+            .chain([agg.unattributed]),
+    );
     let response = AggregateUsage {
         totals: AggregateUsageTotals {
             runs: agg.total_runs,

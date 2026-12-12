@@ -343,6 +343,10 @@ pub(crate) struct UsageAccumulator {
     pub(crate) total_runs:   i64,
     pub(crate) total_timing: fabro_types::RunTiming,
     pub(crate) by_model:     HashMap<ModelRef, ModelUsageTotals>,
+    /// Usage of stages that name no model: an ACP agent reports tokens and
+    /// cost, and the model it ran is not recorded. Counted in the totals,
+    /// under no model.
+    pub(crate) unattributed: Usage,
 }
 
 #[derive(Clone)]
@@ -1396,6 +1400,9 @@ fn accumulate_usage_rollup(accumulator: &mut UsageAccumulator, rollup: &Projecti
         let entry = accumulator.by_model.entry(model.model.clone()).or_default();
         entry.stages += model.stages;
         entry.usage = entry.usage.saturating_add(model.usage);
+    }
+    for stage in rollup.stages.iter().filter(|stage| stage.model.is_none()) {
+        accumulator.unattributed = accumulator.unattributed.saturating_add(stage.usage);
     }
 }
 

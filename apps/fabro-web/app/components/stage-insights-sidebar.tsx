@@ -12,6 +12,7 @@ import {
 } from "@heroicons/react/24/solid";
 import {
   ArrowsRightLeftIcon,
+  ChartBarIcon,
   CheckBadgeIcon,
   CommandLineIcon,
   DocumentTextIcon,
@@ -48,14 +49,16 @@ import type {
 } from "@qltysh/fabro-api-client";
 import { formatTokenCount } from "../lib/format";
 import { AcpPlanList, countCompletedPlanEntries } from "./acp-plan";
+import { AcpUsageRows, acpReportedUsage } from "./acp-usage";
 
 const COLLAPSED_STORAGE_KEY = "fabro:stage-insights-sidebar-collapsed";
 const SECTION_STORAGE_PREFIX = "fabro:stage-insights-section:";
 
-type SectionKey = "plan" | "todos" | "context" | "files" | "subagents" | "tools" | "skills" | "mcps";
+type SectionKey = "plan" | "usage" | "todos" | "context" | "files" | "subagents" | "tools" | "skills" | "mcps";
 
 const SECTIONS_DEFAULT_OPEN: Record<SectionKey, boolean> = {
   plan:      true,
+  usage:     true,
   todos:     true,
   context:   false,
   files:     false,
@@ -103,6 +106,7 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
   const compactions = agent?.compactions ?? [];
   // What an ACP agent (Claude Code, Codex, Antigravity) reported about itself.
   const acpPlan = stage?.acp?.plan ?? [];
+  const acpUsage = acpReportedUsage(stage);
 
   const todoStats = countTodoStats(todos);
   const activatedSkillNames = new Set(skills.activated.map((s) => s.name));
@@ -149,6 +153,20 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
             empty={false}
           >
             <AcpPlanList plan={acpPlan} />
+          </CollapsibleSection>
+        )}
+
+        {acpUsage && (
+          <CollapsibleSection
+            sectionKey="usage"
+            title="Usage"
+            icon={ChartBarIcon}
+            collapsed={collapsed}
+            count={acpUsage.cost ?? ""}
+            empty={false}
+            hideCountWhenCollapsed={acpUsage.cost == null}
+          >
+            <AcpUsageRows usage={acpUsage} />
           </CollapsibleSection>
         )}
 

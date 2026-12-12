@@ -9667,6 +9667,57 @@ async fn get_aggregate_usage_saturates_total_cost_across_models() {
     );
 }
 
+/// An ACP stage's usage names no model: it has no by-model row and still
+/// counts toward the aggregate, once.
+#[test]
+fn aggregate_usage_keeps_usage_that_names_no_model() {
+    let reported = Usage {
+        tokens: TokenCounts {
+            input: 1_200,
+            output: 300,
+            ..TokenCounts::default()
+        },
+        cost:   Some(Cost {
+            usd_micros: 900_000,
+            source:     CostSource::Provider,
+        }),
+    };
+    let priced = test_priced_usage("gpt-5.4", 100, 10);
+    let openai = ModelRef::new(
+        lithos_llm::catalog::builtin::openai(),
+        ModelId::new("gpt-5.4"),
+    );
+    let stage = |node_id: &str, usage: Usage, model: Option<ModelRef>| {
+        fabro_types::usage_rollup::ProjectionUsageStage {
+            node_id: node_id.to_string(),
+            usage,
+            timing: fabro_types::StageTiming::wall_only(1000),
+            model,
+        }
+    };
+    let rollup = fabro_types::usage_rollup::ProjectionUsageRollup {
+        stages:            vec![
+            stage("acp", reported, None),
+            stage("pebble", priced.usage, Some(openai.clone())),
+            stage("command", Usage::default(), None),
+        ],
+        totals:            reported.saturating_add(priced.usage),
+        by_model:          vec![fabro_types::usage_rollup::ProjectionUsageByModel {
+            model:  openai,
+            stages: 1,
+            usage:  priced.usage,
+        }],
+        timing:            fabro_types::RunTiming::wall_only(2000),
+        usage_visit_count: 2,
+    };
+    let mut accumulator = UsageAccumulator::default();
+
+    accumulate_usage_rollup(&mut accumulator, &rollup);
+
+    assert_eq!(accumulator.unattributed, reported);
+    assert_eq!(accumulator.by_model.len(), 1);
+}
+
 #[test]
 fn aggregate_usage_counts_projection_rollup_usage_visits() {
     let mut accumulator = UsageAccumulator::default();

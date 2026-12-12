@@ -12,7 +12,7 @@
 ## Stage plan and consumption
 
 - [x] 3. Follow the agent's current plan.
-- [ ] 4a. See reported turns, tokens and cost.
+- [x] 4a. See reported turns, tokens and cost.
 - [ ] 4b. See the reported context window.
 - [ ] Checkpoint. Compare live, terminal and retry evidence, context staleness and mixed-run totals.
 

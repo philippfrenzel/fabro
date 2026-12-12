@@ -21,7 +21,7 @@ import type { AcpActivity } from './acp-activity';
 import type { AcpPlanEntry } from './acp-plan-entry';
 
 /**
- * The fold of one stage attempt\'s recorded, masked ACP `session/update` notifications. Permission requests and other ACP methods are not part of it. Everything in it is reported by the agent and is untrusted display data.
+ * The fold of one stage attempt\'s recorded, masked ACP `session/update` notifications. Permission requests and other ACP methods are not part of it. Everything in it is reported by the agent and is untrusted display data.   The tokens and cost the agent reported are the stage\'s `usage`, not part of this object. While the attempt runs, `usage.cost` is the latest cumulative US dollar cost the agent reported (source `provider`) and the token counts are zero. Once the attempt has finished, `usage` is what the agent reported for the whole attempt. An agent that reports no token usage leaves every token count zero, so all-zero counts on an ACP stage mean \"not reported\", also beside a cost; `usage.cost` is absent when the agent reported no US dollar cost. The model the agent ran is not recorded, so the stage carries no `model` and its usage is counted in run totals without a per-model row. A retry starts with the previous attempt\'s usage and this object cleared.
  */
 export interface StageAcpProjection {
     /**
@@ -32,4 +32,8 @@ export interface StageAcpProjection {
      * The agent\'s current plan, in the order it reported the entries. Each plan the agent reports replaces the previous one whole; a plan reported with no entries clears it. Absent when the agent has reported no plan or has cleared it.
      */
     'plan'?: Array<AcpPlanEntry>;
+    /**
+     * The prompt turns the attempt took, known once the attempt has finished. Zero is a reported value; absent while the attempt runs.
+     */
+    'turns'?: number;
 }

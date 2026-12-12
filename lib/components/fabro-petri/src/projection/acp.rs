@@ -1,7 +1,8 @@
 //! Petri's ACP progress envelopes folded into their stage
 //! (`StageProjection.acp`): the agent's messages and thoughts as display
 //! groups and each tool call as one entry patched in place, in the order
-//! they were first recorded, beside the agent's latest plan.
+//! they were first recorded, beside the agent's latest plan, the turns it
+//! took, and the tokens and cost it reported (the stage's `usage`).
 //!
 //! A stage is one firing of one execution, so the stage an envelope belongs
 //! to is the recording event's `(execution, firing)`, never the envelope's
@@ -16,14 +17,15 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use fabro_types::{AcpActivity, AcpToolCall, StageAcpProjection};
+use fabro_types::{AcpActivity, AcpToolCall, StageAcpProjection, StageProjection};
+use lithos_llm::types::{Cost, CostSource, Usage};
 use petri_execution::ExecutionId;
 use petri_execution::events::RunEvent;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use super::{FiringKey, RunView};
-use crate::acp::{AcpEnvelope, AcpUpdate};
+use crate::acp::{AcpEnvelope, AcpStageMetrics, AcpUpdate, AcpUsageUpdate};
 
 /// The ACP fold's bookkeeping for one firing, kept between items beside the
 /// rest of the fold state. It is not part of the projection the API serves.
@@ -100,11 +102,15 @@ impl RunView {
         let mut text_open = fold.text_open;
         if let Some(stage) = self.stage_of(execution, event.subject.as_ref()) {
             if restarted {
-                stage.acp = None;
+                clear_attempt(stage);
             }
-            if envelope.update != AcpUpdate::Other {
-                let acp = stage.acp.get_or_insert_default();
-                apply(acp, &mut text_open, envelope, at);
+            match &envelope.update {
+                AcpUpdate::Other => {}
+                AcpUpdate::Usage(usage) => apply_live_usage(stage, usage),
+                _ => {
+                    let acp = stage.acp.get_or_insert_default();
+                    apply(acp, &mut text_open, envelope, at);
+                }
             }
         }
         if let Some(fold) = self.state.acp.get_mut(&key) {
@@ -124,17 +130,59 @@ impl RunView {
         let Some(key) = FiringKey::of_event(event) else {
             return;
         };
-        let Some(fold) = self.state.acp.get_mut(&key) else {
+        let folded = self.state.acp.get(&key).map(|fold| fold.attempt);
+        if folded.is_some_and(|folded| attempt <= folded) {
+            return;
+        }
+        let Some(stage) = self.stage_of(execution, event.subject.as_ref()) else {
             return;
         };
-        if attempt <= fold.attempt {
+        // An attempt that reported nothing on the progress channel still
+        // left its terminal metrics on the stage.
+        if folded.is_none() && stage.acp.is_none() {
             return;
         }
-        *fold = AcpFold::for_attempt(attempt);
-        if let Some(stage) = self.stage_of(execution, event.subject.as_ref()) {
-            stage.acp = None;
-            stage.response = None;
-        }
+        clear_attempt(stage);
+        stage.response = None;
+        self.state.acp.insert(key, AcpFold::for_attempt(attempt));
+    }
+}
+
+/// What an attempt's ACP agent reported leaves the stage: its activity,
+/// plan and turns, and the usage it reported.
+fn clear_attempt(stage: &mut StageProjection) {
+    stage.acp = None;
+    stage.usage = Usage::default();
+    stage.usage_by_model.clear();
+}
+
+/// A live `usage_update` onto its stage. The cost is the session's
+/// cumulative figure, so the latest one replaces the stage's and is never
+/// added to it.
+fn apply_live_usage(stage: &mut StageProjection, usage: &AcpUsageUpdate) {
+    if let Some(usd_micros) = usage.cost_usd_micros {
+        stage.usage.cost = Some(Cost {
+            usd_micros,
+            source: CostSource::Provider,
+        });
+    }
+}
+
+/// A finished attempt's ACP metrics onto its stage. They are authoritative
+/// over what the live updates left: the turns and the token buckets as
+/// reported, and the cost when the metrics carry one, else the last live
+/// cost. The usage goes under no model: the model the agent ran is not
+/// recorded, and the stage's configuration does not say.
+pub(super) fn apply_metrics(stage: &mut StageProjection, metrics: &AcpStageMetrics) {
+    if let Some(usage) = metrics.usage {
+        stage.usage = Usage {
+            tokens: usage.tokens,
+            cost:   usage.cost.or(stage.usage.cost),
+        };
+        stage.usage_by_model.clear();
+    }
+    if let Some(turns) = metrics.turns {
+        stage.acp.get_or_insert_default().turns = Some(turns);
     }
 }
 
@@ -193,7 +241,9 @@ fn apply(
             acp.plan.clone_from(entries);
             *text_open = false;
         }
-        AcpUpdate::Other => {}
+        // A usage update is the stage's, not the activity's; an exchange
+        // Fabro does not project leaves no trace.
+        AcpUpdate::Usage(_) | AcpUpdate::Other => {}
     }
 }
 
@@ -202,15 +252,18 @@ pub(crate) mod tests {
     use fabro_store::platform_records::{PlatformRecord, RunCreatedRecord, StoredPlatformRecord};
     use fabro_types::{
         AcpActivityKind, AcpPlanEntryPriority, AcpPlanEntryStatus, AcpToolContent, AcpToolStatus,
-        StageId, test_support as types_support,
+        StageId, StageProjection, test_support as types_support, usage_rollup,
     };
+    use lithos_llm::types::TokenCounts;
     use petri_execution::StoredEngineRecord;
     use petri_execution::events::{
         Context, EventId, EventSource, NodeRef, Record, RecordOrigin, Subject,
     };
     use petri_runtime::driver::BranchRole;
     use petri_runtime::engine::{Event, EventOrigin};
-    use petri_runtime::ir::{Attempt, FiringId, NodeId, Outcome, Status, StepEvent};
+    use petri_runtime::ir::{
+        Attempt, FailureInfo, FiringId, NodeId, Outcome, Status, StepEvent,
+    };
     use serde_json::{Value, json};
 
     use super::super::{Item, millis};
@@ -783,6 +836,196 @@ pub(crate) mod tests {
             acp_event(STAGE, 2, 4_002, &plan(1, &json!([{ "content": "Again" }]))),
         ]);
         assert_eq!(plan_contents(&view), ["Again"]);
+    }
+
+    fn usage_update(seq: u64, fields: &Value) -> Value {
+        let mut update = fields.clone();
+        update["sessionUpdate"] = json!("usage_update");
+        json!({ "session_id": "s", "seq": seq, "method": "session/update", "update": update })
+    }
+
+    fn usd(amount: f64) -> Value {
+        json!({ "cost": { "amount": amount, "currency": "USD" } })
+    }
+
+    fn stage(view: &RunView) -> StageProjection {
+        let stage_id: StageId = "build@1".parse().expect("a stage id");
+        view.projection()
+            .expect("the run was created")
+            .stage(&stage_id)
+            .expect("the stage exists")
+            .clone()
+    }
+
+    fn reported(usd_micros: u64) -> Option<Cost> {
+        Some(Cost {
+            usd_micros,
+            source: CostSource::Provider,
+        })
+    }
+
+    /// The outcome of a finished ACP attempt carrying Petri's metrics.
+    fn acp_outcome(status: Status, turns: u64, usage: &Usage) -> Outcome {
+        let mut outcome = Outcome::new(status, json!("answer"));
+        let custom = &mut outcome.metrics.custom;
+        custom.insert("acp.turns".into(), json!(turns));
+        custom.insert("acp.usage".into(), json!(usage));
+        outcome
+    }
+
+    /// Token buckets with the cache and reasoning counters filled.
+    fn tokens() -> TokenCounts {
+        TokenCounts {
+            input: 1_200,
+            output: 300,
+            reasoning: 40,
+            cache_read: 5_000,
+            cache_write: 700,
+            ..TokenCounts::default()
+        }
+    }
+
+    /// A live cost is the session's cumulative figure: the latest valid US
+    /// dollar amount stands, repeats never add up, and an update in another
+    /// currency or without a usable amount changes nothing. A usage update
+    /// does not close a text group.
+    #[test]
+    fn the_latest_valid_live_cost_stands() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_message_chunk", "a")),
+            acp_event(STAGE, 1, 3_001, &usage_update(2, &usd(0.25))),
+            acp_event(STAGE, 1, 3_002, &chunk("s", 3, "agent_message_chunk", "b")),
+        ]);
+        assert_eq!(stage(&view).usage.cost, reported(250_000));
+        assert_eq!(stage(&view).usage.tokens, TokenCounts::default());
+        assert_eq!(
+            acp_of(&view, "build@1").and_then(|acp| acp.message_text()).as_deref(),
+            Some("ab")
+        );
+
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_003, &usage_update(4, &usd(0.4))),
+            acp_event(STAGE, 1, 3_004, &usage_update(5, &usd(0.4))),
+            acp_event(STAGE, 1, 3_005, &usage_update(6, &json!({
+                "cost": { "amount": 9.0, "currency": "EUR" },
+            }))),
+            acp_event(STAGE, 1, 3_006, &usage_update(7, &usd(-1.0))),
+            acp_event(STAGE, 1, 3_007, &usage_update(8, &json!({
+                "cost": { "amount": "1.5", "currency": "USD" },
+            }))),
+            acp_event(STAGE, 1, 3_008, &usage_update(9, &json!({ "cost": null }))),
+        ]);
+        assert_eq!(stage(&view).usage.cost, reported(400_000));
+
+        fold_all(&mut view, &[acp_event(STAGE, 1, 3_009, &usage_update(10, &usd(0.0)))]);
+        assert_eq!(stage(&view).usage.cost, reported(0), "a reported zero is a cost");
+    }
+
+    /// The finished attempt's metrics are authoritative: its turns, its
+    /// token buckets and its cost replace what the live updates left.
+    #[test]
+    fn terminal_metrics_replace_the_live_figures() {
+        let terminal = Usage {
+            tokens: tokens(),
+            cost:   reported(900_000),
+        };
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(STAGE, 1, 3_000, &usage_update(1, &usd(0.25))),
+            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 3, &terminal)),
+        ]);
+
+        let stage = stage(&view);
+        assert_eq!(stage.usage, terminal);
+        assert_eq!(stage.acp.as_ref().and_then(|acp| acp.turns), Some(3));
+        assert!(stage.usage_by_model.is_empty());
+        assert_eq!(stage.model, None, "the agent's model is not Fabro's to infer");
+    }
+
+    /// A terminal usage without a cost keeps the last live cost; a reported
+    /// zero cost and zero turns are values, and token counters the agent
+    /// never filled stay zero.
+    #[test]
+    fn a_terminal_usage_without_cost_keeps_the_live_cost() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(STAGE, 1, 3_000, &usage_update(1, &usd(0.25))),
+            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 0, &Usage {
+                tokens: tokens(),
+                cost:   None,
+            })),
+        ]);
+        let finished = stage(&view);
+        assert_eq!(finished.usage.tokens, tokens());
+        assert_eq!(finished.usage.cost, reported(250_000));
+        assert_eq!(finished.acp.as_ref().and_then(|acp| acp.turns), Some(0));
+
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 1, &Usage {
+                tokens: TokenCounts::default(),
+                cost:   reported(0),
+            })),
+        ]);
+        let finished = stage(&view);
+        assert_eq!(finished.usage.tokens, TokenCounts::default());
+        assert_eq!(finished.usage.cost, reported(0));
+    }
+
+    /// A failed attempt keeps what it reported until the next attempt
+    /// starts; the retry then begins with no usage and no turns.
+    #[test]
+    fn a_retry_start_clears_the_usage_and_turns() {
+        let terminal = Usage {
+            tokens: tokens(),
+            cost:   reported(900_000),
+        };
+        let failed = Status::Failure(FailureInfo::new("the agent exited"));
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            step_finished(STAGE, 1, 3_500, acp_outcome(failed, 2, &terminal)),
+        ]);
+        assert_eq!(stage(&view).usage, terminal);
+        assert_eq!(stage(&view).acp.and_then(|acp| acp.turns), Some(2));
+
+        fold_all(&mut view, &[step_started(STAGE, 2, 4_000)]);
+        assert_eq!(stage(&view).usage, Usage::default());
+        assert_eq!(stage(&view).acp, None);
+
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 4_001, &usage_update(9, &usd(7.0))),
+            acp_event(STAGE, 2, 4_002, &usage_update(1, &usd(0.1))),
+        ]);
+        assert_eq!(stage(&view).usage.cost, reported(100_000));
+    }
+
+    /// An ACP stage's usage counts toward the run's totals once, and under
+    /// no model: the agent's actual model is not recorded.
+    #[test]
+    fn acp_usage_rolls_up_without_a_model() {
+        let terminal = Usage {
+            tokens: tokens(),
+            cost:   reported(900_000),
+        };
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(STAGE, 1, 3_000, &usage_update(1, &usd(0.25))),
+            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 3, &terminal)),
+        ]);
+
+        let rollup = usage_rollup::usage_rollup_from_projection(
+            view.projection().expect("the run was created"),
+        );
+        assert_eq!(rollup.totals, terminal);
+        assert_eq!(rollup.usage_visit_count, 1);
+        assert!(rollup.by_model.is_empty());
+        assert_eq!(rollup.stages[0].model, None);
     }
 
     /// A stage without ACP activity keeps no fold state, and state stored

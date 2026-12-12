@@ -11783,6 +11783,20 @@ components:
         notifications. Permission requests and other ACP methods are not part
         of it. Everything in it is reported by the agent and is untrusted
         display data.
+
+
+        The tokens and cost the agent reported are the stage's `usage`, not
+        part of this object. While the attempt runs, `usage.cost` is the
+        latest cumulative US dollar cost the agent reported (source
+        `provider`) and the token counts are zero. Once the attempt has
+        finished, `usage` is what the agent reported for the whole attempt.
+        An agent that reports no token usage leaves every token count zero,
+        so all-zero counts on an ACP stage mean "not reported", also beside
+        a cost; `usage.cost` is absent when the agent reported no US dollar
+        cost. The model the agent ran is not recorded, so the stage carries
+        no `model` and its usage is counted in run totals without a
+        per-model row. A retry starts with the previous attempt's usage and
+        this object cleared.
       type: object
       required:
         - activity
@@ -11802,6 +11816,14 @@ components:
             Each plan the agent reports replaces the previous one whole; a
             plan reported with no entries clears it. Absent when the agent
             has reported no plan or has cleared it.
+        turns:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: >-
+            The prompt turns the attempt took, known once the attempt has
+            finished. Zero is a reported value; absent while the attempt
+            runs.
 
     AcpPlanEntry:
       description: >-

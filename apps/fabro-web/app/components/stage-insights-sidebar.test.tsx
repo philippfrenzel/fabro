@@ -122,7 +122,7 @@ function makeContextWindow(overrides: Partial<StageContextWindow> = {}): StageCo
 let restoreWindow: (() => void) | null = null;
 beforeAll(() => {
   const store = new Map<string, string>();
-  for (const key of ["plan", "todos", "context", "files", "subagents", "tools", "skills", "mcps"]) {
+  for (const key of ["plan", "usage", "todos", "context", "files", "subagents", "tools", "skills", "mcps"]) {
     store.set(`fabro:stage-insights-section:${key}`, "1");
   }
   const stub = {
@@ -436,6 +436,60 @@ describe("StageInsightsSidebar", () => {
     expect(render(makeStage({ acp: { activity: [] } }), null)).not.toContain("Plan");
     expect(render(makeStage({ acp: { activity: [], plan: [] } }), null)).not.toContain("Plan");
     expect(render(makeStage(), null)).not.toContain("Plan");
+  });
+
+  test("shows what a finished ACP attempt reported: turns, token buckets and cost", () => {
+    const stage = makeStage({
+      state: "succeeded",
+      usage: {
+        tokens: { input: 1200, output: 300, reasoning: 40, cache_read: 5000, cache_write: 700 },
+        cost:   { usd_micros: 900_000, source: "provider" },
+      },
+      acp:   { activity: [], turns: 3 },
+    });
+    const dom = render(stage, null);
+    expect(dom).toContain("Usage");
+    expect(dom).toContain("Turns");
+    expect(dom).toContain("Cache read");
+    expect(dom).toContain("5.0k");
+    expect(dom).toContain("Cache creation");
+    expect(dom).toContain("0.7k");
+    expect(dom).toContain("Uncached");
+    expect(dom).toContain("1.2k");
+    // Output as priced: completion plus reasoning.
+    expect(dom).toContain("0.3k");
+    expect(dom).toContain("Cost (reported)");
+    expect(dom).toContain("$0.90");
+  });
+
+  test("shows a live ACP cost without inventing token counts or turns", () => {
+    const stage = makeStage({
+      usage: { ...NO_USAGE, cost: { usd_micros: 250_000, source: "provider" } },
+      acp:   { activity: [] },
+    });
+    const dom = render(stage, null);
+    expect(dom).toContain("$0.25");
+    expect(dom).toContain("Tokens not reported");
+    expect(dom).not.toContain("Turns");
+    expect(dom).not.toContain("Uncached");
+  });
+
+  test("keeps a reported zero cost and zero turns", () => {
+    const stage = makeStage({
+      state: "failed",
+      usage: { ...NO_USAGE, cost: { usd_micros: 0, source: "provider" } },
+      acp:   { activity: [], turns: 0 },
+    });
+    const dom = render(stage, null);
+    expect(dom).toContain("Turns");
+    expect(dom).toContain("$0.00");
+    expect(dom).toContain("Tokens not reported");
+  });
+
+  test("shows no ACP usage section for a stage without ACP evidence", () => {
+    const dom = render(makeStage({ agent: makeAgent() }), null);
+    expect(dom).not.toContain("Tokens not reported");
+    expect(dom).not.toContain("Turns");
   });
 
   test("renders empty-friendly content when stage projection is missing", () => {
