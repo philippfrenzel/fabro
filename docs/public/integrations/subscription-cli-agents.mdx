@@ -1,0 +1,72 @@
+---
+title: "Subscription CLI agents"
+description: "Run workflow stages on Claude Code, Codex, Antigravity or Gemini CLI with your existing subscription"
+---
+
+Fabro's [ACP backend](/core-concepts/agents#acp-backend) hands an agent stage to an external process that speaks the Agent Client Protocol (ACP) over stdio. That process owns its own login, tools and model choice, and Fabro sends it no provider API key. The vendor coding CLIs speak ACP either natively or through a published adapter, so a stage can run on the subscription you already signed in to (Claude Pro or Max, a ChatGPT plan, a Google account) instead of a per-token API key.
+
+| Agent | `acp.command` | Install | Sign in |
+|---|---|---|---|
+| Claude Code | `claude-agent-acp` | `npm install -g @agentclientprotocol/claude-agent-acp` | `claude /login` |
+| OpenAI Codex | `codex-acp` | `npm install -g @zed-industries/codex-acp` | `codex login` |
+| Google Antigravity | `agy acp` | Antigravity CLI 1.5.0 or later | `agy acp --login` |
+| Gemini CLI | `gemini --acp` | `npm install -g @google/gemini-cli` | run `gemini` and choose Login with Google |
+
+Run `fabro doctor` to see which of these agents are on your `PATH`, with the `acp.command` for each one it finds.
+
+<Note>
+Claude Code and Codex have no ACP mode in their own binaries. The adapters above wrap them and reuse the login the CLI stores (`~/.claude` or the macOS Keychain, `~/.codex/auth.json`). Antigravity (`agy acp`) and Gemini CLI (`gemini --acp`) speak ACP themselves.
+</Note>
+
+## Run the agents on the host
+
+The ACP process starts inside the run's sandbox. A subscription login lives in your home directory on the host, so the simplest setup is the `local` environment, which runs the agent on the Fabro host with your `HOME`:
+
+```toml title="workflow.toml"
+_version = 1
+
+[workflow]
+graph = "workflow.fabro"
+
+[run.environment]
+id = "local"
+```
+
+Or select it for one run with `fabro run <workflow> --environment local`. The `local` provider offers no isolation, so use it only for workflows you trust.
+
+A Docker or Daytona environment needs the agent installed in its image and credentials inside the container. Supply them as secrets through `[run.environment.env]` (for example `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`); Fabro passes only the secrets you name to the agent.
+
+## Pick an agent per stage
+
+Set `backend="acp"` and an `acp.command`, on the graph for a default, or on a node to override it:
+
+```dot title="workflow.fabro"
+digraph SubscriptionAgents {
+    graph [
+        goal="Make the change described in the run goal",
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+
+    start [shape=Mdiamond]
+    exit  [shape=Msquare]
+
+    plan      [label="Plan (Claude Code)", prompt="Write a short plan to PLAN.md."]
+    implement [label="Implement (Codex)", acp.command="codex-acp", prompt="Implement PLAN.md."]
+    review    [label="Review (Antigravity)", acp.command="agy acp", prompt="Review the change against PLAN.md."]
+
+    start -> plan -> implement -> review -> exit
+}
+```
+
+The repository ships this workflow as `.fabro/workflows/subscription-agents`. Stages without `backend="acp"` keep using Fabro's own agent loop and API providers, so one workflow can mix both.
+
+Pass extra CLI flags in the command, for example `acp.command="agy acp --sandbox"`, or use `acp.config` for a JSON stdio config with its own `env`.
+
+## What changes on the ACP backend
+
+ACP stages ignore Fabro's `model`, `provider`, `reasoning_effort`, `max_tokens` and `speed` attributes; Fabro rejects them on an ACP node. Choose the model in the CLI's own settings instead. Sub-agents, provider failover and Fabro's built-in tools are not available on these stages, and restricted `permissions` cannot be enforced. See the [backend comparison](/core-concepts/agents#comparison).
+
+## Terms of use
+
+Each vendor's terms govern how its subscription may be used. A Claude subscription login is meant for your own individual use: sign in through Anthropic's own flow on a machine you run, and don't share one login across other people's runs. See [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). OpenAI and Google set comparable terms for their plans.

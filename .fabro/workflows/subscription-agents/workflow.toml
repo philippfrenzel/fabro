@@ -1,0 +1,11 @@
+_version = 1
+
+[workflow]
+graph = "workflow.fabro"
+
+# The CLI agents read their subscription login from the host (~/.claude,
+# ~/.codex, the Antigravity sign-in), so this workflow runs in the `local`
+# environment by default. A Docker or Daytona environment needs the agents
+# and their credentials inside the image instead.
+[run.environment]
+id = "local"

@@ -14,6 +14,7 @@ use fabro_util::version::FABRO_VERSION;
 
 use crate::args::DoctorArgs;
 use crate::command_context::CommandContext;
+use crate::commands::acp_agents;
 use crate::shared::{cyan_spinner, print_json_pretty};
 
 pub(crate) fn check_config(settings_path: Option<PathBuf>) -> CheckResult {
@@ -254,11 +255,14 @@ pub(crate) async fn run_doctor(
 
     let settings_config_path = active_settings_path(None);
 
-    let local_checks = vec![check_config(
-        settings_config_path
-            .exists()
-            .then_some(settings_config_path),
-    )];
+    let local_checks = vec![
+        check_config(
+            settings_config_path
+                .exists()
+                .then_some(settings_config_path),
+        ),
+        acp_agents::check_installed_acp_agents(),
+    ];
 
     let mut report = CheckReport {
         title:    "Fabro Doctor".to_string(),
