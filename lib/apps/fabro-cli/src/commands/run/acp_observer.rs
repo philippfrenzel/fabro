@@ -149,6 +149,20 @@ pub(crate) fn context_text(context: AcpContextWindow) -> String {
     }
 }
 
+/// The live figures of an ACP stage as one `·`-separated text, available
+/// ones only; empty when the agent reported neither.
+pub(crate) fn live_usage_text(
+    cost_usd_micros: Option<u64>,
+    context: Option<AcpContextWindow>,
+) -> String {
+    let parts: Vec<String> = cost_usd_micros
+        .map(format_usd_micros)
+        .into_iter()
+        .chain(context.map(context_text))
+        .collect();
+    parts.join(" \u{b7} ")
+}
+
 /// Multi-line agent text made safe for a terminal, line breaks kept.
 pub(crate) fn display_text(text: &str) -> String {
     text::sanitize_display_text(text)

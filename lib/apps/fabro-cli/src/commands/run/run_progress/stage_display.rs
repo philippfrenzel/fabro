@@ -14,7 +14,7 @@ use super::renderer::ProgressRenderer;
 use super::styles;
 use crate::commands::run::acp_observer;
 use crate::commands::run::stage_presentation::StagePresentation;
-use crate::shared::{format_duration_ms, format_tokens_human, format_usd_micros};
+use crate::shared::{format_duration_ms, format_tokens_human};
 
 const MAX_TOOL_CALLS: usize = 5;
 /// The longest line of an ACP agent's message a progress line carries.
@@ -492,7 +492,7 @@ impl StageDisplay {
         let Some(stage) = self.active_stages.get(stage_node_id) else {
             return;
         };
-        let figures = acp_live_usage(cost_usd_micros, context);
+        let figures = acp_observer::live_usage_text(cost_usd_micros, context);
         if figures.is_empty() {
             return;
         }
@@ -912,20 +912,6 @@ impl StageDisplay {
             None => tool_name.to_string(),
         }
     }
-}
-
-/// The live figures of an ACP stage as one `·`-separated text, available
-/// ones only.
-pub(super) fn acp_live_usage(
-    cost_usd_micros: Option<u64>,
-    context: Option<AcpContextWindow>,
-) -> String {
-    let parts: Vec<String> = cost_usd_micros
-        .map(format_usd_micros)
-        .into_iter()
-        .chain(context.map(acp_observer::context_text))
-        .collect();
-    parts.join(" \u{b7} ")
 }
 
 fn set_duration_prefix(bar: &ProgressBar, duration_ms: Option<u64>) {
