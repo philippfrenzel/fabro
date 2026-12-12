@@ -9,6 +9,7 @@ import {
 import type { Model, Provider } from "@qltysh/fabro-api-client";
 import { apiData, modelsApi } from "../lib/api-client";
 import { useModels, useProviders } from "../lib/queries";
+import { AcpAgentsPanel } from "../components/acp-agents-panel";
 import { Spinner } from "../components/state";
 import {
   Dot,
@@ -44,15 +45,14 @@ export default function SettingsModels() {
 
   return (
     <div className="space-y-8">
-      <SettingsPageIntro description="LLM providers configured on this Fabro server." />
+      <SettingsPageIntro description="LLM providers and subscription CLI agents available on this Fabro server." />
       {query.data ? (
-        <>
-          <ProvidersPanel providers={query.data.data} />
-          <ModelsSection providers={query.data.data} />
-        </>
+        <ProvidersPanel providers={query.data.data} />
       ) : (
         <PanelSkeleton />
       )}
+      <AcpAgentsPanel />
+      {query.data ? <ModelsSection providers={query.data.data} /> : null}
     </div>
   );
 }

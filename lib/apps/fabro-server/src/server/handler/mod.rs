@@ -182,6 +182,7 @@ pub(super) fn demo_routes() -> Router<Arc<AppState>> {
         .merge(runs::manifest_routes())
         .merge(graph::manifest_routes())
         .merge(models::routes())
+        .merge(models::demo_acp_agent_routes())
         .merge(completions::routes())
 }
 
@@ -221,6 +222,7 @@ pub(super) fn real_routes() -> Router<Arc<AppState>> {
         .merge(graph::manifest_routes())
         .merge(graph::run_routes())
         .merge(models::routes())
+        .merge(models::acp_agent_routes())
         .merge(secrets::routes())
         .merge(variables::routes())
         .merge(worker_control::routes())

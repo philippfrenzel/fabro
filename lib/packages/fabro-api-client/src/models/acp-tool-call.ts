@@ -37,13 +37,7 @@ export interface AcpToolCall {
      */
     'tool_kind'?: string | null;
     'status': AcpToolStatus;
-    /**
-     * The input the agent reported for the call, as JSON. Replaced by the leading part of its JSON text when it exceeds the projection\'s per-field limit (see `truncated`).
-     */
     'raw_input'?: any;
-    /**
-     * The output the agent reported for the call, as JSON, bounded like `raw_input`.
-     */
     'raw_output'?: any;
     /**
      * The text and diff content the latest update that carried content reported. Other content kinds are not projected.

@@ -29,13 +29,15 @@ configuration.ts
 index.ts
 models/acp-activity-kind.ts
 models/acp-activity.ts
+models/acp-agent-list.ts
+models/acp-agent-status.ts
 models/acp-context-window.ts
 models/acp-plan-entry-priority.ts
 models/acp-plan-entry-status.ts
 models/acp-plan-entry.ts
 models/acp-tool-call.ts
-models/acp-tool-content.ts
 models/acp-tool-content-kind.ts
+models/acp-tool-content.ts
 models/acp-tool-status.ts
 models/agent-error-data.ts
 models/agent-error-kind.ts

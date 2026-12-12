@@ -20,4 +20,3 @@
 export interface ServerHostProcessesSettings {
     'enabled': boolean;
 }
-

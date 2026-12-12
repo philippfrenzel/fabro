@@ -1,5 +1,7 @@
 export * from './acp-activity';
 export * from './acp-activity-kind';
+export * from './acp-agent-list';
+export * from './acp-agent-status';
 export * from './acp-context-window';
 export * from './acp-plan-entry';
 export * from './acp-plan-entry-priority';
