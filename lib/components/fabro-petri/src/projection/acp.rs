@@ -2,7 +2,9 @@
 //! (`StageProjection.acp`): the agent's messages and thoughts as display
 //! groups and each tool call as one entry patched in place, in the order
 //! they were first recorded, beside the agent's latest plan, the turns it
-//! took, and the tokens and cost it reported (the stage's `usage`).
+//! took, and the tokens and cost it reported (the stage's `usage`). The
+//! model the session runs, when the agent names it, is the stage's `model`
+//! and `provider_used`, so the run's usage says which model each stage ran.
 //!
 //! A stage is one firing of one execution, so the stage an envelope belongs
 //! to is the recording event's `(execution, firing)`, never the envelope's
@@ -17,15 +19,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use fabro_types::{AcpActivity, AcpToolCall, StageAcpProjection, StageId, StageProjection};
-use lithos_llm::types::{Cost, CostSource, Usage};
+use fabro_types::{
+    AcpActivity, AcpToolCall, ModelRef, StageAcpProjection, StageId, StageModelUsage,
+    StageProjection,
+};
+use lithos_llm::catalog::{ModelId, ProviderId};
+use lithos_llm::types::{Cost, CostSource, ReasoningEffort, Usage};
 use petri_execution::ExecutionId;
 use petri_execution::events::RunEvent;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use super::{FiringKey, RunView};
-use crate::acp::{AcpEnvelope, AcpStageMetrics, AcpUpdate, AcpUsageUpdate};
+use crate::acp::{AcpEnvelope, AcpSessionModel, AcpStageMetrics, AcpUpdate, AcpUsageUpdate};
 
 /// The version of the fold that writes a view today. A stored view records
 /// the version that wrote it (`FoldState::fold_version`); one written
@@ -33,7 +39,8 @@ use crate::acp::{AcpEnvelope, AcpStageMetrics, AcpUpdate, AcpUsageUpdate};
 /// as zero.
 ///
 /// 1: ACP activity, plan, turns, usage and context are folded.
-pub(crate) const FOLD_VERSION: u32 = 1;
+/// 2: the model the session runs is folded.
+pub(crate) const FOLD_VERSION: u32 = 2;
 
 /// The ACP fold's bookkeeping for one firing, kept between items beside the
 /// rest of the fold state. It is not part of the projection the API serves.
@@ -115,6 +122,7 @@ impl RunView {
             match &envelope.update {
                 AcpUpdate::Other => {}
                 AcpUpdate::Usage(usage) => apply_live_usage(stage, usage),
+                AcpUpdate::Model(model) => apply_model(stage, model),
                 _ => {
                     let acp = stage.acp.get_or_insert_default();
                     apply(acp, &mut text_open, envelope, at);
@@ -189,6 +197,8 @@ impl RunView {
             stage.usage = reported.usage;
             stage.usage_by_model.clone_from(&reported.usage_by_model);
             stage.response.clone_from(&reported.response);
+            stage.model.clone_from(&reported.model);
+            stage.provider_used.clone_from(&reported.provider_used);
             adopted = true;
         }
         if !adopted {
@@ -212,11 +222,54 @@ impl RunView {
 }
 
 /// What an attempt's ACP agent reported leaves the stage: its activity,
-/// plan, turns and context window, and the usage it reported.
+/// plan, turns and context window, the usage it reported and the model its
+/// session ran. The next attempt's session names its own.
 fn clear_attempt(stage: &mut StageProjection) {
     stage.acp = None;
     stage.usage = Usage::default();
     stage.usage_by_model.clear();
+    stage.model = None;
+    if stage
+        .provider_used
+        .as_ref()
+        .is_some_and(|used| used.mode == StageModelUsage::MODE_ACP)
+    {
+        stage.provider_used = None;
+    }
+}
+
+/// The model the session runs onto its stage: the stage's `model`, which
+/// the run's usage is split by, as `model[effort]` so two thought levels of
+/// one model are two rows, and its `provider_used`, which names the model
+/// and the effort apart. A `config_option_update` names no agent, so the
+/// provider `session/new` named stays.
+fn apply_model(stage: &mut StageProjection, reported: &AcpSessionModel) {
+    let provider = reported
+        .provider
+        .clone()
+        .or_else(|| {
+            stage
+                .model
+                .as_ref()
+                .map(|model| model.provider.as_str().to_string())
+        })
+        .unwrap_or_else(|| AcpSessionModel::UNKNOWN_PROVIDER.to_string());
+    let effort = reported.effort.as_deref().and_then(|effort| {
+        serde_json::from_value::<ReasoningEffort>(serde_json::Value::from(effort)).ok()
+    });
+    stage.model = Some(ModelRef::new(
+        ProviderId::new(provider.clone()),
+        ModelId::new(reported.model_id()),
+    ));
+    // An effort Fabro does not know stays in the model's name.
+    let model = if effort.is_some() {
+        reported.model.clone()
+    } else {
+        reported.model_id()
+    };
+    let mut used = StageModelUsage::new(StageModelUsage::MODE_ACP, Some(provider), Some(model));
+    used.reasoning_effort = effort;
+    stage.provider_used = Some(used);
 }
 
 /// A live `usage_update` onto its stage. The cost is the session's
@@ -238,9 +291,9 @@ fn apply_live_usage(stage: &mut StageProjection, usage: &AcpUsageUpdate) {
 /// A finished attempt's ACP metrics onto its stage. They are authoritative
 /// over what the live updates left: the turns and the token buckets as
 /// reported, the cost when the metrics carry one, else the last live cost,
-/// and likewise the context window. The usage goes under no model: the
-/// model the agent ran is not recorded, and the stage's configuration does
-/// not say.
+/// and likewise the context window. The usage goes under the model the
+/// session reported (the stage's `model`), and under none when the agent
+/// named none.
 pub(super) fn apply_metrics(stage: &mut StageProjection, metrics: &AcpStageMetrics) {
     if let Some(usage) = metrics.usage {
         stage.usage = Usage {
@@ -314,7 +367,7 @@ fn apply(
         }
         // A usage update is the stage's, not the activity's; an exchange
         // Fabro does not project leaves no trace.
-        AcpUpdate::Usage(_) | AcpUpdate::Other => {}
+        AcpUpdate::Usage(_) | AcpUpdate::Model(_) | AcpUpdate::Other => {}
     }
 }
 
@@ -1358,6 +1411,146 @@ pub(crate) mod tests {
         assert_eq!(rollup.usage_visit_count, 1);
         assert!(rollup.by_model.is_empty());
         assert_eq!(rollup.stages[0].model, None);
+    }
+
+    fn session_new(seq: u64, result: &Value) -> Value {
+        json!({ "session_id": "s", "seq": seq, "method": "session/new", "result": result })
+    }
+
+    fn option(category: &str, value: &str) -> Value {
+        json!({ "id": category, "category": category, "currentValue": value })
+    }
+
+    fn model_ref(provider: &str, model: &str) -> ModelRef {
+        ModelRef::new(ProviderId::new(provider), ModelId::new(model))
+    }
+
+    /// The model `session/new` named is the stage's, so the run's usage
+    /// goes under it: the stage row names it and the by-model table has
+    /// its row.
+    #[test]
+    fn acp_usage_rolls_up_under_the_model_the_session_reported() {
+        let terminal = Usage {
+            tokens: tokens(),
+            cost:   Some(reported(900_000)),
+        };
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(
+                STAGE,
+                1,
+                2_600,
+                &session_new(
+                    1,
+                    &json!({
+                        "agentInfo": { "name": "@agentclientprotocol/claude-agent-acp" },
+                        "configOptions": [option("model", "fable"), option("thought_level", "default")],
+                    }),
+                ),
+            ),
+            acp_event(STAGE, 1, 3_000, &usage_update(2, &usd(0.25))),
+            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 3, &terminal)),
+        ]);
+
+        let fable = model_ref("anthropic", "fable");
+        assert_eq!(stage(&view).model, Some(fable.clone()));
+        let used = stage(&view)
+            .provider_used
+            .expect("the model is the stage's");
+        assert_eq!(used.mode, StageModelUsage::MODE_ACP);
+        assert_eq!(used.provider.as_deref(), Some("anthropic"));
+        assert_eq!(used.model.as_deref(), Some("fable"));
+        assert_eq!(used.reasoning_effort, None);
+
+        let rollup = usage_rollup::usage_rollup_from_projection(
+            view.projection().expect("the run was created"),
+        );
+        assert_eq!(rollup.totals, terminal);
+        assert_eq!(rollup.stages[0].model, Some(fable.clone()));
+        assert_eq!(rollup.by_model.len(), 1);
+        assert_eq!(rollup.by_model[0].model, fable);
+        assert_eq!(rollup.by_model[0].stages, 1);
+        assert_eq!(rollup.by_model[0].usage, terminal);
+    }
+
+    /// The effort is part of the model the usage goes under, and named
+    /// apart on the stage when Fabro knows the level. A change of model
+    /// mid-session names no agent, so the provider stays.
+    #[test]
+    fn a_model_change_keeps_the_provider_and_names_the_effort() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            2_600,
+            &session_new(
+                1,
+                &json!({
+                    "agentInfo": { "name": "@agentclientprotocol/codex-acp" },
+                    "models": { "currentModelId": "gpt-6.2-sol[medium]" },
+                    "configOptions": [option("model", "gpt-6.2-sol"), option("thought_level", "medium")],
+                }),
+            ),
+        )]);
+        assert_eq!(
+            stage(&view).model,
+            Some(model_ref("openai", "gpt-6.2-sol[medium]"))
+        );
+        let used = stage(&view)
+            .provider_used
+            .expect("the model is the stage's");
+        assert_eq!(used.model.as_deref(), Some("gpt-6.2-sol"));
+        assert_eq!(used.reasoning_effort, Some(ReasoningEffort::Medium));
+
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            2_700,
+            &json!({
+                "session_id": "s", "seq": 2, "method": "session/update",
+                "update": {
+                    "sessionUpdate": "config_option_update",
+                    "configOptions": [option("model", "gpt-6.1-terra"), option("thought_level", "turbo")],
+                },
+            }),
+        )]);
+        assert_eq!(
+            stage(&view).model,
+            Some(model_ref("openai", "gpt-6.1-terra[turbo]"))
+        );
+        let used = stage(&view)
+            .provider_used
+            .expect("the model is the stage's");
+        assert_eq!(
+            used.model.as_deref(),
+            Some("gpt-6.1-terra[turbo]"),
+            "an effort Fabro does not know stays in the name"
+        );
+        assert_eq!(used.reasoning_effort, None);
+    }
+
+    /// A retry's session names its own model; until it does, the stage
+    /// names none.
+    #[test]
+    fn a_retry_start_clears_the_model() {
+        let failed = Status::Failure(FailureInfo::new("the agent exited"));
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(
+                STAGE,
+                1,
+                2_600,
+                &session_new(1, &json!({ "models": { "currentModelId": "m-1" } })),
+            ),
+            step_finished(STAGE, 1, 3_500, acp_outcome(failed, 1, &Usage::default())),
+        ]);
+        assert_eq!(stage(&view).model, Some(model_ref("acp", "m-1")));
+
+        fold_all(&mut view, &[step_started(STAGE, 2, 4_000)]);
+        assert_eq!(stage(&view).model, None);
+        assert_eq!(stage(&view).provider_used, None);
     }
 
     fn context(view: &RunView) -> Option<(u64, u64)> {
