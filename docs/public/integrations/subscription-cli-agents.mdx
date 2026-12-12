@@ -20,19 +20,15 @@ Claude Code and Codex have no ACP mode in their own binaries. The adapters above
 
 ## Run the agents on the host
 
-The ACP process starts inside the run's sandbox. A subscription login lives in your home directory on the host, so the simplest setup is the `local` environment, which runs the agent on the Fabro host with your `HOME`:
+The ACP process starts inside the run's sandbox. A subscription login lives in your home directory on the host, so the simplest setup is the `local` environment, which runs the agent on the Fabro host with your `HOME`. Select it when you start the run:
 
-```toml title="workflow.toml"
-_version = 1
-
-[workflow]
-graph = "workflow.fabro"
-
-[run.environment]
-id = "local"
+```bash
+fabro run <workflow> --environment local
 ```
 
-Or select it for one run with `fabro run <workflow> --environment local`. The `local` provider offers no isolation, so use it only for workflows you trust.
+`fabro run` takes the environment from `--environment`, or else from an environment named `default` on the server; `[run.environment]` in `workflow.toml` does not select it. The `local` provider offers no isolation, so use it only for workflows you trust. The run works in its own copy of the target under the server's storage directory and records each stage as a checkpoint commit there, so the files the agents write do not appear in the folder you ran from.
+
+A workflow whose agent stages all use `backend="acp"` needs no LLM provider key on the Fabro server. A prompt node, or an agent stage on the API backend, still does.
 
 A Docker or Daytona environment needs the agent installed in its image and credentials inside the container. Supply them as secrets through `[run.environment.env]` (for example `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`); Fabro passes only the secrets you name to the agent.
 

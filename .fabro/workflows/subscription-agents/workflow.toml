@@ -4,8 +4,10 @@ _version = 1
 graph = "workflow.fabro"
 
 # The CLI agents read their subscription login from the host (~/.claude,
-# ~/.codex, the Antigravity sign-in), so this workflow runs in the `local`
-# environment by default. A Docker or Daytona environment needs the agents
-# and their credentials inside the image instead.
+# ~/.codex, the Antigravity sign-in), so run this workflow in the `local`
+# environment: `fabro run subscription-agents --environment local`.
+# `fabro run` takes the environment from that flag (or the server's
+# `default`), not from the section below. A Docker or Daytona environment
+# needs the agents and their credentials inside the image instead.
 [run.environment]
 id = "local"

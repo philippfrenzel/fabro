@@ -149,14 +149,20 @@ pub struct Admitted {
 }
 
 impl Admitted {
-    /// Whether any admitted graph has a node that runs a model: an agent
-    /// or a prompt node. A workflow of commands and gates needs none.
+    /// Whether any admitted graph has a node that runs a model: a prompt
+    /// node, or an agent node on the API backend. An agent on
+    /// `backend="acp"` hands its work to an external CLI agent that signs in
+    /// on its own, and a workflow of commands and gates needs none.
     #[must_use]
     pub fn needs_model(&self) -> bool {
         std::iter::once(&self.graph)
             .chain(&self.children)
             .flat_map(|graph| &graph.body.nodes)
-            .any(|node| node.step.kind == AGENT_KIND || node.step.kind == PROMPT_KIND)
+            .any(|node| {
+                node.step.kind == PROMPT_KIND
+                    || (node.step.kind == AGENT_KIND
+                        && node.step.config.get("backend").and_then(Value::as_str) != Some("acp"))
+            })
     }
 }
 
