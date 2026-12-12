@@ -1149,11 +1149,11 @@ pub(crate) mod tests {
             .clone()
     }
 
-    fn reported(usd_micros: u64) -> Option<Cost> {
-        Some(Cost {
+    fn reported(usd_micros: u64) -> Cost {
+        Cost {
             usd_micros,
             source: CostSource::Provider,
-        })
+        }
     }
 
     /// The outcome of a finished ACP attempt carrying Petri's metrics.
@@ -1189,7 +1189,7 @@ pub(crate) mod tests {
             acp_event(STAGE, 1, 3_001, &usage_update(2, &usd(0.25))),
             acp_event(STAGE, 1, 3_002, &chunk("s", 3, "agent_message_chunk", "b")),
         ]);
-        assert_eq!(stage(&view).usage.cost, reported(250_000));
+        assert_eq!(stage(&view).usage.cost, Some(reported(250_000)));
         assert_eq!(stage(&view).usage.tokens, TokenCounts::default());
         assert_eq!(
             acp_of(&view, "build@1")
@@ -1226,7 +1226,7 @@ pub(crate) mod tests {
             ),
             acp_event(STAGE, 1, 3_008, &usage_update(9, &json!({ "cost": null }))),
         ]);
-        assert_eq!(stage(&view).usage.cost, reported(400_000));
+        assert_eq!(stage(&view).usage.cost, Some(reported(400_000)));
 
         fold_all(&mut view, &[acp_event(
             STAGE,
@@ -1236,7 +1236,7 @@ pub(crate) mod tests {
         )]);
         assert_eq!(
             stage(&view).usage.cost,
-            reported(0),
+            Some(reported(0)),
             "a reported zero is a cost"
         );
     }
@@ -1247,7 +1247,7 @@ pub(crate) mod tests {
     fn terminal_metrics_replace_the_live_figures() {
         let terminal = Usage {
             tokens: tokens(),
-            cost:   reported(900_000),
+            cost:   Some(reported(900_000)),
         };
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
@@ -1287,7 +1287,7 @@ pub(crate) mod tests {
         ]);
         let finished = stage(&view);
         assert_eq!(finished.usage.tokens, tokens());
-        assert_eq!(finished.usage.cost, reported(250_000));
+        assert_eq!(finished.usage.cost, Some(reported(250_000)));
         assert_eq!(finished.acp.as_ref().and_then(|acp| acp.turns), Some(0));
 
         let mut view = view_with_stages(&[STAGE]);
@@ -1299,13 +1299,13 @@ pub(crate) mod tests {
                 3_500,
                 acp_outcome(Status::Success, 1, &Usage {
                     tokens: TokenCounts::default(),
-                    cost:   reported(0),
+                    cost:   Some(reported(0)),
                 }),
             ),
         ]);
         let finished = stage(&view);
         assert_eq!(finished.usage.tokens, TokenCounts::default());
-        assert_eq!(finished.usage.cost, reported(0));
+        assert_eq!(finished.usage.cost, Some(reported(0)));
     }
 
     /// A failed attempt keeps what it reported until the next attempt
@@ -1314,7 +1314,7 @@ pub(crate) mod tests {
     fn a_retry_start_clears_the_usage_and_turns() {
         let terminal = Usage {
             tokens: tokens(),
-            cost:   reported(900_000),
+            cost:   Some(reported(900_000)),
         };
         let failed = Status::Failure(FailureInfo::new("the agent exited"));
         let mut view = view_with_stages(&[STAGE]);
@@ -1333,7 +1333,7 @@ pub(crate) mod tests {
             acp_event(STAGE, 1, 4_001, &usage_update(9, &usd(7.0))),
             acp_event(STAGE, 2, 4_002, &usage_update(1, &usd(0.1))),
         ]);
-        assert_eq!(stage(&view).usage.cost, reported(100_000));
+        assert_eq!(stage(&view).usage.cost, Some(reported(100_000)));
     }
 
     /// An ACP stage's usage counts toward the run's totals once, and under
@@ -1342,7 +1342,7 @@ pub(crate) mod tests {
     fn acp_usage_rolls_up_without_a_model() {
         let terminal = Usage {
             tokens: tokens(),
-            cost:   reported(900_000),
+            cost:   Some(reported(900_000)),
         };
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
@@ -1403,7 +1403,7 @@ pub(crate) mod tests {
             acp_event(STAGE, 1, 3_005, &usage_update(6, &usd(0.5))),
         ]);
         assert_eq!(context(&view), Some((1_500, 200_000)));
-        assert_eq!(stage(&view).usage.cost, reported(500_000));
+        assert_eq!(stage(&view).usage.cost, Some(reported(500_000)));
 
         let mut both = usd(0.75);
         both["used"] = json!(0);
@@ -1415,7 +1415,7 @@ pub(crate) mod tests {
             &usage_update(7, &both),
         )]);
         assert_eq!(context(&view), Some((0, 0)));
-        assert_eq!(stage(&view).usage.cost, reported(750_000));
+        assert_eq!(stage(&view).usage.cost, Some(reported(750_000)));
     }
 
     /// The finished attempt's own context report replaces the live one;
@@ -1630,7 +1630,7 @@ pub(crate) mod tests {
         assert_eq!(reported_acp.turns, Some(2));
         assert_eq!(reported_acp.context.map(|window| window.used), Some(1_500));
         assert_eq!(before.usage.tokens, tokens());
-        assert_eq!(before.usage.cost, reported(250_000));
+        assert_eq!(before.usage.cost, Some(reported(250_000)));
 
         let mut whole = view_with_stages(&[acp, pebble]);
         fold_all(&mut whole, &events);
