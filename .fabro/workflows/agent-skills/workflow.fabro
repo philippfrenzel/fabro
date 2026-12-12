@@ -1,0 +1,142 @@
+// Standard development lifecycle following https://github.com/addyosmani/agent-skills
+//   TRIAGE -> (DEFINE -> PLAN) -> BUILD -> VERIFY -> REVIEW -> SHIP
+// An agent classifies every run first (`triage`), the human accepts or overrides
+// the classification at `triage_gate`, and `route` sends the run down one of three lanes
+// that meet again at `build`:
+//   Feature: spec -> plan -> approve -> build   (full lifecycle)
+//   Bugfix:  reproduce -> build                 (failing test first, no spec or plan gate)
+//   Small:   build                              (and no ship specialists at the end)
+// `tasks/triage.md` records the route, the risk and the build skills; build, fix,
+// verify and review read it.
+// The skills are installed into the sandbox by the `setup` node (pinned commit)
+// and each stage reads the skill files it is told to follow.
+digraph AgentSkills {
+    // Every agent stage runs on a subscription CLI agent through the ACP backend
+    // (no API key; run with `--environment local`):
+    //   Claude Code (graph default): triage, route, reproduce, interview, build, fix,
+    //                                verify, open_pr
+    //   Codex:                       spec, plan
+    //   Antigravity:                 review, the three ship specialists, decision
+    graph [
+        goal="Deliver the requested change through the agent-skills lifecycle",
+        max_node_visits=6,
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Also removes a tasks/triage.md left over from an earlier, merged run, so the
+    // triage record of this run can never be a stale one.
+    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md; D=$HOME/.agent-skills; if [ ! -f $D/skills/using-agent-skills/SKILL.md ]; then rm -rf $D; git init -q $D; cd $D; git fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git 57d90c8b288b6d87787e6451f24af6e095ef4488; git checkout -q FETCH_HEAD; fi; ls $D/skills | wc -l"]
+
+    // TRIAGE: classify the task (route, risk, build skills) and let the human accept or
+    // override. `route` records an override in tasks/triage.md and picks the lane, so the
+    // file always names the route the run really takes. Free text at the gate is a hint
+    // and classifies again.
+    triage [label="Triage", class="triage", prompt="@prompts/triage.md", max_visits=5]
+    triage_gate [shape=hexagon, label="Triage: accept the classification above or choose another route (free text = hint, classifies again)", max_visits=5]
+    route [label="Route", class="triage", prompt="@prompts/route.md", max_visits=5]
+    // BUGFIX lane: reproduce the defect and commit a failing test before any fix.
+    reproduce [label="Reproduce", prompt="@prompts/reproduce.md", max_visits=3]
+
+    // DEFINE
+    spec [acp.command="codex-acp", label="Spec", prompt="@prompts/spec.md", max_visits=4]
+    // PLAN
+    plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=4]
+    // Approve, start the interview over the open questions, or send free-text feedback
+    // straight back to the spec stage.
+    approve [shape=hexagon, label="Approve spec and plan? (Free text = feedback, sends the run back to the spec stage)"]
+
+    // INTERVIEW loop: `interview` records the last answer and presents the next open
+    // question; `answer` is the human's reply to exactly that question. The letters
+    // are generic because gate options are fixed in the graph; the question text shown
+    // at the gate says what each letter means. End leaves the loop at any time.
+    interview [label="Interview", class="interview", prompt="@prompts/interview.md", max_visits=60]
+    answer [shape=hexagon, label="Your answer to the question above (free text = your own answer)", max_visits=60]
+
+    // BUILD
+    build [label="Build", class="implementation", prompt="@prompts/build.md", max_visits=4]
+    // VERIFY
+    verify [label="Verify", prompt="@prompts/verify.md", max_visits=6]
+    // REVIEW
+    review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=4]
+    fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=4]
+
+    // SHIP: parallel specialist personas, then one go/no-go decision
+    ship [label="Ship fan-out", shape=component]
+    code_reviewer    [acp.command="agy acp", label="Code reviewer", class="specialist", prompt="@prompts/persona-code-reviewer.md"]
+    security_auditor [acp.command="agy acp", label="Security auditor", class="specialist", prompt="@prompts/persona-security-auditor.md"]
+    test_engineer    [acp.command="agy acp", label="Test engineer", class="specialist", prompt="@prompts/persona-test-engineer.md"]
+    ship_join [label="Reports in", shape=tripleoctagon]
+    decision [acp.command="agy acp", label="Ship decision", prompt="@prompts/ship-decision.md"]
+    ship_gate [shape=hexagon, label="Ship this change?"]
+    open_pr [label="Open pull request", class="specialist", prompt="@prompts/open-pr.md", max_visits=2]
+
+    start -> setup -> triage -> triage_gate
+
+    triage_gate -> route  [label="[A] Accept"]
+    triage_gate -> route  [label="[F] Feature - spec and plan first"]
+    triage_gate -> route  [label="[B] Bugfix - reproduce, then fix"]
+    triage_gate -> route  [label="[K] Small - build directly"]
+    triage_gate -> triage [freeform=true]
+
+    // weight=10 marks the safe edge taken if an agent ends without a usable label.
+    route -> spec      [label="Feature", weight=10]
+    route -> reproduce [label="Bugfix"]
+    route -> build     [label="Small"]
+
+    reproduce -> build  [label="Ready"]
+    // Unclear goes straight back to the human gate (not through the triage agent):
+    // reproduce records the evidence in tasks/triage.md and shows it at the gate.
+    reproduce -> triage_gate [label="Unclear", weight=10]
+
+    spec -> plan -> approve
+
+    approve -> build     [label="[A] Approve"]
+    approve -> interview [label="[R] Revise - answer the open questions one by one"]
+    approve -> spec      [freeform=true]
+
+    interview -> answer [label="Ask"]
+    interview -> spec   [label="Done"]
+
+    answer -> interview [label="[A] Option A"]
+    answer -> interview [label="[B] Option B"]
+    answer -> interview [label="[C] Option C"]
+    answer -> interview [label="[D] Option D"]
+    answer -> interview [label="[S] Skip - keep the default"]
+    answer -> spec      [label="[E] End interview - back to the spec"]
+    answer -> interview [freeform=true]
+
+    // Escalate: a small or bugfix run turned out to need design work.
+    build -> verify [label="Done", weight=10]
+    build -> spec   [label="Escalate"]
+
+    verify -> review [label="Pass"]
+    verify -> fix    [label="Fail"]
+
+    review -> ship [label="Approve", weight=10]
+    // Small route without risk: skip the specialists, go straight to the human.
+    review -> ship_gate [label="Approve small"]
+    review -> fix  [label="Fix"]
+
+    fix -> verify
+
+    ship -> code_reviewer
+    ship -> security_auditor
+    ship -> test_engineer
+    code_reviewer    -> ship_join
+    security_auditor -> ship_join
+    test_engineer    -> ship_join
+
+    ship_join -> decision -> ship_gate
+
+    // Go: write the PR description after the target repository's template and open
+    // the draft pull request with it (Fabro's own PR text cannot follow a template).
+    ship_gate -> open_pr [label="[G] Go - ship it"]
+    open_pr -> exit
+    ship_gate -> fix  [label="[F] Fix blockers first"]
+    ship_gate -> fix  [freeform=true]
+}
