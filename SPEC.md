@@ -80,7 +80,7 @@ cargo build -p fabro-server -p fabro-cli
 ulimit -n 4096 && cargo nextest run -p fabro-util -p fabro-cli -p fabro-server
 cargo +nightly-2026-04-14 fmt --check --all
 cargo +nightly-2026-04-14 clippy -p fabro-util -p fabro-cli -p fabro-server --all-targets -- -D warnings
-(cd apps/fabro-web && bun run typecheck && bun test && bun run build)
+(cd apps/fabro-web && bun run typecheck && bun run test && bun run build)
 ```
 
 For manual verification, run `fabro server start` in one terminal and `(cd apps/fabro-web && bun run dev)` in another. Open Settings → Models on the local server, then run `fabro doctor --verbose` with the same `PATH` as the server for a status comparison. Refresh settings after changing the installed fixtures.
