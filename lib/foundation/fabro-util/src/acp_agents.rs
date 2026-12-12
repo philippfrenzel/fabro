@@ -14,7 +14,7 @@
 //! their own process; nothing here reads the environment or runs an agent.
 
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// One CLI agent that can run as an ACP stdio process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,10 +101,31 @@ pub fn detect_acp_agents(path_var: Option<&OsStr>) -> Vec<AcpAgentDetection> {
 ///
 /// Returns the first candidate that exists as an executable file. On Windows
 /// the `.exe` and `.cmd` shims npm installs are tried as well.
+///
+/// Empty `PATH` segments (`""`, a leading or trailing separator, a doubled
+/// one) are skipped. A shell reads them as the current directory, but they
+/// are nearly always an accident, and honouring them would report whatever
+/// happens to sit in the directory the caller was started from. `binary` must
+/// be a single file name: anything with a separator, `.`, `..` or an absolute
+/// path is never found, so a lookup cannot leave the `PATH` directories.
 #[must_use]
 pub fn find_on_path(binary: &str, path_var: Option<&OsStr>) -> Option<PathBuf> {
+    if !is_single_file_name(binary) {
+        return None;
+    }
     let path_var = path_var?;
-    std::env::split_paths(path_var).find_map(|dir| candidate_in(&dir, binary))
+    std::env::split_paths(path_var)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .find_map(|dir| candidate_in(&dir, binary))
+}
+
+/// Whether `binary` names one file, with no directory part.
+fn is_single_file_name(binary: &str) -> bool {
+    let mut components = Path::new(binary).components();
+    matches!(
+        (components.next(), components.next()),
+        (Some(Component::Normal(name)), None) if name == OsStr::new(binary)
+    )
 }
 
 fn candidate_in(dir: &Path, binary: &str) -> Option<PathBuf> {
@@ -288,6 +309,92 @@ mod tests {
             find_on_path("codex-acp", Some(path_var.as_os_str())),
             Some(dir.path().join("codex-acp"))
         );
+    }
+
+    /// Stage an executable under a name no other file has, in the directory
+    /// the test process runs in. The file is removed when the guard drops.
+    #[cfg(unix)]
+    fn executable_in_working_directory() -> (tempfile::NamedTempFile, String) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = tempfile::Builder::new()
+            .prefix("fabro-acp-cwd-probe-")
+            .tempfile_in(".")
+            .unwrap();
+        std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let name = file
+            .path()
+            .file_name()
+            .and_then(OsStr::to_str)
+            .unwrap()
+            .to_string();
+        (file, name)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_on_path_ignores_the_working_directory_for_an_empty_path() {
+        let (_guard, name) = executable_in_working_directory();
+
+        assert_eq!(find_on_path(&name, Some(OsStr::new(""))), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_on_path_ignores_the_working_directory_for_empty_segments() {
+        let (_guard, name) = executable_in_working_directory();
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path().to_str().unwrap();
+
+        for path_var in [
+            format!(":{dir}"),
+            format!("{dir}:"),
+            format!("{dir}::{dir}"),
+        ] {
+            assert_eq!(
+                find_on_path(&name, Some(OsStr::new(&path_var))),
+                None,
+                "PATH={path_var}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_on_path_still_searches_directories_beside_an_empty_segment() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(dir.path(), "codex-acp", true);
+        let path_var = format!(":{}:", dir.path().to_str().unwrap());
+
+        assert_eq!(
+            find_on_path("codex-acp", Some(OsStr::new(&path_var))),
+            Some(dir.path().join("codex-acp"))
+        );
+    }
+
+    #[test]
+    fn find_on_path_rejects_names_that_are_not_a_single_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        touch(&dir.path().join("sub"), "tool", true);
+        touch(dir.path(), "tool", true);
+        let nested = dir.path().join("sub");
+        let path_var = std::env::join_paths([dir.path(), nested.as_path()]).unwrap();
+        let path_var = Some(path_var.as_os_str());
+        let absolute = dir.path().join("tool");
+
+        for binary in ["sub/tool", "../tool", "./tool", "", ".", "..", absolute.to_str().unwrap()] {
+            assert_eq!(find_on_path(binary, path_var), None, "binary={binary:?}");
+        }
+        assert_eq!(find_on_path("tool", path_var), Some(absolute.clone()));
+    }
+
+    #[test]
+    fn detect_reports_four_missing_agents_for_an_empty_path() {
+        let detected = detect_acp_agents(Some(OsStr::new("")));
+
+        assert_eq!(detected.len(), 4);
+        assert!(detected.iter().all(|agent| !agent.installed()));
     }
 
     #[test]

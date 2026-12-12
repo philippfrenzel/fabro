@@ -168,6 +168,26 @@ async fn list_acp_agents_returns_four_missing_agents_without_a_path() {
 }
 
 #[tokio::test]
+async fn list_acp_agents_returns_four_missing_agents_for_an_empty_path() {
+    let app = app_with_path(Some(String::new()));
+
+    let body = list_acp_agents_json(&app).await;
+
+    assert_eq!(installed_flags(&body), vec![false; 4]);
+}
+
+#[tokio::test]
+async fn list_acp_agents_searches_the_directories_beside_empty_path_segments() {
+    let dir = tempfile::tempdir().unwrap();
+    stage_executable(dir.path(), "codex-acp");
+    let app = app_with_path(Some(format!(":{}:", dir.path().to_str().unwrap())));
+
+    let body = list_acp_agents_json(&app).await;
+
+    assert_eq!(installed_flags(&body), vec![false, true, false, false]);
+}
+
+#[tokio::test]
 async fn list_acp_agents_recomputes_status_on_each_request() {
     let dir = tempfile::tempdir().unwrap();
     let app = app_with_path(Some(dir.path().to_str().unwrap().to_string()));
