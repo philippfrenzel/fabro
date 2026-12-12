@@ -1,0 +1,113 @@
+name: Sync upstream
+
+# Fork-only: once a week this job brings the fork up to date with
+# fabro-sh/fabro. It pushes upstream's main to the `sync/upstream` branch of
+# the fork and opens one pull request from it into the fork's main, or leaves
+# the open one to pick up the new commits. Nothing is pushed to main and the
+# pull request is never merged here. Merge it with a merge commit (not squash
+# or rebase), so the next sync only carries what is new.
+#
+# Token: set the repository secret UPSTREAM_SYNC_TOKEN to a fine-grained
+# personal access token for the fork with Contents, Pull requests and
+# Workflows set to read and write. Without it the job falls back to the
+# workflow token, which GitHub refuses as soon as upstream changes a file
+# under .github/workflows, and whose pull requests do not start CI.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  UPSTREAM_REPO: fabro-sh/fabro
+  BASE_BRANCH: main
+  SYNC_BRANCH: sync/upstream
+
+jobs:
+  sync:
+    name: Open sync pull request
+    # Never runs in the upstream repository itself.
+    if: github.repository != 'fabro-sh/fabro'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Update the sync branch
+        id: sync
+        env:
+          SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --no-tags upstream "${BASE_BRANCH}"
+
+          if git merge-base --is-ancestor "upstream/${BASE_BRANCH}" HEAD; then
+            echo "The fork already contains upstream ${BASE_BRANCH}."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          count="$(git rev-list --count "HEAD..upstream/${BASE_BRANCH}")"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # An existing sync branch may hold commits made on an open pull
+          # request, such as a conflict resolution. Keep them: fast-forward
+          # when possible, otherwise merge upstream into the branch.
+          if git fetch --no-tags origin "+refs/heads/${SYNC_BRANCH}:refs/remotes/origin/${SYNC_BRANCH}" 2>/dev/null; then
+            git checkout -B "${SYNC_BRANCH}" "origin/${SYNC_BRANCH}"
+            git merge --ff-only "upstream/${BASE_BRANCH}" \
+              || git merge --no-edit "upstream/${BASE_BRANCH}"
+          else
+            git checkout -B "${SYNC_BRANCH}" "upstream/${BASE_BRANCH}"
+          fi
+
+          git push "https://x-access-token:${SYNC_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/${SYNC_BRANCH}"
+
+      - name: Open the pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+          # Without this, gh in a fork targets the parent repository.
+          GH_REPO: ${{ github.repository }}
+          COUNT: ${{ steps.sync.outputs.count }}
+        run: |
+          set -euo pipefail
+
+          open="$(gh pr list --head "${SYNC_BRANCH}" --base "${BASE_BRANCH}" \
+            --state open --json number --jq '.[0].number // empty')"
+          if [ -n "${open}" ]; then
+            echo "Pull request #${open} is open and now has the new commits."
+            exit 0
+          fi
+
+          {
+            echo "Weekly sync of \`${BASE_BRANCH}\` from ${UPSTREAM_REPO}: ${COUNT} new commit(s)."
+            echo
+            echo "Merge with a **merge commit**, not squash or rebase, so the next sync only carries what is new."
+          } > "${RUNNER_TEMP}/body.md"
+
+          gh pr create \
+            --base "${BASE_BRANCH}" \
+            --head "${SYNC_BRANCH}" \
+            --title "Sync ${BASE_BRANCH} from ${UPSTREAM_REPO}" \
+            --body-file "${RUNNER_TEMP}/body.md"
