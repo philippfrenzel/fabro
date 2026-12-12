@@ -25,4 +25,4 @@
 ## Attach and event replay
 
 - [x] 7. Read ACP evidence in pretty event replay and follow.
-- [ ] Final checkpoint. Run the spec's verification commands, compare web and CLI surfaces with the recorded fixture, and submit for correctness and architecture review.
+- [x] Final checkpoint. Run the spec's verification commands, compare web and CLI surfaces with the recorded fixture, and submit for correctness and architecture review.
