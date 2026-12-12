@@ -12,7 +12,10 @@ use fabro_static::EnvVars;
 use fabro_util::acp_agents;
 use lithos_llm::client::{ProbeOptions, ProbeOutcome};
 use lithos_llm::types::ReasoningEffort;
+use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
+use tokio::time::timeout;
+use tracing::warn;
 
 use super::super::{
     ApiError, AppState, FromStr, IntoResponse, Json, MAX_PAGE_OFFSET, ModelTestMode, Path,
@@ -22,6 +25,15 @@ use super::super::{
 use crate::diagnostics;
 
 const CREDENTIAL_TEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a request waits for ACP agent detection, including the wait for
+/// the detection slot, before it answers `503`.
+const ACP_DETECTION_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// One ACP agent detection runs at a time. A detection that outlives its
+/// request's timeout keeps the slot until it finishes, so a slow or hung
+/// `PATH` directory ties up one blocking thread, not one per request.
+static ACP_DETECTION_SLOT: Semaphore = Semaphore::const_new(1);
 
 pub(super) fn routes() -> Router<Arc<AppState>> {
     Router::new()
@@ -139,16 +151,35 @@ async fn list_providers(_auth: RequiredUser, State(state): State<Arc<AppState>>)
 ///
 /// Detection is shared with `fabro doctor` and reads file metadata only; it
 /// runs on the blocking pool because `PATH` may hold slow or remote
-/// directories. The resolved executable paths stay on the server: the response
-/// is a projection without them.
+/// directories, one detection at a time and bounded by
+/// [`ACP_DETECTION_TIMEOUT`]. The resolved executable paths stay on the server:
+/// the response is a projection without them.
 async fn list_acp_agents(_auth: RequiredUser, State(state): State<Arc<AppState>>) -> Response {
     let path_var = state.config_env_lookup(EnvVars::PATH);
-    let detection =
-        spawn_blocking(move || acp_agents::detect_acp_agents(path_var.as_deref().map(OsStr::new)))
-            .await;
+    let detection = timeout(ACP_DETECTION_TIMEOUT, async move {
+        // The semaphore is static and never closed, so `acquire` cannot fail.
+        let permit = ACP_DETECTION_SLOT.acquire().await.ok();
+        spawn_blocking(move || {
+            let _permit = permit;
+            acp_agents::detect_acp_agents(path_var.as_deref().map(OsStr::new))
+        })
+        .await
+    })
+    .await;
     let detected = match detection {
-        Ok(detected) => detected,
-        Err(err) => {
+        Ok(Ok(detected)) => detected,
+        Err(_elapsed) => {
+            warn!(
+                timeout_secs = ACP_DETECTION_TIMEOUT.as_secs(),
+                "ACP agent detection timed out"
+            );
+            return ApiError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Subscription CLI agent detection timed out.",
+            )
+            .into_response();
+        }
+        Ok(Err(err)) => {
             error!(error = %err, "ACP agent detection task failed");
             return ApiError::new(
                 StatusCode::INTERNAL_SERVER_ERROR,

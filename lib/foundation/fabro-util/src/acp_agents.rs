@@ -383,7 +383,15 @@ mod tests {
         let path_var = Some(path_var.as_os_str());
         let absolute = dir.path().join("tool");
 
-        for binary in ["sub/tool", "../tool", "./tool", "", ".", "..", absolute.to_str().unwrap()] {
+        for binary in [
+            "sub/tool",
+            "../tool",
+            "./tool",
+            "",
+            ".",
+            "..",
+            absolute.to_str().unwrap(),
+        ] {
             assert_eq!(find_on_path(binary, path_var), None, "binary={binary:?}");
         }
         assert_eq!(find_on_path("tool", path_var), Some(absolute.clone()));
