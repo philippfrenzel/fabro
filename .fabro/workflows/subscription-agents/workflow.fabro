@@ -1,0 +1,23 @@
+// Runs each stage on a vendor CLI agent through the ACP backend, so the
+// work bills the CLI's own subscription login instead of a Fabro API key.
+// Install and sign in to the agents first; `fabro doctor --verbose` lists what it finds.
+digraph SubscriptionAgents {
+    graph [
+        goal="Make the change described in the run goal, reviewed by a second agent",
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Inherits the graph's agent: Claude Code through claude-agent-acp.
+    plan [label="Plan (Claude Code)", prompt="Read the repository and write a short implementation plan for the goal to PLAN.md. Do not change other files."]
+
+    implement [label="Implement (Codex)", acp.command="codex-acp", prompt="Implement PLAN.md. Keep the change small and run the project's tests if they are quick."]
+
+    review [label="Review (Antigravity)", acp.command="agy acp", prompt="Review the uncommitted change against PLAN.md. Fix clear bugs directly and summarise anything you left open."]
+
+    start -> plan -> implement -> review -> exit
+}
