@@ -20,7 +20,7 @@
 
 - [x] 5. Recover retained evidence for previously projected runs.
 - [x] 6. Observe ACP stages in interactive and plain run progress, including attach.
-- [ ] Checkpoint. Verify historical recovery, cursor resume and progress through retry and failure.
+- [x] Checkpoint. Verify historical recovery, cursor resume and progress through retry and failure.
 
 ## Attach and event replay
 
