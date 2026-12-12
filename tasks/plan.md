@@ -2,13 +2,14 @@ Source spec: SPEC.md
 
 # ACP run observability implementation plan
 
-The plan uses the defaults in [questions.md](questions.md). It adds ACP evidence to the existing run state, usage, context-window and CLI surfaces. The follow-up for the actual model reported by `session/new` is recorded in the spec. Petri and its dependency pin are outside this change.
+The approved decisions in [SPEC.md](../SPEC.md) include historical runs with retained records, expandable web thoughts and the latest attempt in stage views. The event stream retains earlier attempts. The actual model reported by `session/new` is a follow-up for Petri. This work uses the current Petri pin.
 
 ## Dependencies and design
 
 - The authoritative input is the masked Petri record. Match its canonical execution and firing, validate the active attempt, and correlate sequence and tool IDs within the ACP session. Use the existing stream order to interleave activity. Keep fold bookkeeping private and backward compatible with serialized state.
 - Each new API slice starts in OpenAPI. Add the corresponding canonical Fabro type and `with_replacement` parity test, then build `fabro-api` and regenerate the TypeScript client as part of that slice. Reuse the existing run state and stage usage fields and the current event cursor contract.
-- Dependency order is 1 → 2 → 3 → 4 for the shared projection contract. Historical refresh (5) uses the completed fold from 1–4. The CLI observer (6) uses the decoder and metric rules from 1–4 and can proceed independently of historical refresh. Pretty replay (7) reuses the CLI observer from 6.
+- The shared projection path is 1 → 2 → 3 → 4a → 4b. Historical refresh (5) uses the completed fold. CLI progress (6) shares the decoder and metric rules and can proceed independently of historical refresh once 4b is complete. Readable replay (7) reuses the CLI observer from 6.
+- Keep stage resolution in the projector and presentation state in the consumers. Use the engine's `StepStarted` and `StepFinished` for attempt boundaries. The stage matcher should reject stale ACP updates and keep projected activity keyed by execution, firing, attempt and session even when display labels repeat.
 - Read the applicable event, testing, React, migration, logging and error-handling strategy docs before changing those paths. Use focused regression fixtures for each slice and a mixed-backend recorded fixture at the final checkpoint.
 
 ## 1. Read ACP messages in stage Chat and Thread
@@ -58,19 +59,32 @@ Build the API and typecheck the generated client consumer. Replay one interleave
 
 **Dependencies.** Task 2 in the shared activity changeset. **Likely touchpoints.** ACP schema/types/client, ACP fold, stage plan rendering and fixtures. **Scope.** Medium.
 
-## 4. See reported context, turns, tokens and cost
+## 4a. See reported turns, tokens and cost
 
-**Work.** Document availability in OpenAPI first. Extend the shared fold with live and terminal metrics. Serve context through the existing stage context-window endpoint and reuse stage insights and run usage for the reported values.
+**Work.** Document availability in OpenAPI first. Fold live cost and terminal turns and usage, then render reported values through stage insights and the run usage surface. Check `usage_rollup.rs` model fallback and the existing usage formatters before wiring ACP rows.
 
 **Acceptance criteria**
 
-- Last valid live context and cumulative USD cost update independently. Terminal values take precedence field by field, with valid live context and cost as fallbacks. USD uses provider-reported integer micros. Repeated costs never add together. Reported zeros survive. Missing or default-empty token counters remain unavailable in the ACP presentation.
-- The stage shows available token buckets, cost, turns and context live or on reload as recorded. Failed and cancelled attempts keep recorded evidence until a new attempt starts. Positive size permits a percentage; zero size omits it. Context responses preserve access checks, availability reasons and live/stored staleness with unknown metadata left unspecified.
+- Take the latest valid cumulative USD cost in provider-reported integer micros and prefer the terminal cost when present. Repeated costs never add together. Reported zero cost and turns survive. Missing or default-empty token counters remain unavailable in the ACP presentation, including when a cost is available.
+- Stage insights show recorded cost in flight and the terminal turns and available token buckets on completion and reload. Failed and cancelled attempts keep their recorded evidence until the next attempt starts.
 - Mixed runs roll up selected-attempt usage once per eligible stage under the existing visit and timing policy. ACP contributes to totals without actual-model attribution.
 
-**Verification.** Test live/terminal precedence, partial/invalid/non-USD updates, cache and reasoning buckets, zero versus missing, retries and failure in Petri/types fixtures. Run API parity and server state/usage/context tests, including access checks, then Bun insights/usage tests and a live-to-terminal reload.
+**Verification.** Test live/terminal precedence, invalid and non-USD updates, cache and reasoning buckets, zero and missing values, retries and failure in Petri/types fixtures. Run API parity, server state and usage tests with access checks, and Bun stage insights and run usage tests. Compare live and terminal states after reload.
 
-**Dependencies.** Task 3 in the shared projection contract. **Likely touchpoints.** ACP schema/types/client, Petri progress and finish metrics, run context handler, usage rollup and stage insights. **Scope.** Medium behavioral slice with focused server and web integration coverage.
+**Dependencies.** Task 3. **Likely touchpoints.** ACP schema/types/client, Petri progress and finish metrics, usage rollup and stage insights. **Scope.** Medium behavioral slice with generated and parity files.
+
+## 4b. See the reported context window
+
+**Work.** Describe ACP context evidence in OpenAPI, then fold live and terminal pairs and serve them through `get_run_stage_context_window`. Reuse the existing stage context display and SWR invalidation. The existing progress event invalidates state, usage and selected-stage keys. Verify that a retry start also refreshes those keys where needed.
+
+**Acceptance criteria**
+
+- Context and cost update independently. The latest valid live `used` and `size` pair survives partial or invalid updates and is the fallback if a valid terminal pair is absent. A retry clears the previous attempt's snapshot.
+- Display used and size even when either is zero. Compute a percentage only for positive size. Preserve `NotAgentStage` and `NotObserved`, scoped access and live/stored staleness. Leave model, provider, count method and breakdown empty when ACP supplies none.
+
+**Verification.** Replay partial, malformed, zero and terminal context updates through the projector. Run API parity and server context-window tests, including scoped access, and Bun stage insights and invalidation tests. Observe the context change live and check the saved value after reload.
+
+**Dependencies.** Task 4a on the shared metrics decoder. **Likely touchpoints.** OpenAPI and shared projection types, metrics fold, `runs.rs`, stage insights and targeted fixtures. **Scope.** Medium.
 
 ### Checkpoint after tasks 3–4
 
@@ -78,7 +92,7 @@ Build the affected Rust crates and web assets. Compare plan, turns, cost and con
 
 ## 5. Recover retained evidence for previously projected runs
 
-**Work.** Under the historical default, use backward-compatible fold metadata to detect an older saved view before the caught-up skip. Reconstruct its ACP state using the same fold rules and retained record history in published order. Refresh the derived view and run summary atomically through the projector's existing concurrency guards.
+**Work.** Use backward-compatible fold metadata to detect an older saved view before `Projector::pass` takes the caught-up shortcut. Use the durable Petri history and the published `petri_stream` positions to reconstruct the ACP fold in delivery order up to the saved head. Keep the original fold state and control data outside the ACP fields. Commit the updated view and summary atomically with the pass lock and transaction. Check the saved head and positions inside the transaction so the refresh cannot replace a newer view. Continue through normal incremental processing for unpublished records.
 
 **Acceptance criteria**
 
@@ -88,7 +102,7 @@ Build the affected Rust crates and web assets. Compare plan, turns, cost and con
 
 **Verification.** Extend the projector replay integration fixture with versionless completed and live views, a saved cursor and an overlapping append. Compare state with a fresh fold, then compare stream pages and control state from before and after refresh. Exercise unavailable history and repeated startup.
 
-**Dependencies.** Tasks 1–4. **Likely touchpoints.** `projector/mod.rs`, cache/stream paths as needed, private fold state and projection integration tests. **Scope.** Medium.
+**Dependencies.** Tasks 1–4b. **Likely touchpoints.** `projector/mod.rs`, `projector/{cache,stream}.rs`, private fold state and `fabro-petri/tests/projection.rs`. **Scope.** Medium.
 
 ## 6. Observe ACP stages in run progress
 
@@ -102,20 +116,20 @@ Build the affected Rust crates and web assets. Compare plan, turns, cost and con
 
 **Verification.** Run `fabro-cli` progress tests for TTY/plain dispatch, interleaved identical labels and tool IDs, retry/failure flush, sparse updates, unavailable metrics and Pebble regression. Exercise a fixture with a redirected terminal and in an interactive terminal.
 
-**Dependencies.** Tasks 1–4. **Likely touchpoints.** `run_progress/petri.rs`, progress events/dispatch, stage rendering and focused CLI tests. **Scope.** Medium.
+**Dependencies.** Tasks 1–4b. **Likely touchpoints.** `run_progress/petri.rs`, progress events/dispatch, stage rendering, `attach.rs` and focused CLI tests. **Scope.** Medium. `attach.rs` feeds `ProgressUI` during initial replay and follow, so verify both in this slice.
 
 ### Checkpoint after tasks 5–6
 
-Confirm that an upgraded view and a fresh view expose the same ACP evidence from the fixture. Verify cursor resume and plain/interactive progress through a retry and failure. For the future-only choice, exercise the existing view's compatible read path instead of upgrading it.
+Confirm that an upgraded view and a fresh view expose the same ACP evidence from the fixture. Verify cursor resume and plain/interactive progress through a retry and failure.
 
-## 7. Read ACP evidence in attach and event replay
+## 7. Read ACP evidence in pretty event replay
 
 **Work.** Reuse the CLI observer in the readable Petri stream formatter. Keep raw JSON on the existing envelope serialization path.
 
 **Acceptance criteria**
 
-- Readable attach and event replay show coalesced assistant messages, tool status, plan changes and live and terminal metrics with stage attribution and terminal sanitization.
-- Buffered text flushes on attempt/run finish and bounded replay exit. A cursor that starts mid-attempt or mid-call remains usable with available evidence. Output respects the accepted thought visibility choice and existing verbosity.
+- Readable event replay and follow show coalesced assistant messages, tool status, plan changes and live and terminal metrics with stage attribution and terminal sanitization.
+- Buffered text flushes on attempt/run finish and bounded replay exit. A cursor that starts mid-attempt or mid-call remains usable with available evidence. Readable output omits thought text and respects existing verbosity.
 - Raw output preserves recorded envelopes and cursor behavior. Existing Pebble pretty and raw cases pass.
 
 **Verification.** Run `fabro-cli` stream fixtures for full and cursor-limited replay, follow, failure, termination, raw JSON and Pebble. Compare readable attach and replay against the same fixture used for the stage UI.
@@ -126,8 +140,6 @@ Confirm that an upgraded view and a fresh view expose the same ACP evidence from
 
 Run the spec's API regeneration, Rust workspace build, affected-crate nextest, pinned format and clippy checks, and Bun test/typecheck/build commands. Compare live and completed web stages, both CLI progress modes, attach, readable replay and raw events against a deterministic mixed-backend run. Review compatibility, scoped access, masked input, untrusted text rendering, upgrade rollback to the previous reader and the standing Definition of Done. Record the results for correctness and architecture review.
 
-## Approval decisions
+## Open questions
 
-- Q1 controls task 5. Under the future-only choice, verify compatibility with stored views and apply the approved projection boundary.
-- Q2 controls thought presentation in tasks 1, 6 and 7.
-- Q3 controls the stage data model from task 1. If the human chooses attempt selection, update the plan and API contract up front to retain attempt snapshots, provide stage navigation and keep the existing single-contribution usage rule.
+See [questions.md](questions.md).
