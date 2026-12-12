@@ -501,8 +501,10 @@ impl Projector {
     async fn pass(&self, run_id: RunId, run: &mut RunCache) -> Result<PassReport, ProjectError> {
         let key = RunKey::new(run_id.to_string());
         // A view an earlier fold wrote is brought up to date first, so a
-        // run with nothing new to fold is refreshed too.
-        if !self.refresh_view(run_id, run).await? {
+        // run with nothing new to fold is refreshed too. The refresh
+        // replays a whole stream and is rare, so its future is boxed and a
+        // pass stays the size it was without it.
+        if !Box::pin(self.refresh_view(run_id, run)).await? {
             debug!(run_id = %run_id, "the stored view moved during its refresh; running the pass again");
             return Ok(PassReport::contended(run_id, 0));
         }
