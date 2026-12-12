@@ -58,7 +58,7 @@ cargo build --workspace
 cargo nextest run -p fabro-petri -p fabro-types -p fabro-api -p fabro-server -p fabro-cli
 cargo +nightly-2026-04-14 fmt --check --all
 cargo +nightly-2026-04-14 clippy --workspace --all-targets -- -D warnings
-(cd apps/fabro-web && bun test && bun run typecheck && bun run build)
+(cd apps/fabro-web && bun run test && bun run typecheck && bun run build)
 ```
 
 For manual verification, start the built server with `cargo run -p fabro-cli -- server start` and rebuild web assets with `(cd apps/fabro-web && bun run dev)`. Open an ACP fixture run and compare live and completed stage views with its event stream and attached CLI.
