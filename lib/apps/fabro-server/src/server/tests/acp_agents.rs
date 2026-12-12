@@ -1,0 +1,215 @@
+//! `GET /api/v1/acp-agents` reports the shared ACP agent detection for the
+//! server's own `PATH`. These tests hand the router a fixture `PATH` through
+//! the app state's environment lookup, so nothing here depends on, or changes,
+//! the agents installed on the machine running the tests.
+
+use std::ffi::OsStr;
+
+use fabro_util::acp_agents;
+
+use super::*;
+
+const AGENT_KEYS: [&str; 5] = [
+    "acp_command",
+    "install_hint",
+    "installed",
+    "login_hint",
+    "name",
+];
+
+/// Stage an empty executable file named `name` in `dir`.
+fn stage_executable(dir: &Path, name: &str) {
+    let path = dir.join(name);
+    std::fs::write(&path, b"").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Build a router whose server process sees `path_var` as its `PATH`.
+fn app_with_path(path_var: Option<String>) -> Router {
+    let state = test_app_state_with_env_lookup(
+        default_test_server_settings(),
+        RunLayer::default(),
+        5,
+        move |name| (name == EnvVars::PATH).then(|| path_var.clone()).flatten(),
+    );
+    build_test_router(state)
+}
+
+fn acp_agents_request() -> Request<Body> {
+    Request::builder()
+        .method("GET")
+        .uri(api("/acp-agents"))
+        .body(Body::empty())
+        .unwrap()
+}
+
+async fn list_acp_agents_json(app: &Router) -> serde_json::Value {
+    let response = app.clone().oneshot(acp_agents_request()).await.unwrap();
+    response_json!(response, StatusCode::OK).await
+}
+
+fn installed_flags(body: &serde_json::Value) -> Vec<bool> {
+    body["data"]
+        .as_array()
+        .expect("data should be an array")
+        .iter()
+        .map(|agent| agent["installed"].as_bool().expect("installed is a bool"))
+        .collect()
+}
+
+#[tokio::test]
+async fn list_acp_agents_reports_the_catalogue_in_order_for_a_mixed_path() {
+    let dir = tempfile::tempdir().unwrap();
+    stage_executable(dir.path(), "claude-agent-acp");
+    stage_executable(dir.path(), "gemini");
+    let path_var = dir.path().to_str().unwrap().to_string();
+    let app = app_with_path(Some(path_var));
+
+    let body = list_acp_agents_json(&app).await;
+
+    assert_eq!(
+        body,
+        json!({
+            "data": [
+                {
+                    "name": "Claude Code",
+                    "acp_command": "claude-agent-acp",
+                    "installed": true,
+                    "install_hint":
+                        "install with `npm install -g @agentclientprotocol/claude-agent-acp`",
+                    "login_hint": "sign in with `claude auth login`",
+                },
+                {
+                    "name": "OpenAI Codex",
+                    "acp_command": "codex-acp",
+                    "installed": false,
+                    "install_hint": "install with `npm install -g @agentclientprotocol/codex-acp`",
+                    "login_hint": "sign in with `codex login`",
+                },
+                {
+                    "name": "Google Antigravity",
+                    "acp_command": "agy acp",
+                    "installed": false,
+                    "install_hint": "install the Antigravity CLI (agy 1.5.0 or later)",
+                    "login_hint": "sign in with `agy acp --login`",
+                },
+                {
+                    "name": "Gemini CLI",
+                    "acp_command": "gemini --acp",
+                    "installed": true,
+                    "install_hint": "install with `npm install -g @google/gemini-cli`",
+                    "login_hint": "run `gemini` and choose \"Login with Google\"",
+                },
+            ]
+        })
+    );
+}
+
+#[tokio::test]
+async fn list_acp_agents_agrees_with_the_shared_detector_on_the_same_path() {
+    let dir = tempfile::tempdir().unwrap();
+    stage_executable(dir.path(), "codex-acp");
+    stage_executable(dir.path(), "agy");
+    let path_var = dir.path().to_str().unwrap().to_string();
+    let app = app_with_path(Some(path_var.clone()));
+
+    let body = list_acp_agents_json(&app).await;
+
+    let detected: Vec<bool> = acp_agents::detect_acp_agents(Some(OsStr::new(&path_var)))
+        .iter()
+        .map(acp_agents::AcpAgentDetection::installed)
+        .collect();
+    assert_eq!(installed_flags(&body), detected);
+    assert_eq!(detected, vec![false, true, true, false]);
+}
+
+#[tokio::test]
+async fn list_acp_agents_exposes_only_the_documented_fields_and_no_host_path() {
+    let dir = tempfile::tempdir().unwrap();
+    stage_executable(dir.path(), "claude-agent-acp");
+    let path_var = dir.path().to_str().unwrap().to_string();
+    let app = app_with_path(Some(path_var.clone()));
+
+    let body = list_acp_agents_json(&app).await;
+
+    for agent in body["data"].as_array().unwrap() {
+        let mut keys: Vec<&str> = agent
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, AGENT_KEYS);
+    }
+    assert!(
+        !body.to_string().contains(&path_var),
+        "the response must not reveal where the executable was found: {body}"
+    );
+}
+
+#[tokio::test]
+async fn list_acp_agents_returns_four_missing_agents_when_none_is_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app_with_path(Some(dir.path().to_str().unwrap().to_string()));
+
+    let body = list_acp_agents_json(&app).await;
+
+    assert_eq!(installed_flags(&body), vec![false; 4]);
+}
+
+#[tokio::test]
+async fn list_acp_agents_returns_four_missing_agents_without_a_path() {
+    let app = app_with_path(None);
+
+    let body = list_acp_agents_json(&app).await;
+
+    assert_eq!(installed_flags(&body), vec![false; 4]);
+}
+
+#[tokio::test]
+async fn list_acp_agents_recomputes_status_on_each_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app_with_path(Some(dir.path().to_str().unwrap().to_string()));
+
+    let before = list_acp_agents_json(&app).await;
+    stage_executable(dir.path(), "codex-acp");
+    let after = list_acp_agents_json(&app).await;
+
+    assert_eq!(installed_flags(&before), vec![false; 4]);
+    assert_eq!(installed_flags(&after), vec![false, true, false, false]);
+}
+
+#[tokio::test]
+async fn list_acp_agents_requires_user_auth() {
+    let app = build_router(test_app_state(), test_auth_mode());
+
+    let response = app.oneshot(acp_agents_request()).await.unwrap();
+
+    assert_status!(response, StatusCode::UNAUTHORIZED).await;
+}
+
+#[tokio::test]
+async fn demo_list_acp_agents_is_unavailable_and_never_probes_the_host() {
+    let dir = tempfile::tempdir().unwrap();
+    stage_executable(dir.path(), "claude-agent-acp");
+    let app = app_with_path(Some(dir.path().to_str().unwrap().to_string()));
+
+    let req = Request::builder()
+        .method("GET")
+        .uri(api("/acp-agents"))
+        .header("X-Fabro-Demo", "1")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(req).await.unwrap();
+    let body = response_json!(response, StatusCode::NOT_IMPLEMENTED).await;
+
+    assert_eq!(
+        body["errors"][0]["detail"],
+        "Host installation status is unavailable in demo mode."
+    );
+    assert!(
+        body.get("data").is_none(),
+        "demo must not report agents: {body}"
+    );
+}

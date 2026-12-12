@@ -1,13 +1,18 @@
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use fabro_api::types::{AcpAgentList, AcpAgentStatus};
 use fabro_llm::api;
 use fabro_llm::lithos_catalog::Catalog;
 use fabro_llm::probe::{self, ApiKeyProbeError, ModelTestStatus};
 use fabro_redact::redact_string;
+use fabro_static::EnvVars;
+use fabro_util::acp_agents;
 use lithos_llm::client::{ProbeOptions, ProbeOutcome};
 use lithos_llm::types::ReasoningEffort;
+use tokio::task::spawn_blocking;
 
 use super::super::{
     ApiError, AppState, FromStr, IntoResponse, Json, MAX_PAGE_OFFSET, ModelTestMode, Path,
@@ -28,6 +33,17 @@ pub(super) fn routes() -> Router<Arc<AppState>> {
             post(test_provider_credentials),
         )
         .route("/providers/test", post(test_providers))
+}
+
+/// The live subscription CLI agent status route, for the real router only.
+pub(super) fn acp_agent_routes() -> Router<Arc<AppState>> {
+    Router::new().route("/acp-agents", get(list_acp_agents))
+}
+
+/// The demo router's stand-in for [`acp_agent_routes`]: it never probes the
+/// host, so a demo visitor learns nothing about the machine serving the demo.
+pub(super) fn demo_acp_agent_routes() -> Router<Arc<AppState>> {
+    Router::new().route("/acp-agents", get(demo_acp_agents_unavailable))
 }
 
 #[derive(serde::Deserialize)]
@@ -117,6 +133,51 @@ async fn list_providers(_auth: RequiredUser, State(state): State<Arc<AppState>>)
     let data = api::providers(&catalog, &configured);
 
     (StatusCode::OK, Json(ProviderList { data })).into_response()
+}
+
+/// Report which subscription CLI agents are on the server process's `PATH`.
+///
+/// Detection is shared with `fabro doctor` and reads file metadata only; it
+/// runs on the blocking pool because `PATH` may hold slow or remote
+/// directories. The resolved executable paths stay on the server: the response
+/// is a projection without them.
+async fn list_acp_agents(_auth: RequiredUser, State(state): State<Arc<AppState>>) -> Response {
+    let path_var = state.config_env_lookup(EnvVars::PATH);
+    let detection =
+        spawn_blocking(move || acp_agents::detect_acp_agents(path_var.as_deref().map(OsStr::new)))
+            .await;
+    let detected = match detection {
+        Ok(detected) => detected,
+        Err(err) => {
+            error!(error = %err, "ACP agent detection task failed");
+            return ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Subscription CLI agent detection failed.",
+            )
+            .into_response();
+        }
+    };
+
+    let data = detected
+        .iter()
+        .map(|agent| AcpAgentStatus {
+            name:         agent.preset.name.to_string(),
+            acp_command:  agent.preset.acp_command.to_string(),
+            installed:    agent.installed(),
+            install_hint: agent.preset.install_hint.to_string(),
+            login_hint:   agent.preset.login_hint.to_string(),
+        })
+        .collect();
+
+    (StatusCode::OK, Json(AcpAgentList { data })).into_response()
+}
+
+async fn demo_acp_agents_unavailable(_auth: RequiredUser) -> Response {
+    ApiError::new(
+        StatusCode::NOT_IMPLEMENTED,
+        "Host installation status is unavailable in demo mode.",
+    )
+    .into_response()
 }
 
 async fn test_provider_credentials(
