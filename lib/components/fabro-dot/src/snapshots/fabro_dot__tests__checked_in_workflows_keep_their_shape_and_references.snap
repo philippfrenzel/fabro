@@ -87,6 +87,11 @@ expression: report
   inline@implement_app
   inline@verify_app
   inline@fix_app
+.fabro/workflows/subscription-agents/workflow.fabro: SubscriptionAgents nodes=5 edges=4
+  goal-inline
+  inline@plan
+  inline@implement
+  inline@review
 test/dot-compatibility/acp-agent-chain.fabro: AcpAgentChain nodes=4 edges=3
   goal-inline
 test/dot-compatibility/human-default-choice.fabro: HumanDefaultChoice nodes=5 edges=5
