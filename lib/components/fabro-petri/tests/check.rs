@@ -559,6 +559,15 @@ const ACP_AND_API_WORKFLOW: &str = r#"digraph Mixed {
     start -> write -> review -> exit
 }"#;
 
+const ACP_AND_PROMPT_WORKFLOW: &str = r#"digraph AcpAndPrompt {
+    graph [goal="Write a file", backend="acp", acp.command="claude-agent-acp"]
+    start [shape=Mdiamond]
+    exit [shape=Msquare]
+    write [label="Write", prompt="Create HELLO.md"]
+    summarize [shape=tab, label="Summarize", prompt="Summarize HELLO.md"]
+    start -> write -> summarize -> exit
+}"#;
+
 /// A workflow whose agents all run on `backend="acp"` hands its work to an
 /// external CLI agent, which signs in on its own: no Fabro model runs.
 #[tokio::test]
@@ -588,6 +597,23 @@ async fn an_api_agent_beside_acp_agents_needs_a_model() {
     );
 
     let admitted = check::check(&request).expect("the mixed workflow is admitted");
+
+    assert!(admitted.needs_model());
+}
+
+/// A prompt node (`shape=tab`) is always API-only, even when the graph sets
+/// `backend="acp"`, so the workflow still needs a model.
+#[test]
+fn a_prompt_node_beside_acp_agents_needs_a_model() {
+    let request = request(
+        bundle(&[
+            ("workflow.fabro", ACP_AND_PROMPT_WORKFLOW),
+            ("workflow.toml", SETTINGS),
+        ]),
+        RuntimeSpec::default(),
+    );
+
+    let admitted = check::check(&request).expect("the prompt workflow is admitted");
 
     assert!(admitted.needs_model());
 }
