@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import useSWR, { type SWRConfiguration } from "swr";
 import type {
+  AcpAgentList,
   ApiQuestion,
   AuthConfigResponse,
   AuthMeResponse,
@@ -540,6 +541,21 @@ export function useProviders({ enabled = true }: { enabled?: boolean } = {}) {
     enabled ? queryKeys.providers.list() : null,
     () => apiData(() => modelsApi.listProviders()),
     immutableOptions,
+  );
+}
+
+/**
+ * Subscription CLI agents and whether the server finds each on its `PATH`.
+ *
+ * Not immutable like the provider catalog: each visit to the page checks
+ * again, so the panel catches up after an operator installs an agent.
+ * `enabled: false` skips the request, which demo mode uses to avoid probing
+ * the host.
+ */
+export function useAcpAgents({ enabled = true }: { enabled?: boolean } = {}) {
+  return useSWR<AcpAgentList>(
+    enabled ? queryKeys.acpAgents.list() : null,
+    () => apiData(() => modelsApi.listAcpAgents()),
   );
 }
 

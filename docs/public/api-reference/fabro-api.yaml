@@ -5957,6 +5957,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProviderList"
 
+  /api/v1/acp-agents:
+    get:
+      operationId: listAcpAgents
+      tags: [Models]
+      summary: List Subscription CLI Agents
+      description: |
+        Returns the subscription CLI agents Fabro can run through the ACP
+        backend, in a fixed order, each with the `acp.command` for a workflow
+        node and whether its executable is on the server process's `PATH`.
+        The status is recomputed on every request from file metadata only: no
+        agent is started, and the response says nothing about an agent's
+        version, ACP support, subscription sign-in or availability inside a
+        run sandbox. The whole catalogue is always returned, including when
+        no agent is installed.
+      responses:
+        "200":
+          description: Subscription CLI agent list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcpAgentList"
+        "501":
+          description: Host installation status is not reported in demo mode
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Detection did not finish within its time limit
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /api/v1/providers/{provider}/credentials/test:
     post:
       operationId: testProviderCredentials
@@ -8544,6 +8584,53 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Provider"
+
+    AcpAgentList:
+      description: The subscription CLI agents Fabro can run through the ACP backend, in catalogue order.
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcpAgentStatus"
+
+    AcpAgentStatus:
+      description: |
+        One subscription CLI agent and whether the Fabro server process can
+        find its executable. The agent signs in with the user's own
+        subscription, so it has no API key.
+      type: object
+      required:
+        - name
+        - acp_command
+        - installed
+        - install_hint
+        - login_hint
+      properties:
+        name:
+          type: string
+          description: Agent display name.
+          example: Claude Code
+        acp_command:
+          type: string
+          description: The exact value for a workflow node's `acp.command` attribute.
+          example: claude-agent-acp
+        installed:
+          type: boolean
+          description: |
+            Whether the server process found the agent's executable on its
+            `PATH`. It does not confirm the agent's version, ACP support or
+            sign-in.
+        install_hint:
+          type: string
+          description: Human-readable installation instruction. Commands are wrapped in backticks.
+          example: install with `npm install -g @agentclientprotocol/claude-agent-acp`
+        login_hint:
+          type: string
+          description: Human-readable subscription sign-in instruction. Commands are wrapped in backticks.
+          example: sign in with `claude auth login`
 
     ProviderCredentialTestRequest:
       description: API key to validate against an LLM provider without persisting it.

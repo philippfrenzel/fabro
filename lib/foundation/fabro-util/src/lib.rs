@@ -1,3 +1,4 @@
+pub mod acp_agents;
 pub mod backoff;
 pub mod browser;
 pub mod check_report;

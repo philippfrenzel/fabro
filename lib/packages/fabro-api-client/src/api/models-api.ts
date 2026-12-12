@@ -22,6 +22,8 @@ import { DUMMY_BASE_URL, assertParamExists, setApiKeyToObject, setBasicAuthToObj
 // @ts-ignore
 import { BASE_PATH, COLLECTION_FORMATS, type RequestArgs, BaseAPI, RequiredError, operationServerMap } from '../base';
 // @ts-ignore
+import type { AcpAgentList } from '../models';
+// @ts-ignore
 import type { ErrorResponse } from '../models';
 // @ts-ignore
 import type { ModelTestMode } from '../models';
@@ -44,6 +46,42 @@ import type { ReasoningEffort } from '../models';
  */
 export const ModelsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
+        /**
+         * Returns the subscription CLI agents Fabro can run through the ACP backend, in a fixed order, each with the `acp.command` for a workflow node and whether its executable is on the server process\'s `PATH`. The status is recomputed on every request from file metadata only: no agent is started, and the response says nothing about an agent\'s version, ACP support, subscription sign-in or availability inside a run sandbox. The whole catalogue is always returned, including when no agent is installed.
+         * @summary List Subscription CLI Agents
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listAcpAgents: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/v1/acp-agents`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication SessionCookie required
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
         /**
          * Returns one row per provider/model offering from the catalog. Model IDs are unique within a provider; `(provider, id)` is the resource identity.
          * @summary List Models
@@ -282,6 +320,18 @@ export const ModelsApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = ModelsApiAxiosParamCreator(configuration)
     return {
         /**
+         * Returns the subscription CLI agents Fabro can run through the ACP backend, in a fixed order, each with the `acp.command` for a workflow node and whether its executable is on the server process\'s `PATH`. The status is recomputed on every request from file metadata only: no agent is started, and the response says nothing about an agent\'s version, ACP support, subscription sign-in or availability inside a run sandbox. The whole catalogue is always returned, including when no agent is installed.
+         * @summary List Subscription CLI Agents
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async listAcpAgents(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AcpAgentList>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.listAcpAgents(options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ModelsApi.listAcpAgents']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Returns one row per provider/model offering from the catalog. Model IDs are unique within a provider; `(provider, id)` is the resource identity.
          * @summary List Models
          * @param {string} [provider] Filter models by provider ID. Unknown provider IDs return an empty result set.
@@ -361,6 +411,15 @@ export const ModelsApiFactory = function (configuration?: Configuration, basePat
     const localVarFp = ModelsApiFp(configuration)
     return {
         /**
+         * Returns the subscription CLI agents Fabro can run through the ACP backend, in a fixed order, each with the `acp.command` for a workflow node and whether its executable is on the server process\'s `PATH`. The status is recomputed on every request from file metadata only: no agent is started, and the response says nothing about an agent\'s version, ACP support, subscription sign-in or availability inside a run sandbox. The whole catalogue is always returned, including when no agent is installed.
+         * @summary List Subscription CLI Agents
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listAcpAgents(options?: RawAxiosRequestConfig): AxiosPromise<AcpAgentList> {
+            return localVarFp.listAcpAgents(options).then((request) => request(axios, basePath));
+        },
+        /**
          * Returns one row per provider/model offering from the catalog. Model IDs are unique within a provider; `(provider, id)` is the resource identity.
          * @summary List Models
          * @param {string} [provider] Filter models by provider ID. Unknown provider IDs return an empty result set.
@@ -422,6 +481,16 @@ export const ModelsApiFactory = function (configuration?: Configuration, basePat
  * ModelsApi - object-oriented interface
  */
 export class ModelsApi extends BaseAPI {
+    /**
+     * Returns the subscription CLI agents Fabro can run through the ACP backend, in a fixed order, each with the `acp.command` for a workflow node and whether its executable is on the server process\'s `PATH`. The status is recomputed on every request from file metadata only: no agent is started, and the response says nothing about an agent\'s version, ACP support, subscription sign-in or availability inside a run sandbox. The whole catalogue is always returned, including when no agent is installed.
+     * @summary List Subscription CLI Agents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public listAcpAgents(options?: RawAxiosRequestConfig) {
+        return ModelsApiFp(this.configuration).listAcpAgents(options).then((request) => request(this.axios, this.basePath));
+    }
+
     /**
      * Returns one row per provider/model offering from the catalog. Model IDs are unique within a provider; `(provider, id)` is the resource identity.
      * @summary List Models
