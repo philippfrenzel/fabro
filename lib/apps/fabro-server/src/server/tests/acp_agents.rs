@@ -4,6 +4,7 @@
 //! the agents installed on the machine running the tests.
 
 use std::ffi::OsStr;
+use std::sync::atomic::AtomicUsize;
 
 use fabro_util::acp_agents;
 
@@ -209,21 +210,61 @@ async fn list_acp_agents_requires_user_auth() {
     assert_status!(response, StatusCode::UNAUTHORIZED).await;
 }
 
-#[tokio::test]
-async fn demo_list_acp_agents_is_unavailable_and_never_probes_the_host() {
+/// Build a router that counts how often the server reads its `PATH`.
+///
+/// The fixture `PATH` holds an installed agent, so a handler that probed the
+/// host would have something to find.
+fn app_counting_path_lookups() -> (Router, StdArc<AtomicUsize>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     stage_executable(dir.path(), "claude-agent-acp");
-    let app = app_with_path(Some(dir.path().to_str().unwrap().to_string()));
+    let path_var = dir.path().to_str().unwrap().to_string();
+    let lookups = StdArc::new(AtomicUsize::new(0));
+    let counter = StdArc::clone(&lookups);
+    let state = test_app_state_with_env_lookup(
+        default_test_server_settings(),
+        RunLayer::default(),
+        5,
+        move |name| {
+            if name != EnvVars::PATH {
+                return None;
+            }
+            counter.fetch_add(1, Ordering::SeqCst);
+            Some(path_var.clone())
+        },
+    );
+    (build_test_router(state), lookups, dir)
+}
 
-    let req = Request::builder()
+fn demo_acp_agents_request() -> Request<Body> {
+    Request::builder()
         .method("GET")
         .uri(api("/acp-agents"))
         .header("X-Fabro-Demo", "1")
         .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    let body = response_json!(response, StatusCode::NOT_IMPLEMENTED).await;
+        .unwrap()
+}
 
+#[tokio::test]
+async fn list_acp_agents_reads_the_server_path_once_per_request() {
+    let (app, lookups, _dir) = app_counting_path_lookups();
+
+    let body = list_acp_agents_json(&app).await;
+
+    assert_eq!(installed_flags(&body), vec![true, false, false, false]);
+    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn demo_list_acp_agents_is_unavailable_and_never_probes_the_host() {
+    let (app, lookups, _dir) = app_counting_path_lookups();
+
+    let response = app.oneshot(demo_acp_agents_request()).await.unwrap();
+
+    assert!(
+        response.headers().contains_key("x-request-id"),
+        "the 501 response documents an x-request-id header"
+    );
+    let body = response_json!(response, StatusCode::NOT_IMPLEMENTED).await;
     assert_eq!(
         body["errors"][0]["detail"],
         "Host installation status is unavailable in demo mode."
@@ -231,5 +272,10 @@ async fn demo_list_acp_agents_is_unavailable_and_never_probes_the_host() {
     assert!(
         body.get("data").is_none(),
         "demo must not report agents: {body}"
+    );
+    assert_eq!(
+        lookups.load(Ordering::SeqCst),
+        0,
+        "demo mode must not read the server PATH"
     );
 }
