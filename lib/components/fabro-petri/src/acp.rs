@@ -7,7 +7,10 @@
 //! is `{ session_id, seq, tool_call_id?, method, update }` for a
 //! `session/update`. Petri masks the event before recording it. Permission
 //! requests and other ACP methods travel under the same kind with `params`
-//! in place of `update`.
+//! in place of `update`. When `session/new` named the model the session
+//! runs, Petri records that answer once as `{ method: "session/new",
+//! result }`; a `config_option_update` later in the session reports a
+//! change of model the same way an update reports anything else.
 //!
 //! This module is the one reader of that shape. The run projection, the
 //! recorded tool reader and the CLI's progress renderers all decode through
@@ -68,6 +71,9 @@ pub enum AcpUpdate {
     Plan(Vec<AcpPlanEntry>),
     /// A `usage_update` with at least one figure Fabro can use.
     Usage(AcpUsageUpdate),
+    /// The model the session runs: what `session/new` answered, or a
+    /// `config_option_update` that names the model option.
+    Model(AcpSessionModel),
     /// An exchange Fabro does not project: a permission request, another
     /// ACP method, an unknown update or an unsupported content block. Its
     /// record stays in the run's event stream.
@@ -86,6 +92,38 @@ pub struct AcpUsageUpdate {
     /// The context window, when the update carried both of its figures as
     /// non-negative integers. Half a pair is not a report.
     pub context:         Option<AcpContextWindow>,
+}
+
+/// The model an ACP session runs, as the agent reported it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AcpSessionModel {
+    /// The provider behind the agent (`anthropic` for Claude Code, `openai`
+    /// for Codex, `google` for Antigravity and Gemini), when the record
+    /// names the agent: `session/new` does, a `config_option_update` does
+    /// not.
+    pub provider: Option<String>,
+    /// The model, without its thought level: the `model` option's current
+    /// value, else the session's `models.currentModelId`.
+    pub model:    String,
+    /// The `thought_level` option's current value, unless it is the agent's
+    /// `default`.
+    pub effort:   Option<String>,
+}
+
+impl AcpSessionModel {
+    /// The provider a model on an agent nobody recognizes goes under.
+    pub const UNKNOWN_PROVIDER: &'static str = "acp";
+
+    /// The model with its thought level, `model[effort]`, the way Codex and
+    /// Antigravity name a model and Fabro shows one: two levels of one
+    /// model are two rows of a run's usage.
+    #[must_use]
+    pub fn model_id(&self) -> String {
+        match &self.effort {
+            Some(effort) => format!("{}[{effort}]", self.model),
+            None => self.model.clone(),
+        }
+    }
 }
 
 /// The metrics Petri's ACP step puts on a finished attempt (`acp.turns`,
@@ -175,10 +213,13 @@ pub fn decode(payload: &Value) -> Option<AcpEnvelope> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let update = if event.get("method").and_then(Value::as_str) == Some("session/update") {
-        event.get("update").map_or(AcpUpdate::Other, decode_update)
-    } else {
-        AcpUpdate::Other
+    let update = match event.get("method").and_then(Value::as_str) {
+        Some("session/update") => event.get("update").map_or(AcpUpdate::Other, decode_update),
+        Some("session/new") => event
+            .get("result")
+            .and_then(session_model)
+            .map_or(AcpUpdate::Other, AcpUpdate::Model),
+        _ => AcpUpdate::Other,
     };
     Some(AcpEnvelope {
         firing: payload.get("firing").and_then(Value::as_u64),
@@ -199,6 +240,9 @@ fn decode_update(update: &Value) -> AcpUpdate {
             }),
         Some("plan") => plan(update).map_or(AcpUpdate::Other, AcpUpdate::Plan),
         Some("usage_update") => usage_update(update).map_or(AcpUpdate::Other, AcpUpdate::Usage),
+        Some("config_option_update") => {
+            session_model(update).map_or(AcpUpdate::Other, AcpUpdate::Model)
+        }
         _ => AcpUpdate::Other,
     }
 }
@@ -222,6 +266,59 @@ fn plan(update: &Value) -> Option<Vec<AcpPlanEntry>> {
             })
         })
         .collect()
+}
+
+/// The model a `session/new` answer or a `config_option_update` names:
+/// the current value of the option of category `model`, else
+/// `models.currentModelId`, with the `thought_level` option's current value
+/// beside it. `None` when it names no model.
+fn session_model(value: &Value) -> Option<AcpSessionModel> {
+    let options = value
+        .get("configOptions")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let current = |category: &str| {
+        options
+            .iter()
+            .find(|option| option.get("category").and_then(Value::as_str) == Some(category))
+            .and_then(|option| option.get("currentValue"))
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+    };
+    let model = current("model").or_else(|| {
+        value
+            .pointer("/models/currentModelId")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+    })?;
+    let provider = value
+        .pointer("/agentInfo/name")
+        .and_then(Value::as_str)
+        .map(agent_provider);
+    Some(AcpSessionModel {
+        provider,
+        model: model.to_string(),
+        effort: current("thought_level")
+            .filter(|effort| *effort != "default")
+            .map(str::to_string),
+    })
+}
+
+/// The provider behind an ACP agent, read off the name it gives in
+/// `agentInfo`.
+fn agent_provider(agent: &str) -> String {
+    let agent = agent.to_ascii_lowercase();
+    let provider = if agent.contains("claude") {
+        "anthropic"
+    } else if agent.contains("codex") {
+        "openai"
+    } else if agent.contains("antigravity") || agent.contains("gemini") {
+        "google"
+    } else {
+        AcpSessionModel::UNKNOWN_PROVIDER
+    };
+    provider.to_string()
 }
 
 /// A `usage_update`'s usable figures; `None` when it carries none.
@@ -789,6 +886,108 @@ mod tests {
             stage_metrics(&custom).and_then(|metrics| metrics.usage),
             None
         );
+    }
+
+    fn session_new(result: &Value) -> AcpUpdate {
+        decode(&envelope(&json!({
+            "session_id": "s", "seq": 1, "method": "session/new", "result": result,
+        })))
+        .expect("an envelope")
+        .update
+    }
+
+    fn session_model(provider: Option<&str>, model: &str, effort: Option<&str>) -> AcpUpdate {
+        AcpUpdate::Model(AcpSessionModel {
+            provider: provider.map(str::to_string),
+            model:    model.to_string(),
+            effort:   effort.map(str::to_string),
+        })
+    }
+
+    /// What Petri records of `session/new` for the three agents Fabro
+    /// runs, in the shapes they answer with: Claude Code names its model
+    /// only as an option (an alias, at the agent's default effort), Codex
+    /// and Antigravity also name a current model id that folds the effort
+    /// in. The model is the option's value and the effort stands beside it.
+    #[test]
+    fn session_new_decodes_the_model_each_agent_runs() {
+        let option = |category: &str, value: &str| json!({ "id": category, "category": category, "currentValue": value });
+        assert_eq!(
+            session_new(&json!({
+                "agentInfo": { "name": "@agentclientprotocol/claude-agent-acp" },
+                "configOptions": [option("model", "fable"), option("thought_level", "default")],
+            })),
+            session_model(Some("anthropic"), "fable", None)
+        );
+        assert_eq!(
+            session_new(&json!({
+                "agentInfo": { "name": "@agentclientprotocol/codex-acp" },
+                "models": { "currentModelId": "gpt-6.2-sol[medium]" },
+                "configOptions": [option("model", "gpt-6.2-sol"), option("thought_level", "medium")],
+            })),
+            session_model(Some("openai"), "gpt-6.2-sol", Some("medium"))
+        );
+        assert_eq!(
+            session_new(&json!({
+                "agentInfo": { "name": "Antigravity ACP Server" },
+                "models": { "currentModelId": "gemini-4-neon-high" },
+                "configOptions": [option("model", "gemini-4-neon"), option("thought_level", "high")],
+            })),
+            session_model(Some("google"), "gemini-4-neon", Some("high"))
+        );
+    }
+
+    /// An agent that names only a current model id, or no agent, still
+    /// names its model; one that names no model reports nothing.
+    #[test]
+    fn session_new_falls_back_to_the_current_model_id() {
+        assert_eq!(
+            session_new(&json!({ "models": { "currentModelId": "m-1" } })),
+            session_model(None, "m-1", None)
+        );
+        assert_eq!(
+            session_new(&json!({
+                "agentInfo": { "name": "some-agent" },
+                "models": { "currentModelId": "m-1" },
+            })),
+            session_model(Some(AcpSessionModel::UNKNOWN_PROVIDER), "m-1", None)
+        );
+        assert_eq!(
+            session_new(&json!({ "agentInfo": { "name": "x" } })),
+            AcpUpdate::Other
+        );
+        assert_eq!(session_new(&json!(null)), AcpUpdate::Other);
+    }
+
+    /// A model change mid-session arrives as a `config_option_update`,
+    /// which names no agent.
+    #[test]
+    fn a_config_option_update_naming_the_model_decodes_as_the_model() {
+        assert_eq!(
+            plan_update(&json!({
+                "sessionUpdate": "config_option_update",
+                "configOptions": [{ "id": "model", "category": "model", "currentValue": "opus" }],
+            })),
+            session_model(None, "opus", None)
+        );
+        assert_eq!(
+            plan_update(&json!({
+                "sessionUpdate": "config_option_update",
+                "configOptions": [{ "id": "mode", "category": "mode", "currentValue": "plan" }],
+            })),
+            AcpUpdate::Other
+        );
+    }
+
+    #[test]
+    fn a_model_id_carries_the_effort() {
+        let model = |effort: Option<&str>| AcpSessionModel {
+            provider: None,
+            model:    "gpt-6.2-sol".into(),
+            effort:   effort.map(str::to_string),
+        };
+        assert_eq!(model(None).model_id(), "gpt-6.2-sol");
+        assert_eq!(model(Some("high")).model_id(), "gpt-6.2-sol[high]");
     }
 
     #[test]
