@@ -210,6 +210,108 @@ async fn list_acp_agents_requires_user_auth() {
     assert_status!(response, StatusCode::UNAUTHORIZED).await;
 }
 
+/// A request for the agent list carrying `bearer`, in demo mode when `demo`.
+fn bearer_acp_agents_request(bearer: &str, demo: bool) -> Request<Body> {
+    let mut request = bearer_request(Method::GET, "/acp-agents", bearer, Body::empty());
+    if demo {
+        request
+            .headers_mut()
+            .insert("X-Fabro-Demo", "1".parse().unwrap());
+    }
+    request
+}
+
+#[tokio::test]
+async fn list_acp_agents_returns_the_catalogue_to_an_authenticated_user() {
+    let (_state, app) = jwt_auth_app();
+
+    let response = app
+        .oneshot(bearer_acp_agents_request(&issue_test_user_jwt(), false))
+        .await
+        .unwrap();
+
+    let body = response_json!(response, StatusCode::OK).await;
+    assert_eq!(installed_flags(&body).len(), 4);
+}
+
+#[tokio::test]
+async fn demo_list_acp_agents_is_unavailable_to_an_authenticated_user() {
+    let (_state, app) = jwt_auth_app();
+
+    let response = app
+        .oneshot(bearer_acp_agents_request(&issue_test_user_jwt(), true))
+        .await
+        .unwrap();
+
+    assert_status!(response, StatusCode::NOT_IMPLEMENTED).await;
+}
+
+#[tokio::test]
+async fn demo_list_acp_agents_requires_user_auth() {
+    let app = build_router(test_app_state(), test_auth_mode());
+
+    let response = app.oneshot(demo_acp_agents_request()).await.unwrap();
+
+    assert_status!(response, StatusCode::UNAUTHORIZED).await;
+}
+
+#[tokio::test]
+async fn list_acp_agents_rejects_worker_tokens() {
+    let (_state, app) = jwt_auth_app();
+    let run_id = create_run_with_bearer(&app, &issue_test_user_jwt()).await;
+    let worker = issue_test_worker_token(&run_id);
+    let run_tools_worker = issue_test_run_tools_worker_token(&run_id);
+
+    // The token is a valid worker credential: its own run accepts it.
+    let response = app
+        .clone()
+        .oneshot(bearer_request(
+            Method::GET,
+            &format!("/runs/{run_id}/state"),
+            &worker,
+            Body::empty(),
+        ))
+        .await
+        .unwrap();
+    assert_status!(response, StatusCode::OK).await;
+
+    for bearer in [&worker, &run_tools_worker] {
+        for demo in [false, true] {
+            let response = app
+                .clone()
+                .oneshot(bearer_acp_agents_request(bearer, demo))
+                .await
+                .unwrap();
+            // `RequiredUser` answers every non-user principal with 401.
+            assert_status!(response, StatusCode::UNAUTHORIZED).await;
+        }
+    }
+}
+
+/// With the web UI disabled the demo header selects nothing: the request
+/// reaches the live route, which still authenticates it.
+#[tokio::test]
+async fn demo_header_does_not_bypass_auth_when_web_is_disabled() {
+    let app = build_router_with_options(jwt_auth_state(), &jwt_auth_mode(), RouterOptions {
+        web_enabled: false,
+        ..RouterOptions::default()
+    });
+
+    let anonymous = app
+        .clone()
+        .oneshot(demo_acp_agents_request())
+        .await
+        .unwrap();
+    assert_status!(anonymous, StatusCode::UNAUTHORIZED).await;
+
+    let authenticated = app
+        .oneshot(bearer_acp_agents_request(&issue_test_user_jwt(), true))
+        .await
+        .unwrap();
+    let body = response_json!(authenticated, StatusCode::OK).await;
+    assert_eq!(installed_flags(&body).len(), 4);
+}
+
 /// Build a router that counts how often the server reads its `PATH`.
 ///
 /// The fixture `PATH` holds an installed agent, so a handler that probed the
