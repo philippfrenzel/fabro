@@ -40,6 +40,9 @@ impl RunView {
                 }
             }
             Event::StepStarted { attempt, .. } => {
+                if attempt.raw() > 1 {
+                    self.start_acp_attempt(execution, event, u64::from(attempt.raw()));
+                }
                 if let Some(stage) = self.stage_of(execution, event.subject.as_ref()) {
                     if attempt.raw() > 1 {
                         stage.clear_live_timing();

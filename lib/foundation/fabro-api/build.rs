@@ -395,6 +395,13 @@ fn main() {
             "fabro_types::StageToolBatchProjection",
             &[],
         ),
+        (
+            "StageAcpProjection",
+            "fabro_types::StageAcpProjection",
+            &[],
+        ),
+        ("AcpActivity", "fabro_types::AcpActivity", &[]),
+        ("AcpActivityKind", "fabro_types::AcpActivityKind", &[]),
         ("LlmOutputKind", "fabro_types::LlmOutputKind", &[]),
         ("PermissionLevel", "fabro_types::PermissionLevel", &[]),
         (

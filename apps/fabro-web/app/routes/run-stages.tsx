@@ -38,6 +38,9 @@ import type {
   ThreadDnaItem,
   ThreadDnaSelection,
 } from "../components/event-debug";
+import { AcpThought } from "../components/acp-thought";
+import { acpStageTurns, hasAcpAssistantText } from "../lib/acp-stage";
+import type { AcpThoughtTurn } from "../lib/acp-stage";
 import { stageIdFromPathname, stagePath } from "../lib/stage-routes";
 import { StageContext } from "../components/stage-context";
 import { StageInsightsSidebar } from "../components/stage-insights-sidebar";
@@ -133,6 +136,8 @@ type TurnType =
   | { kind: "interrupt"; ts: string; content: string }
   | { kind: "pair_user"; ts: string; content: string }
   | { kind: "pair_system"; ts: string; content: string }
+  // An ACP agent's reasoning text. Its content is shown only on request.
+  | AcpThoughtTurn
   | {
       kind: "assistant";
       ts: string;
@@ -184,6 +189,7 @@ export const EVENT_KINDS = [
   "pair_user",
   "pair_system",
   "assistant",
+  "thought",
   "tool",
   "command",
 ] as const;
@@ -196,6 +202,7 @@ const EVENT_KIND_LABEL: Record<EventKind, string> = {
   pair_user: "Human",
   pair_system: "System",
   assistant: "Agent",
+  thought: "Thought",
   tool: "Tool",
   command: "Command",
 };
@@ -433,6 +440,11 @@ export function buildPetriStageActivity(
         break;
     }
   }
+  // An ACP stage has no Pebble envelopes: its messages and thoughts are the
+  // projection's, and its outcome response only stands in when the agent's
+  // own chunks carried no answer.
+  turns.push(...acpStageTurns(stage?.acp));
+  if (hasAcpAssistantText(stage?.acp)) sawAssistantMessage = true;
   if (!sawAssistantMessage && stage?.response) {
     const tokens = stage.usage?.tokens;
     turns.push({
@@ -502,7 +514,7 @@ export type DisplayItem =
       selection: Extract<ThreadDnaSelection, { kind: "group" }>;
     };
 
-type ChatTurn = Exclude<TurnType, ToolTurn | CommandTurn>;
+type ChatTurn = Exclude<TurnType, ToolTurn | CommandTurn | AcpThoughtTurn>;
 
 // The Chat view's projection: messages stay individual turns while
 // consecutive tool turns (regardless of tool name) merge into one count.
@@ -526,7 +538,9 @@ export function buildChatItems(turns: TurnType[]): ChatItem[] {
       }
       return;
     }
-    if (turn.kind === "command") return;
+    // Chat is the conversation: a command has its own view, and a thought
+    // is shown only where the user can ask for it, in the Thread.
+    if (turn.kind === "command" || turn.kind === "thought") return;
     out.push({ kind: "turn", turn, turnIndex });
   });
   return out;
@@ -783,6 +797,16 @@ export function buildThreadDnaItems(
           });
           advance(tsMs);
           break;
+        case "thought":
+          out.push({
+            category: "agent",
+            label: "agent.thought",
+            startMs: Math.max(0, tsMs - anchorMs),
+            durationMs: 0,
+            selection,
+          });
+          advance(tsMs);
+          break;
         case "assistant": {
           // turn.ts is the moment the assistant message arrived (end of
           // generation). Its bar covers the gap from the last activity to
@@ -935,6 +959,8 @@ function turnLabel(turn: TurnType): string {
       return "System";
     case "assistant":
       return "Agent";
+    case "thought":
+      return "Thought";
     case "tool":
       return "Tool";
     case "command":
@@ -955,6 +981,7 @@ function turnTone(turn: TurnType): string {
     case "pair_system":
       return "bg-amber/15 text-amber";
     case "assistant":
+    case "thought":
       return "bg-teal-500/15 text-teal-500";
     case "tool":
     case "command":
@@ -1020,6 +1047,9 @@ export function turnSummary(turn: TurnType): string {
       }
       return "Model response contained no text";
     }
+    // The row names the thought without showing it.
+    case "thought":
+      return "Agent thought";
     case "tool":
       return humanizeToolName(turn.toolName);
     case "command":
@@ -1049,6 +1079,7 @@ export function turnMetric(turn: TurnType): string | null {
     case "system":
     case "pair_user":
     case "pair_system":
+    case "thought":
       return null;
   }
 }
@@ -1066,6 +1097,9 @@ export function searchableText(turn: TurnType): string {
       const content = nonBlankAssistantContent(turn);
       return content ?? turnSummary(turn);
     }
+    // A collapsed thought is not findable by its text.
+    case "thought":
+      return turnSummary(turn);
     case "tool":
       return `${humanizeToolName(turn.toolName)} ${turn.toolName} ${turn.input} ${turn.result}`;
     case "command":
@@ -1292,6 +1326,12 @@ export function EventDetails({
         turn.kind === "pair_system") && (
         <DetailField label="Content">
           <Markdown content={turn.content} />
+        </DetailField>
+      )}
+
+      {turn.kind === "thought" && (
+        <DetailField label="Thought">
+          <AcpThought text={turn.content} />
         </DetailField>
       )}
 

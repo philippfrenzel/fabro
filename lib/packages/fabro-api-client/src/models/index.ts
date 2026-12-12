@@ -1,3 +1,5 @@
+export * from './acp-activity';
+export * from './acp-activity-kind';
 export * from './agent-error-data';
 export * from './agent-error-kind';
 export * from './agent-event-props';
@@ -484,6 +486,7 @@ export * from './slack-integration-settings';
 export * from './speed';
 export * from './ssh-access-request';
 export * from './ssh-access-response';
+export * from './stage-acp-projection';
 export * from './stage-completion';
 export * from './stage-context-window';
 export * from './stage-context-window-unavailable-reason';

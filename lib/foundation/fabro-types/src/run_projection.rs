@@ -11,6 +11,7 @@ use pebble_coding_agent::events::{
 use pebble_coding_agent::projection::SessionProjection;
 use strum::{Display, EnumString, IntoStaticStr};
 
+use crate::acp_projection::StageAcpProjection;
 use crate::agent_props::{AgentSessionActivatedProps, StagePromptProps};
 use crate::{
     AgentBackend, ArtifactSource, Checkpoint, Conclusion, GitIdentity, InterviewQuestionRecord,
@@ -389,6 +390,13 @@ pub struct StageProjection {
     /// whether a stage is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent:                 Option<SessionProjection>,
+    /// What the stage's ACP agent reported during the latest attempt: its
+    /// messages, thoughts and the rest of its `session/update` stream, as
+    /// Petri recorded it. Present once the attempt's first ACP update is
+    /// folded; `None` for every other stage kind and on projections stored
+    /// before ACP activity was projected. A retry clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acp:                   Option<StageAcpProjection>,
     pub state:                 StageState,
 }
 
@@ -469,6 +477,7 @@ impl StageProjection {
             inference: None,
             acp_started_at: None,
             agent: None,
+            acp: None,
             usage_by_model: Vec::new(),
             provider_used: None,
             diff: None,

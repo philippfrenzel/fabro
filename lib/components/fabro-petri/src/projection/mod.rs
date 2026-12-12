@@ -25,6 +25,7 @@
 //! milliseconds from the run's creation to the stage's `visit.started`,
 //! plus one, which is the same however the records were delivered.
 
+mod acp;
 mod coordinator;
 mod engine;
 mod model;
@@ -37,6 +38,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use chrono::{DateTime, TimeZone as _, Utc};
+pub use acp::AcpFold;
 pub(crate) use coordinator::{finished_status, stall_message};
 use fabro_store::StagePosition;
 use fabro_store::platform_records::StoredPlatformRecord;
@@ -148,6 +150,11 @@ pub struct FoldState {
     /// fact as `RunSandboxInstance.retained`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox_retained: Option<bool>,
+    /// The ACP fold's bookkeeping per firing that recorded an ACP exchange:
+    /// the attempt its stage's ACP projection describes and how far each
+    /// session was folded. Absent on state stored before the ACP fold.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub acp:              BTreeMap<FiringKey, AcpFold>,
 }
 
 impl FoldState {

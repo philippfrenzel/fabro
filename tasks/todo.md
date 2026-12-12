@@ -1,11 +1,11 @@
 # ACP run observability
 
 - [x] Historical coverage, thought visibility and retry history decisions applied to the spec and plan.
-- [ ] Revised implementation plan approved.
+- [x] Revised implementation plan approved.
 
 ## Stage activity
 
-- [ ] 1. Read ACP messages in stage Chat and Thread.
+- [x] 1. Read ACP messages in stage Chat and Thread.
 - [ ] 2. Inspect an ACP tool call across its lifecycle.
 - [ ] Checkpoint. Verify the API build, web typecheck, ACP/Pebble activity replay and cursor-preserving refresh path.
 

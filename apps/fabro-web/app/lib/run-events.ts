@@ -135,6 +135,10 @@ export function queryKeysForStreamItem(
       }
       return { keys: [queryKeys.runs.state(runId), queryKeys.runs.usage(runId), stream, ...stageKeys], immediate: false };
     }
+    // An attempt starts: a retry clears what the previous attempt left on
+    // its stage (an ACP agent's activity, cost and context).
+    case "step.started":
+      return { keys: [queryKeys.runs.state(runId), queryKeys.runs.usage(runId), stream, ...stageKeys], immediate: false };
     case "control.requested":
       return {
         keys: [

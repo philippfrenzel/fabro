@@ -11762,9 +11762,84 @@ components:
             totals across every prompt it ran. `activity` reads `running` on
             stages recorded before `agent.processing.end` was kept; `state` is
             the authority on whether the stage is done.
+        acp:
+          oneOf:
+            - $ref: "#/components/schemas/StageAcpProjection"
+            - type: "null"
+          description: >-
+            What the stage's ACP agent (Claude Code, Codex, Antigravity)
+            reported during the latest attempt, present once the attempt's
+            first ACP session update is recorded and absent for every other
+            stage kind and for stages recorded before ACP activity was
+            projected. A retry clears it when the next attempt starts; earlier
+            attempts stay in the run's event stream.
         state:
           $ref: "#/components/schemas/StageState"
           description: Lifecycle state of the stage projection.
+
+    StageAcpProjection:
+      description: >-
+        The fold of one stage attempt's recorded, masked ACP `session/update`
+        notifications. Permission requests and other ACP methods are not part
+        of it. Everything in it is reported by the agent and is untrusted
+        display data.
+      type: object
+      required:
+        - activity
+      properties:
+        activity:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcpActivity"
+          description: >-
+            The attempt's activity in the order it was first recorded.
+
+    AcpActivity:
+      description: >-
+        One entry of an ACP stage's activity. A `message` or `thought` entry
+        is a display group: the consecutive text chunks one ACP session sent
+        as the same speaker, appended in order with their whitespace intact.
+        A change of session or speaker, a tool call or a plan closes the
+        group; a usage update does not. The agent reports no message or turn
+        boundary, so a group is not a turn. Clients should ignore entries
+        whose `kind` they do not recognize.
+      type: object
+      required:
+        - kind
+        - session_id
+        - seq
+        - at
+      properties:
+        kind:
+          $ref: "#/components/schemas/AcpActivityKind"
+        session_id:
+          type: string
+          description: The ACP session that reported the entry.
+        seq:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: >-
+            The recorded sequence of the entry's first update within its
+            session's connection.
+        at:
+          type: string
+          format: date-time
+          description: When the entry's first update was recorded.
+        text:
+          type: ["string", "null"]
+          description: >-
+            The group's text, for `message` and `thought` entries. Thought
+            text is the agent's reasoning; show it only on request.
+
+    AcpActivityKind:
+      description: >-
+        What an activity entry is: `message` is assistant text, `thought` is
+        the agent's reasoning text.
+      type: string
+      enum:
+        - message
+        - thought
 
     StageToolBatchProjection:
       description: >

@@ -1024,3 +1024,81 @@ describe("tool batch boundaries", () => {
     });
   });
 });
+
+describe("buildPetriStageActivity for an ACP stage", () => {
+  const AT = "2026-12-12T10:00:00Z";
+  const NO_USAGE = makeUsage();
+
+  function acpStage(overrides: Partial<StageProjection> = {}): StageProjection {
+    return {
+      first_event_seq: 1,
+      state: "succeeded",
+      usage: NO_USAGE,
+      handler: "agent",
+      prompt: "Fix the build",
+      ...overrides,
+    };
+  }
+
+  test("shows the recorded messages and thoughts after the prompt", () => {
+    const stage = acpStage({
+      response: "Fixed.",
+      acp: {
+        activity: [
+          { kind: "thought", session_id: "s", seq: 1, at: AT, text: "Look at CI." },
+          { kind: "message", session_id: "s", seq: 2, at: AT, text: "Fixed." },
+        ],
+      },
+    });
+
+    const turns = buildPetriStageActivity([], stage, "agent").turns;
+
+    expect(turns.map((turn) => turn.kind)).toEqual(["system", "thought", "assistant"]);
+    expect(turns[2]).toMatchObject({ kind: "assistant", content: "Fixed." });
+  });
+
+  test("does not repeat the outcome response when chunks already gave the answer", () => {
+    const stage = acpStage({
+      response: "Fixed.",
+      acp: { activity: [{ kind: "message", session_id: "s", seq: 1, at: AT, text: "Fixed." }] },
+    });
+
+    const assistant = buildPetriStageActivity([], stage, "agent").turns.filter(
+      (turn) => turn.kind === "assistant",
+    );
+
+    expect(assistant).toHaveLength(1);
+  });
+
+  test("falls back to the outcome response when no assistant text was recorded", () => {
+    const stage = acpStage({
+      response: "Only the outcome.",
+      acp: { activity: [{ kind: "thought", session_id: "s", seq: 1, at: AT, text: "hm" }] },
+    });
+
+    const turns = buildPetriStageActivity([], stage, "agent").turns;
+
+    expect(turns.map((turn) => turn.kind)).toEqual(["system", "thought", "assistant"]);
+    expect(turns[2]).toMatchObject({ content: "Only the outcome." });
+  });
+
+  test("a thought row never shows or matches its text", () => {
+    const thought = { kind: "thought" as const, ts: AT, content: "private reasoning" };
+
+    expect(turnSummary(thought)).toBe("Agent thought");
+    expect(searchableText(thought)).not.toContain("private reasoning");
+    expect(buildChatItems([thought])).toEqual([]);
+  });
+
+  test("a Pebble stage in the same run keeps its own turns", () => {
+    const items = [
+      pebble(1, "AssistantMessage", { text: "from pebble", usage: makeUsage() }),
+    ];
+    const pebbleStage = acpStage({ acp: undefined, response: "from pebble" });
+
+    const turns = buildPetriStageActivity(items, pebbleStage, "agent").turns;
+
+    expect(turns.filter((turn) => turn.kind === "assistant")).toHaveLength(1);
+    expect(turns.some((turn) => turn.kind === "thought")).toBe(false);
+  });
+});
