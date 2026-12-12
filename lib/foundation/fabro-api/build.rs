@@ -403,6 +403,7 @@ fn main() {
         ("AcpActivity", "fabro_types::AcpActivity", &[]),
         ("AcpActivityKind", "fabro_types::AcpActivityKind", &[]),
         ("AcpPlanEntry", "fabro_types::AcpPlanEntry", &[]),
+        ("AcpContextWindow", "fabro_types::AcpContextWindow", &[]),
         (
             "AcpPlanEntryStatus",
             "fabro_types::AcpPlanEntryStatus",

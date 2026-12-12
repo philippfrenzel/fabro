@@ -13,7 +13,7 @@
 
 - [x] 3. Follow the agent's current plan.
 - [x] 4a. See reported turns, tokens and cost.
-- [ ] 4b. See the reported context window.
+- [x] 4b. See the reported context window.
 - [ ] Checkpoint. Compare live, terminal and retry evidence, context staleness and mixed-run totals.
 
 ## Existing runs and terminal progress

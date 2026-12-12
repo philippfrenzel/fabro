@@ -5,6 +5,7 @@ use std::any::{TypeId, type_name};
 
 use fabro_api::types::{
     AcpActivity as ApiAcpActivity, AcpActivityKind as ApiAcpActivityKind,
+    AcpContextWindow as ApiAcpContextWindow,
     AcpPlanEntry as ApiAcpPlanEntry, AcpPlanEntryPriority as ApiAcpPlanEntryPriority,
     AcpPlanEntryStatus as ApiAcpPlanEntryStatus,
     AcpToolCall as ApiAcpToolCall, AcpToolContent as ApiAcpToolContent,
@@ -12,9 +13,9 @@ use fabro_api::types::{
     StageAcpProjection as ApiStageAcpProjection,
 };
 use fabro_types::{
-    AcpActivity, AcpActivityKind, AcpPlanEntry, AcpPlanEntryPriority, AcpPlanEntryStatus,
-    AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus, StageAcpProjection,
-    StageProjection,
+    AcpActivity, AcpActivityKind, AcpContextWindow, AcpPlanEntry, AcpPlanEntryPriority,
+    AcpPlanEntryStatus, AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus,
+    StageAcpProjection, StageContextWindow, StageProjection,
 };
 use serde_json::json;
 
@@ -28,6 +29,7 @@ fn acp_projection_reuses_canonical_types() {
     assert_same_type::<ApiAcpToolContent, AcpToolContent>();
     assert_same_type::<ApiAcpToolContentKind, AcpToolContentKind>();
     assert_same_type::<ApiAcpPlanEntry, AcpPlanEntry>();
+    assert_same_type::<ApiAcpContextWindow, AcpContextWindow>();
     assert_same_type::<ApiAcpPlanEntryStatus, AcpPlanEntryStatus>();
     assert_same_type::<ApiAcpPlanEntryPriority, AcpPlanEntryPriority>();
 }
@@ -226,6 +228,66 @@ fn acp_turns_match_openapi_json_shape() {
     let running: StageAcpProjection = serde_json::from_value(json!({ "activity": [] })).unwrap();
     assert_eq!(running.turns, None);
     assert!(serde_json::to_value(&running).unwrap().get("turns").is_none());
+}
+
+/// The reported context window is its two figures, zero included, and is
+/// absent until the agent reports one.
+#[test]
+fn acp_context_matches_openapi_json_shape() {
+    let value = json!({ "activity": [], "context": { "used": 0, "size": 200_000 } });
+    let acp: StageAcpProjection = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(
+        acp.context,
+        Some(AcpContextWindow {
+            used: 0,
+            size: 200_000,
+        })
+    );
+    assert_eq!(serde_json::to_value(&acp).unwrap(), value);
+
+    let without = serde_json::to_value(StageAcpProjection::default()).unwrap();
+    assert!(without.get("context").is_none());
+}
+
+/// The context-window response for an ACP stage carries the two reported
+/// figures, nulls for what the agent does not supply, and a percentage
+/// only for a window of positive size.
+#[test]
+fn an_acp_context_window_response_matches_openapi_json_shape() {
+    let window = StageContextWindow::reported_by_acp(
+        "build@1".parse().unwrap(),
+        AcpContextWindow {
+            used: 50_000,
+            size: 200_000,
+        },
+    );
+    assert_eq!(
+        serde_json::to_value(&window).unwrap(),
+        json!({
+            "stage_id": "build@1",
+            "available": true,
+            "unavailable_reason": null,
+            "provider": null,
+            "model": null,
+            "context_window_tokens": 200_000,
+            "input_tokens": 50_000,
+            "usage_percent": 25.0,
+            "count_method": null,
+            "staleness": "live",
+            "generated_at": null,
+            "event_seq": null,
+            "breakdown": [],
+            "warnings": []
+        })
+    );
+
+    let empty = StageContextWindow::reported_by_acp(
+        "build@1".parse().unwrap(),
+        AcpContextWindow { used: 3, size: 0 },
+    );
+    assert_eq!(empty.usage_percent, None);
+    assert_eq!(empty.input_tokens, Some(3));
+    assert_eq!(empty.context_window_tokens, Some(0));
 }
 
 fn assert_same_type<T: 'static, U: 'static>() {

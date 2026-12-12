@@ -149,7 +149,7 @@ impl RunView {
 }
 
 /// What an attempt's ACP agent reported leaves the stage: its activity,
-/// plan and turns, and the usage it reported.
+/// plan, turns and context window, and the usage it reported.
 fn clear_attempt(stage: &mut StageProjection) {
     stage.acp = None;
     stage.usage = Usage::default();
@@ -158,7 +158,8 @@ fn clear_attempt(stage: &mut StageProjection) {
 
 /// A live `usage_update` onto its stage. The cost is the session's
 /// cumulative figure, so the latest one replaces the stage's and is never
-/// added to it.
+/// added to it. The context window is replaced the same way, and
+/// independently: an update carries either, both or neither.
 fn apply_live_usage(stage: &mut StageProjection, usage: &AcpUsageUpdate) {
     if let Some(usd_micros) = usage.cost_usd_micros {
         stage.usage.cost = Some(Cost {
@@ -166,13 +167,17 @@ fn apply_live_usage(stage: &mut StageProjection, usage: &AcpUsageUpdate) {
             source: CostSource::Provider,
         });
     }
+    if let Some(context) = usage.context {
+        stage.acp.get_or_insert_default().context = Some(context);
+    }
 }
 
 /// A finished attempt's ACP metrics onto its stage. They are authoritative
 /// over what the live updates left: the turns and the token buckets as
-/// reported, and the cost when the metrics carry one, else the last live
-/// cost. The usage goes under no model: the model the agent ran is not
-/// recorded, and the stage's configuration does not say.
+/// reported, the cost when the metrics carry one, else the last live cost,
+/// and likewise the context window. The usage goes under no model: the
+/// model the agent ran is not recorded, and the stage's configuration does
+/// not say.
 pub(super) fn apply_metrics(stage: &mut StageProjection, metrics: &AcpStageMetrics) {
     if let Some(usage) = metrics.usage {
         stage.usage = Usage {
@@ -183,6 +188,9 @@ pub(super) fn apply_metrics(stage: &mut StageProjection, metrics: &AcpStageMetri
     }
     if let Some(turns) = metrics.turns {
         stage.acp.get_or_insert_default().turns = Some(turns);
+    }
+    if let Some(context) = metrics.context {
+        stage.acp.get_or_insert_default().context = Some(context);
     }
 }
 
@@ -1026,6 +1034,85 @@ pub(crate) mod tests {
         assert_eq!(rollup.usage_visit_count, 1);
         assert!(rollup.by_model.is_empty());
         assert_eq!(rollup.stages[0].model, None);
+    }
+
+    fn context(view: &RunView) -> Option<(u64, u64)> {
+        let context = stage(view).acp?.context?;
+        Some((context.used, context.size))
+    }
+
+    /// Context and cost update independently: the latest report that
+    /// carries both figures stands through partial and unusable ones, and
+    /// either figure may be zero.
+    #[test]
+    fn the_latest_whole_context_report_stands() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_000, &usage_update(1, &json!({
+                "used": 1_500, "size": 200_000,
+            }))),
+        ]);
+        assert_eq!(context(&view), Some((1_500, 200_000)));
+        assert_eq!(stage(&view).usage.cost, None);
+
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_001, &usage_update(2, &json!({ "used": 9_000 }))),
+            acp_event(STAGE, 1, 3_002, &usage_update(3, &json!({ "size": 1 }))),
+            acp_event(STAGE, 1, 3_003, &usage_update(4, &json!({ "used": -4, "size": 200_000 }))),
+            acp_event(STAGE, 1, 3_004, &usage_update(5, &json!({ "used": "many", "size": 1 }))),
+            acp_event(STAGE, 1, 3_005, &usage_update(6, &usd(0.5))),
+        ]);
+        assert_eq!(context(&view), Some((1_500, 200_000)));
+        assert_eq!(stage(&view).usage.cost, reported(500_000));
+
+        let mut both = usd(0.75);
+        both["used"] = json!(0);
+        both["size"] = json!(0);
+        fold_all(&mut view, &[acp_event(STAGE, 1, 3_006, &usage_update(7, &both))]);
+        assert_eq!(context(&view), Some((0, 0)));
+        assert_eq!(stage(&view).usage.cost, reported(750_000));
+    }
+
+    /// The finished attempt's own context report replaces the live one;
+    /// without a usable one the last live report stays.
+    #[test]
+    fn a_terminal_context_replaces_the_live_one() {
+        let live = acp_event(STAGE, 1, 3_000, &usage_update(1, &json!({
+            "used": 1_500, "size": 200_000,
+        })));
+        let finished = |terminal: Option<Value>| {
+            let mut outcome = acp_outcome(Status::Success, 1, &Usage::default());
+            if let Some(terminal) = terminal {
+                outcome.metrics.custom.insert("acp.context".into(), terminal);
+            }
+            let mut view = view_with_stages(&[STAGE]);
+            fold_all(&mut view, &[
+                step_started(STAGE, 1, 2_500),
+                live.clone(),
+                step_finished(STAGE, 1, 3_500, outcome),
+            ]);
+            context(&view)
+        };
+
+        assert_eq!(
+            finished(Some(json!({ "used": 80_000, "size": 200_000 }))),
+            Some((80_000, 200_000))
+        );
+        assert_eq!(finished(None), Some((1_500, 200_000)));
+        assert_eq!(finished(Some(json!({ "used": 80_000 }))), Some((1_500, 200_000)));
+        assert_eq!(finished(Some(json!("garbled"))), Some((1_500, 200_000)));
+    }
+
+    /// A retry starts without the previous attempt's context.
+    #[test]
+    fn a_retry_start_clears_the_context() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(STAGE, 1, 3_000, &usage_update(1, &json!({ "used": 5, "size": 10 }))),
+            step_started(STAGE, 2, 4_000),
+        ]);
+        assert_eq!(context(&view), None);
     }
 
     /// A stage without ACP activity keeps no fold state, and state stored

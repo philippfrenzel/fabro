@@ -492,6 +492,41 @@ describe("StageInsightsSidebar", () => {
     expect(dom).not.toContain("Turns");
   });
 
+  test("shows an ACP agent's reported context window without a breakdown", () => {
+    const reported = makeContextWindow({
+      provider:              null,
+      model:                 null,
+      count_method:          null,
+      generated_at:          null,
+      event_seq:             null,
+      input_tokens:          50_000,
+      context_window_tokens: 200_000,
+      usage_percent:         25,
+      breakdown:             [],
+    });
+    const dom = render(makeStage({ acp: { activity: [], context: { used: 50_000, size: 200_000 } } }), reported);
+    expect(dom).toContain("25%");
+    expect(dom).toContain("50.0k");
+    expect(dom).toContain("200.0k");
+    // The bar fills to the reported share although no category explains it.
+    expect(dom).toContain('"width":"25%"');
+    expect(dom).not.toContain("System prompt");
+  });
+
+  test("shows a reported window of no size without a percentage", () => {
+    const reported = makeContextWindow({
+      input_tokens:          0,
+      context_window_tokens: 0,
+      usage_percent:         null,
+      breakdown:             [],
+    });
+    const dom = render(makeStage({ acp: { activity: [] } }), reported);
+    expect(dom).toContain("--");
+    expect(dom).toContain("0.0k");
+    expect(dom).not.toContain("NaN");
+    expect(dom).not.toContain("unavailable");
+  });
+
   test("renders empty-friendly content when stage projection is missing", () => {
     const dom = render(undefined, null);
     // sidebar still renders even with no data

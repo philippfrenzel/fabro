@@ -20,7 +20,9 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use fabro_types::{AcpActivityKind, AcpPlanEntry, AcpToolCall, AcpToolContent, AcpToolStatus};
+use fabro_types::{
+    AcpActivityKind, AcpContextWindow, AcpPlanEntry, AcpToolCall, AcpToolContent, AcpToolStatus,
+};
 use lithos_llm::types::Usage;
 use serde_json::Value;
 use smol_str::SmolStr;
@@ -81,18 +83,23 @@ pub struct AcpUsageUpdate {
     /// in another currency, or without a finite non-negative amount, is not
     /// a figure Fabro can use.
     pub cost_usd_micros: Option<u64>,
+    /// The context window, when the update carried both of its figures as
+    /// non-negative integers. Half a pair is not a report.
+    pub context:         Option<AcpContextWindow>,
 }
 
 /// The metrics Petri's ACP step puts on a finished attempt (`acp.turns`,
-/// `acp.usage`), each `None` when absent or unreadable.
+/// `acp.usage`, `acp.context`), each `None` when absent or unreadable.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AcpStageMetrics {
     /// The prompt turns the attempt took.
-    pub turns: Option<u64>,
+    pub turns:   Option<u64>,
     /// The tokens the agent's usage extension reported and the session's
     /// last US dollar cost. Token counters the agent never reported are
     /// zero, which is how "not reported" reads here.
-    pub usage: Option<Usage>,
+    pub usage:   Option<Usage>,
+    /// The attempt's last context window report (`acp.context`).
+    pub context: Option<AcpContextWindow>,
 }
 
 /// The ACP metrics among a finished attempt's custom metrics. `None` when
@@ -104,6 +111,7 @@ pub fn stage_metrics(custom: &BTreeMap<SmolStr, Value>) -> Option<AcpStageMetric
         usage: custom
             .get("acp.usage")
             .and_then(|usage| serde_json::from_value(usage.clone()).ok()),
+        context: custom.get("acp.context").and_then(context_window),
     };
     (metrics != AcpStageMetrics::default()).then_some(metrics)
 }
@@ -221,8 +229,18 @@ fn plan(update: &Value) -> Option<Vec<AcpPlanEntry>> {
 fn usage_update(update: &Value) -> Option<AcpUsageUpdate> {
     let usage = AcpUsageUpdate {
         cost_usd_micros: update.get("cost").and_then(usd_micros),
+        context:         context_window(update),
     };
     (usage != AcpUsageUpdate::default()).then_some(usage)
+}
+
+/// The `{ used, size }` pair of a usage update or of the `acp.context`
+/// metric: both figures or nothing, as Petri's own tally reads it.
+fn context_window(value: &Value) -> Option<AcpContextWindow> {
+    Some(AcpContextWindow {
+        used: value.get("used").and_then(Value::as_u64)?,
+        size: value.get("size").and_then(Value::as_u64)?,
+    })
 }
 
 /// An ACP cost (`{ amount, currency }`) in millionths of a US dollar, by
@@ -669,17 +687,19 @@ mod tests {
         let cost = |cost: Value| {
             plan_update(&json!({ "sessionUpdate": "usage_update", "used": 1, "cost": cost }))
         };
+        let usage = |cost_usd_micros| {
+            AcpUpdate::Usage(AcpUsageUpdate {
+                cost_usd_micros,
+                context: None,
+            })
+        };
         assert_eq!(
             cost(json!({ "amount": 0.123_456_7, "currency": "USD" })),
-            AcpUpdate::Usage(AcpUsageUpdate {
-                cost_usd_micros: Some(123_457),
-            })
+            usage(Some(123_457))
         );
         assert_eq!(
             cost(json!({ "amount": 0, "currency": "USD" })),
-            AcpUpdate::Usage(AcpUsageUpdate {
-                cost_usd_micros: Some(0),
-            })
+            usage(Some(0))
         );
         for unusable in [
             json!({ "amount": 1.0, "currency": "EUR" }),
@@ -690,6 +710,43 @@ mod tests {
             json!(null),
         ] {
             assert_eq!(cost(unusable.clone()), AcpUpdate::Other, "{unusable}");
+        }
+    }
+
+    /// A context report is both figures or nothing, independent of the
+    /// cost beside it.
+    #[test]
+    fn a_usage_update_decodes_a_whole_context_pair() {
+        let update = |fields: Value| {
+            let mut update = fields;
+            update["sessionUpdate"] = json!("usage_update");
+            plan_update(&update)
+        };
+        let window = |used, size| Some(AcpContextWindow { used, size });
+        assert_eq!(
+            update(json!({ "used": 1_500, "size": 200_000 })),
+            AcpUpdate::Usage(AcpUsageUpdate {
+                cost_usd_micros: None,
+                context:         window(1_500, 200_000),
+            })
+        );
+        assert_eq!(
+            update(json!({ "used": 0, "size": 0,
+                           "cost": { "amount": 1, "currency": "USD" } })),
+            AcpUpdate::Usage(AcpUsageUpdate {
+                cost_usd_micros: Some(1_000_000),
+                context:         window(0, 0),
+            })
+        );
+        for partial in [
+            json!({ "used": 5 }),
+            json!({ "size": 5 }),
+            json!({ "used": -1, "size": 5 }),
+            json!({ "used": 1.5, "size": 5 }),
+            json!({ "used": "5", "size": 5 }),
+            json!({}),
+        ] {
+            assert_eq!(update(partial.clone()), AcpUpdate::Other, "{partial}");
         }
     }
 
@@ -716,6 +773,13 @@ mod tests {
         assert_eq!(usage.tokens.input, 10);
         assert_eq!(usage.cost.map(|cost| cost.usd_micros), Some(1_500));
 
+        assert_eq!(metrics.context, None);
+
+        custom.insert("acp.context".into(), json!({ "used": 7, "size": 9 }));
+        assert_eq!(
+            stage_metrics(&custom).and_then(|metrics| metrics.context),
+            Some(AcpContextWindow { used: 7, size: 9 })
+        );
         custom.insert("acp.usage".into(), json!("garbled"));
         assert_eq!(stage_metrics(&custom).and_then(|metrics| metrics.usage), None);
     }

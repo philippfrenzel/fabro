@@ -18,6 +18,9 @@
 import type { AcpActivity } from './acp-activity';
 // May contain unused imports in some cases
 // @ts-ignore
+import type { AcpContextWindow } from './acp-context-window';
+// May contain unused imports in some cases
+// @ts-ignore
 import type { AcpPlanEntry } from './acp-plan-entry';
 
 /**
@@ -36,4 +39,5 @@ export interface StageAcpProjection {
      * The prompt turns the attempt took, known once the attempt has finished. Zero is a reported value; absent while the attempt runs.
      */
     'turns'?: number;
+    'context'?: AcpContextWindow;
 }

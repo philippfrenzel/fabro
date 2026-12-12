@@ -552,6 +552,16 @@ function ContextBar({ snapshot }: { snapshot: StageContextWindow | null }) {
             }}
           />
         ))}
+        {/* A share nobody broke down (an ACP agent reports only the total). */}
+        {breakdown.length === 0 && (
+          <span
+            className="block h-full"
+            style={{
+              width:           `${Math.min(100, Math.max(0, snapshot.usage_percent))}%`,
+              backgroundColor: categoryColor(ContextWindowCategory.OTHER),
+            }}
+          />
+        )}
       </div>
     </>
   );

@@ -32,7 +32,7 @@ use fabro_types::{
     AutomationRef, ContextWindowStaleness, ManifestPath, Principal, Run, RunClientProvenance,
     RunId, RunProvenance, RunServerProvenance, RunStatus, RunStatusKind, RunTarget,
     SandboxProviderKind, StageContextWindow, StageContextWindowUnavailableReason, StageHandler,
-    StageModelUsage, StageProjection, ValidatedRunTarget, json_scalar_to_toml_value,
+    StageId, StageModelUsage, StageProjection, ValidatedRunTarget, json_scalar_to_toml_value,
     parse_blob_ref,
 };
 use fabro_util::error as error_util;
@@ -1415,34 +1415,40 @@ async fn get_run_stage_context_window(
     let Some(stage) = projection.stage(&stage_id) else {
         return ApiError::not_found("Stage not found.").into_response();
     };
+    Json(stage_context_window(stage_id, stage)).into_response()
+}
 
+/// A known stage's context window: the coding agent's own snapshot, or the
+/// window an ACP agent reported, or why there is none. A terminal stage's
+/// window is a stored one.
+fn stage_context_window(stage_id: StageId, stage: &StageProjection) -> StageContextWindow {
     if !is_agent_context_window_stage(stage) {
-        return Json(StageContextWindow::unavailable(
+        return StageContextWindow::unavailable(
             stage_id,
             StageContextWindowUnavailableReason::NotAgentStage,
             "Context-window data is only available for agent stages.",
-        ))
-        .into_response();
+        );
     }
-
-    let Some(snapshot) = stage
+    let snapshot = stage
         .agent
         .as_ref()
-        .and_then(|agent| agent.totals.context_window.as_ref())
-    else {
-        return Json(StageContextWindow::unavailable(
-            stage_id,
-            StageContextWindowUnavailableReason::NotObserved,
-            "No context-window snapshot has been observed for this stage.",
-        ))
-        .into_response();
+        .and_then(|agent| agent.totals.context_window.as_ref());
+    let reported = stage.acp.as_ref().and_then(|acp| acp.context);
+    let mut response = match (snapshot, reported) {
+        (Some(snapshot), _) => StageContextWindow::available(stage_id, snapshot),
+        (None, Some(reported)) => StageContextWindow::reported_by_acp(stage_id, reported),
+        (None, None) => {
+            return StageContextWindow::unavailable(
+                stage_id,
+                StageContextWindowUnavailableReason::NotObserved,
+                "No context-window snapshot has been observed for this stage.",
+            );
+        }
     };
-
-    let mut response = StageContextWindow::available(stage_id, snapshot);
     if stage.state.is_terminal() {
         response.staleness = ContextWindowStaleness::Stored;
     }
-    Json(response).into_response()
+    response
 }
 
 fn is_agent_context_window_stage(stage: &StageProjection) -> bool {
@@ -1562,4 +1568,107 @@ fn build_command_log_response(
         live_streaming,
     })
     .into_response()
+}
+
+#[cfg(test)]
+mod context_window_tests {
+    use fabro_types::{AcpContextWindow, StageAcpProjection, StageState, first_event_seq};
+
+    use super::*;
+
+    fn stage_id() -> StageId {
+        "build@1".parse().expect("a stage id")
+    }
+
+    fn acp_stage(context: Option<AcpContextWindow>) -> StageProjection {
+        let mut stage = StageProjection::new(first_event_seq(1));
+        stage.handler = Some(StageHandler::Agent);
+        stage.state = StageState::Running;
+        stage.acp = Some(StageAcpProjection {
+            context,
+            ..StageAcpProjection::default()
+        });
+        stage
+    }
+
+    /// An ACP stage answers with the two figures its agent reported and
+    /// leaves everything the agent does not supply empty.
+    #[test]
+    fn an_acp_stage_serves_its_reported_window() {
+        let stage = acp_stage(Some(AcpContextWindow {
+            used: 50_000,
+            size: 200_000,
+        }));
+
+        let window = stage_context_window(stage_id(), &stage);
+
+        assert!(window.available);
+        assert_eq!(window.unavailable_reason, None);
+        assert_eq!(window.input_tokens, Some(50_000));
+        assert_eq!(window.context_window_tokens, Some(200_000));
+        assert_eq!(window.usage_percent, Some(25.0));
+        assert_eq!(window.staleness, ContextWindowStaleness::Live);
+        assert_eq!(window.provider, None);
+        assert_eq!(window.model, None);
+        assert_eq!(window.count_method, None);
+        assert_eq!(window.generated_at, None);
+        assert!(window.breakdown.is_empty());
+        assert!(window.warnings.is_empty());
+    }
+
+    /// Zero figures are served; a window of no size has no percentage.
+    #[test]
+    fn a_window_of_no_size_has_no_percentage() {
+        let empty = stage_context_window(
+            stage_id(),
+            &acp_stage(Some(AcpContextWindow { used: 0, size: 0 })),
+        );
+        assert!(empty.available);
+        assert_eq!(empty.input_tokens, Some(0));
+        assert_eq!(empty.context_window_tokens, Some(0));
+        assert_eq!(empty.usage_percent, None);
+
+        let unused = stage_context_window(
+            stage_id(),
+            &acp_stage(Some(AcpContextWindow {
+                used: 0,
+                size: 200_000,
+            })),
+        );
+        assert_eq!(unused.usage_percent, Some(0.0));
+    }
+
+    /// A finished stage's window is a stored one.
+    #[test]
+    fn a_terminal_acp_stage_serves_a_stored_window() {
+        let mut stage = acp_stage(Some(AcpContextWindow { used: 1, size: 2 }));
+        stage.state = StageState::Failed;
+
+        let window = stage_context_window(stage_id(), &stage);
+
+        assert!(window.available);
+        assert_eq!(window.staleness, ContextWindowStaleness::Stored);
+    }
+
+    /// The unavailable answers are unchanged: an agent stage that reported
+    /// no window was not observed, and another kind of stage is not an
+    /// agent stage.
+    #[test]
+    fn stages_without_a_window_keep_their_reason() {
+        let unobserved = stage_context_window(stage_id(), &acp_stage(None));
+        assert!(!unobserved.available);
+        assert_eq!(
+            unobserved.unavailable_reason,
+            Some(StageContextWindowUnavailableReason::NotObserved)
+        );
+        assert_eq!(unobserved.staleness, ContextWindowStaleness::Unavailable);
+
+        let mut command = StageProjection::new(first_event_seq(1));
+        command.handler = Some(StageHandler::Command);
+        let not_agent = stage_context_window(stage_id(), &command);
+        assert_eq!(
+            not_agent.unavailable_reason,
+            Some(StageContextWindowUnavailableReason::NotAgentStage)
+        );
+    }
 }

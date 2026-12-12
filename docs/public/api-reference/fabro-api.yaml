@@ -3642,6 +3642,11 @@ paths:
       description: |
         Returns the latest best-effort model-visible context-window usage snapshot for an agent stage.
         Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.
+
+        A stage run by an ACP agent (Claude Code, Codex, Antigravity) answers with what that agent reported:
+        `input_tokens` and `context_window_tokens`, and `usage_percent` only when the reported size is positive.
+        `provider`, `model`, `count_method`, `generated_at` and `event_seq` are null and `breakdown` is empty,
+        because the agent supplies none of them. `staleness` is `live` while the stage runs and `stored` once it is terminal.
       parameters:
         - $ref: "#/components/parameters/RunId"
         - $ref: "#/components/parameters/StageId"
@@ -11824,6 +11829,33 @@ components:
             The prompt turns the attempt took, known once the attempt has
             finished. Zero is a reported value; absent while the attempt
             runs.
+        context:
+          $ref: "#/components/schemas/AcpContextWindow"
+
+    AcpContextWindow:
+      description: >-
+        The context window an ACP agent last reported for the attempt: the
+        latest live report that carried both figures, replaced by the
+        finished attempt's own report when it has one. The agent reports
+        the two numbers and nothing else, so there is no model, provider,
+        count method or breakdown behind them. Either may be zero.
+      type: object
+      required:
+        - used
+        - size
+      properties:
+        used:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: Tokens in the agent's context.
+        size:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: >-
+            The context window's size in tokens. A percentage is meaningful
+            only when this is positive.
 
     AcpPlanEntry:
       description: >-

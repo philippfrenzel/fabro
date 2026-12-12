@@ -11,7 +11,7 @@ use pebble_coding_agent::events::{
 use pebble_coding_agent::projection::SessionProjection;
 use strum::{Display, EnumString, IntoStaticStr};
 
-use crate::acp_projection::StageAcpProjection;
+use crate::acp_projection::{AcpContextWindow, StageAcpProjection};
 use crate::agent_props::{AgentSessionActivatedProps, StagePromptProps};
 use crate::{
     AgentBackend, ArtifactSource, Checkpoint, Conclusion, GitIdentity, InterviewQuestionRecord,
@@ -248,6 +248,30 @@ impl StageContextWindow {
             event_seq: snapshot.event_seq,
             breakdown: snapshot.breakdown.clone(),
             warnings: snapshot.warnings.clone(),
+        }
+    }
+
+    /// The window an ACP agent reported for its stage. The agent supplies
+    /// the tokens in use and the window's size and nothing else, so the
+    /// provider, model, count method and breakdown stay empty, and the
+    /// percentage exists only for a window of positive size.
+    #[must_use]
+    pub fn reported_by_acp(stage_id: StageId, context: AcpContextWindow) -> Self {
+        Self {
+            stage_id,
+            available: true,
+            unavailable_reason: None,
+            provider: None,
+            model: None,
+            context_window_tokens: Some(context.size),
+            input_tokens: Some(context.used),
+            usage_percent: context.usage_percent(),
+            count_method: None,
+            staleness: ContextWindowStaleness::Live,
+            generated_at: None,
+            event_seq: None,
+            breakdown: Vec::new(),
+            warnings: Vec::new(),
         }
     }
 

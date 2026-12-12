@@ -25,6 +25,31 @@ pub struct StageAcpProjection {
     /// is a reported value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns:    Option<u64>,
+    /// The context window the agent last reported for the attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context:  Option<AcpContextWindow>,
+}
+
+/// The context window an ACP agent reported: the tokens in its context and
+/// the window's size. The agent reports the pair and nothing behind it (no
+/// model, count method or breakdown). Either may be zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AcpContextWindow {
+    pub used: u64,
+    pub size: u64,
+}
+
+impl AcpContextWindow {
+    /// The share of the window in use, in percent. `None` for a window of
+    /// no size, which has no meaningful share.
+    #[must_use]
+    pub fn usage_percent(self) -> Option<f64> {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "token counts are far below f64's exact integer range"
+        )]
+        (self.size > 0).then(|| self.used as f64 / self.size as f64 * 100.0)
+    }
 }
 
 /// Where a plan entry stands.
