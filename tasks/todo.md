@@ -4,7 +4,7 @@ See [plan.md](plan.md) for acceptance criteria, dependencies and verification co
 
 ## Doctor and API
 
-- [ ] 1. Preserve the doctor report through shared detection.
+- [x] 1. Preserve the doctor report through shared detection.
 - [ ] 2. Serve ACP installation status to authenticated clients.
 - [ ] Checkpoint after tasks 1–2. Build CLI and server, pass Rust and OpenAPI conformance tests, compare live API status against doctor on the same fixture PATH, and verify demo isolation.
 
