@@ -32,13 +32,16 @@ pub(super) const IDLE: Duration = Duration::from_mins(10);
 
 /// One live run's cache.
 pub(super) struct RunCache {
-    pub(super) replay:  RunReplay,
+    pub(super) replay:       RunReplay,
     /// Events derived by an earlier pass that committed nothing: a pass
     /// that found a platform record landing under it, or that failed
     /// before its view transaction. They lead the next pass's events.
-    pub(super) pending: Vec<RunEvent>,
+    pub(super) pending:      Vec<RunEvent>,
     /// The view as the last committed pass left it, with its positions.
-    pub(super) view:    StoredView,
+    pub(super) view:         StoredView,
+    /// The view was written by an earlier fold and the run's stored stream
+    /// could not bring it up to date; this cache's passes do not try again.
+    pub(super) refresh_held: bool,
 }
 
 impl RunCache {
@@ -49,6 +52,7 @@ impl RunCache {
             replay: RunReplay::new(),
             pending: Vec::new(),
             view,
+            refresh_held: false,
         }
     }
 

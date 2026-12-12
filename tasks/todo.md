@@ -18,7 +18,7 @@
 
 ## Existing runs and terminal progress
 
-- [ ] 5. Recover retained evidence for previously projected runs.
+- [x] 5. Recover retained evidence for previously projected runs.
 - [ ] 6. Observe ACP stages in interactive and plain run progress, including attach.
 - [ ] Checkpoint. Verify historical recovery, cursor resume and progress through retry and failure.
 

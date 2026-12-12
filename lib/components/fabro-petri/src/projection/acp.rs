@@ -14,10 +14,10 @@
 //! session has already passed was delivered twice and is dropped, which
 //! makes replaying a record harmless.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use fabro_types::{AcpActivity, AcpToolCall, StageAcpProjection, StageProjection};
+use fabro_types::{AcpActivity, AcpToolCall, StageAcpProjection, StageId, StageProjection};
 use lithos_llm::types::{Cost, CostSource, Usage};
 use petri_execution::ExecutionId;
 use petri_execution::events::RunEvent;
@@ -26,6 +26,14 @@ use tracing::debug;
 
 use super::{FiringKey, RunView};
 use crate::acp::{AcpEnvelope, AcpStageMetrics, AcpUpdate, AcpUsageUpdate};
+
+/// The version of the fold that writes a view today. A stored view records
+/// the version that wrote it (`FoldState::fold_version`); one written
+/// before the fold read ACP envelopes and metrics carries none and reads
+/// as zero.
+///
+/// 1: ACP activity, plan, turns, usage and context are folded.
+pub(crate) const FOLD_VERSION: u32 = 1;
 
 /// The ACP fold's bookkeeping for one firing, kept between items beside the
 /// rest of the fold state. It is not part of the projection the API serves.
@@ -145,6 +153,61 @@ impl RunView {
         clear_attempt(stage);
         stage.response = None;
         self.state.acp.insert(key, AcpFold::for_attempt(attempt));
+    }
+}
+
+impl RunView {
+    /// Take what the ACP fold derives from `refolded`, a view folded from
+    /// this view's own items by the current fold, and leave everything
+    /// else as it is: the fold's ACP bookkeeping, and on each stage an ACP
+    /// agent ran its ACP projection, the usage the agent reported and the
+    /// answer a retry may have cleared. A concluded run's usage totals
+    /// follow, since they were summed from the stages.
+    pub(crate) fn adopt_acp(&mut self, refolded: &Self) {
+        self.state.acp.clone_from(&refolded.state.acp);
+        let (Some(projection), Some(source)) =
+            (self.projection.as_mut(), refolded.projection.as_ref())
+        else {
+            return;
+        };
+        let folded: BTreeSet<&StageId> = refolded
+            .state
+            .acp
+            .keys()
+            .filter_map(|key| refolded.state.stages.get(key))
+            .map(|stage| &stage.stage_id)
+            .collect();
+        let mut adopted = false;
+        for (stage_id, reported) in source.iter_stages() {
+            if reported.acp.is_none() && !folded.contains(stage_id) {
+                continue;
+            }
+            let Some(stage) = projection.stage_mut(stage_id) else {
+                continue;
+            };
+            stage.acp.clone_from(&reported.acp);
+            stage.usage = reported.usage;
+            stage.usage_by_model.clone_from(&reported.usage_by_model);
+            stage.response.clone_from(&reported.response);
+            adopted = true;
+        }
+        if !adopted {
+            return;
+        }
+        if let (Some(conclusion), Some(concluded)) =
+            (projection.conclusion.as_mut(), source.conclusion.as_ref())
+        {
+            conclusion.usage = concluded.usage;
+            for summary in &mut conclusion.stages {
+                if let Some(fresh) = concluded
+                    .stages
+                    .iter()
+                    .find(|fresh| fresh.stage_id == summary.stage_id)
+                {
+                    summary.usage = fresh.usage;
+                }
+            }
+        }
     }
 }
 
@@ -623,7 +686,7 @@ pub(crate) mod tests {
         )]);
     }
 
-    fn tool(session: &str, seq: u64, update: &Value) -> Value {
+    pub(crate) fn tool(session: &str, seq: u64, update: &Value) -> Value {
         json!({
             "session_id": session,
             "seq": seq,
@@ -756,7 +819,7 @@ pub(crate) mod tests {
         assert_eq!(calls[1].status, AcpToolStatus::Pending);
     }
 
-    fn plan(seq: u64, entries: &Value) -> Value {
+    pub(crate) fn plan(seq: u64, entries: &Value) -> Value {
         json!({
             "session_id": "s", "seq": seq, "method": "session/update",
             "update": { "sessionUpdate": "plan", "entries": entries },
@@ -846,7 +909,7 @@ pub(crate) mod tests {
         assert_eq!(plan_contents(&view), ["Again"]);
     }
 
-    fn usage_update(seq: u64, fields: &Value) -> Value {
+    pub(crate) fn usage_update(seq: u64, fields: &Value) -> Value {
         let mut update = fields.clone();
         update["sessionUpdate"] = json!("usage_update");
         json!({ "session_id": "s", "seq": seq, "method": "session/update", "update": update })
@@ -873,7 +936,7 @@ pub(crate) mod tests {
     }
 
     /// The outcome of a finished ACP attempt carrying Petri's metrics.
-    fn acp_outcome(status: Status, turns: u64, usage: &Usage) -> Outcome {
+    pub(crate) fn acp_outcome(status: Status, turns: u64, usage: &Usage) -> Outcome {
         let mut outcome = Outcome::new(status, json!("answer"));
         let custom = &mut outcome.metrics.custom;
         custom.insert("acp.turns".into(), json!(turns));
@@ -882,7 +945,7 @@ pub(crate) mod tests {
     }
 
     /// Token buckets with the cache and reasoning counters filled.
-    fn tokens() -> TokenCounts {
+    pub(crate) fn tokens() -> TokenCounts {
         TokenCounts {
             input: 1_200,
             output: 300,

@@ -587,6 +587,77 @@ async fn the_startup_pass_catches_up_a_view_nobody_signalled() {
     assert_eq!((again.runs, again.projected), (1, 0), "nothing left to do");
 }
 
+/// A finished run's view that an earlier fold wrote (its fold state names
+/// no version) is brought current by the next startup pass without a new
+/// record: the view still equals the rebuild, and the stream, the positions
+/// and a reader's page past a saved cursor are what they were.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_view_an_earlier_fold_wrote_is_brought_current_in_place() {
+    let scenario = command_scenario().await;
+    run_unobserved(&scenario).await;
+    let (pool, run_id) = (&scenario.pool, scenario.run_id);
+    let projector = Projector::new(pool.clone(), pool.clone());
+    projector.startup_pass().await.expect("the startup pass runs");
+    let stream = petri_support::stored_stream(pool, run_id)
+        .await
+        .expect("the stream reads");
+    let positions = petri_support::stored_positions(pool, run_id)
+        .await
+        .expect("the positions read");
+    let cursor = stream[stream.len() / 2].0;
+    let page = projector
+        .stream_after(run_id, cursor, 1_000)
+        .await
+        .expect("the page reads");
+    let fold_version = || async {
+        sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT json_extract(fold_json, '$.fold_version') FROM petri_projection WHERE run_id \
+             = ?",
+        )
+        .bind(run_id.to_string())
+        .fetch_one(pool)
+        .await
+        .expect("the fold state reads")
+    };
+    let current = fold_version().await.expect("a fresh view names its fold");
+    sqlx::query(
+        "UPDATE petri_projection SET fold_json = json_remove(fold_json, '$.fold_version') WHERE \
+         run_id = ?",
+    )
+    .bind(run_id.to_string())
+    .execute(pool)
+    .await
+    .expect("the old view stores");
+    assert_eq!(fold_version().await, None);
+
+    let restarted = Projector::new(pool.clone(), pool.clone());
+    let report = restarted
+        .startup_pass()
+        .await
+        .expect("the startup pass runs");
+
+    assert_eq!((report.runs, report.projected, report.failed), (1, 0, 0));
+    assert_eq!(fold_version().await, Some(current));
+    assert_view_equals_rebuild(pool, run_id).await;
+    assert_eq!(
+        petri_support::stored_stream(pool, run_id)
+            .await
+            .expect("the stream reads"),
+        stream
+    );
+    assert_eq!(
+        petri_support::stored_positions(pool, run_id)
+            .await
+            .expect("the positions read"),
+        positions
+    );
+    let resumed = restarted
+        .stream_after(run_id, cursor, 1_000)
+        .await
+        .expect("the page reads");
+    assert_eq!(json(&resumed), json(&page));
+}
+
 /// Passes over one run never interleave: the startup pass and a signalled
 /// pass racing over the same run commit one stream, contiguous and without
 /// a duplicate.

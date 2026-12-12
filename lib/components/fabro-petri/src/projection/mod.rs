@@ -39,6 +39,7 @@ use std::str::FromStr;
 
 use chrono::{DateTime, TimeZone as _, Utc};
 pub use acp::AcpFold;
+pub(crate) use acp::FOLD_VERSION;
 pub(crate) use coordinator::{finished_status, stall_message};
 use fabro_store::StagePosition;
 use fabro_store::platform_records::StoredPlatformRecord;
@@ -155,6 +156,20 @@ pub struct FoldState {
     /// session was folded. Absent on state stored before the ACP fold.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub acp:              BTreeMap<FiringKey, AcpFold>,
+    /// Which fold wrote the view ([`FOLD_VERSION`]). Zero, and absent from
+    /// the stored state, for a view an earlier fold wrote: the projector
+    /// brings such a view up to date from the run's stored stream before
+    /// its next pass (`projector::refresh`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fold_version:     u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's `skip_serializing_if` passes the field by reference"
+)]
+fn is_zero(version: &u32) -> bool {
+    *version == 0
 }
 
 impl FoldState {
@@ -177,7 +192,10 @@ impl RunView {
     pub fn new() -> Self {
         Self {
             projection: None,
-            state:      FoldState::default(),
+            state:      FoldState {
+                fold_version: FOLD_VERSION,
+                ..FoldState::default()
+            },
         }
     }
 
