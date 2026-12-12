@@ -3,6 +3,8 @@ import TestRenderer, { act } from "react-test-renderer";
 import { MemoryRouter } from "react-router";
 
 import {
+  AcpPlanEntryPriority,
+  AcpPlanEntryStatus,
   AgentSessionActivity,
   CompactionReason,
   ContextWindowCategory,
@@ -120,7 +122,7 @@ function makeContextWindow(overrides: Partial<StageContextWindow> = {}): StageCo
 let restoreWindow: (() => void) | null = null;
 beforeAll(() => {
   const store = new Map<string, string>();
-  for (const key of ["todos", "context", "files", "subagents", "tools", "skills", "mcps"]) {
+  for (const key of ["plan", "todos", "context", "files", "subagents", "tools", "skills", "mcps"]) {
     store.set(`fabro:stage-insights-section:${key}`, "1");
   }
   const stub = {
@@ -400,6 +402,40 @@ describe("StageInsightsSidebar", () => {
     expect(dom).toContain("Stopped: routes exhausted");
     expect(dom).toContain("rate limited");
     expect(dom).toContain("key revoked");
+  });
+
+  test("shows the ACP agent's plan in reported order with status and priority as text", () => {
+    const stage = makeStage({
+      acp: {
+        activity: [],
+        plan:     [
+          { content: "Read the failing test", status: AcpPlanEntryStatus.COMPLETED, priority: AcpPlanEntryPriority.HIGH },
+          { content: "Fix the parser", status: AcpPlanEntryStatus.IN_PROGRESS, priority: AcpPlanEntryPriority.MEDIUM },
+          { content: "Write it up", status: AcpPlanEntryStatus.PENDING, priority: AcpPlanEntryPriority.LOW },
+          { content: "Something unlabelled" },
+        ],
+      },
+    });
+    const dom = render(stage, null);
+    expect(dom).toContain("Plan");
+    expect(dom).toContain("1/4");
+    const order = ["Read the failing test", "Fix the parser", "Write it up", "Something unlabelled"].map((text) =>
+      dom.indexOf(text),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(dom).toContain("Completed");
+    expect(dom).toContain("In progress");
+    expect(dom).toContain("Pending");
+    expect(dom).toContain("High priority");
+    expect(dom).toContain("Medium priority");
+    expect(dom).toContain("Low priority");
+  });
+
+  test("shows no plan section when the agent reported none or cleared it", () => {
+    expect(render(makeStage({ acp: { activity: [] } }), null)).not.toContain("Plan");
+    expect(render(makeStage({ acp: { activity: [], plan: [] } }), null)).not.toContain("Plan");
+    expect(render(makeStage(), null)).not.toContain("Plan");
   });
 
   test("renders empty-friendly content when stage projection is missing", () => {

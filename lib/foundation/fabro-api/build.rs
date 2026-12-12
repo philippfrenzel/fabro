@@ -402,6 +402,17 @@ fn main() {
         ),
         ("AcpActivity", "fabro_types::AcpActivity", &[]),
         ("AcpActivityKind", "fabro_types::AcpActivityKind", &[]),
+        ("AcpPlanEntry", "fabro_types::AcpPlanEntry", &[]),
+        (
+            "AcpPlanEntryStatus",
+            "fabro_types::AcpPlanEntryStatus",
+            &[],
+        ),
+        (
+            "AcpPlanEntryPriority",
+            "fabro_types::AcpPlanEntryPriority",
+            &[],
+        ),
         ("AcpToolCall", "fabro_types::AcpToolCall", &[]),
         ("AcpToolStatus", "fabro_types::AcpToolStatus", &[]),
         ("AcpToolContent", "fabro_types::AcpToolContent", &[]),

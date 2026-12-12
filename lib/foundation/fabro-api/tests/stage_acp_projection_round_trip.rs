@@ -5,13 +5,16 @@ use std::any::{TypeId, type_name};
 
 use fabro_api::types::{
     AcpActivity as ApiAcpActivity, AcpActivityKind as ApiAcpActivityKind,
+    AcpPlanEntry as ApiAcpPlanEntry, AcpPlanEntryPriority as ApiAcpPlanEntryPriority,
+    AcpPlanEntryStatus as ApiAcpPlanEntryStatus,
     AcpToolCall as ApiAcpToolCall, AcpToolContent as ApiAcpToolContent,
     AcpToolContentKind as ApiAcpToolContentKind, AcpToolStatus as ApiAcpToolStatus,
     StageAcpProjection as ApiStageAcpProjection,
 };
 use fabro_types::{
-    AcpActivity, AcpActivityKind, AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus,
-    StageAcpProjection, StageProjection,
+    AcpActivity, AcpActivityKind, AcpPlanEntry, AcpPlanEntryPriority, AcpPlanEntryStatus,
+    AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus, StageAcpProjection,
+    StageProjection,
 };
 use serde_json::json;
 
@@ -24,6 +27,53 @@ fn acp_projection_reuses_canonical_types() {
     assert_same_type::<ApiAcpToolStatus, AcpToolStatus>();
     assert_same_type::<ApiAcpToolContent, AcpToolContent>();
     assert_same_type::<ApiAcpToolContentKind, AcpToolContentKind>();
+    assert_same_type::<ApiAcpPlanEntry, AcpPlanEntry>();
+    assert_same_type::<ApiAcpPlanEntryStatus, AcpPlanEntryStatus>();
+    assert_same_type::<ApiAcpPlanEntryPriority, AcpPlanEntryPriority>();
+}
+
+/// A plan keeps its reported order; an entry without a status or priority
+/// writes neither, and a projection without a plan writes no `plan`.
+#[test]
+fn acp_plan_matches_openapi_json_shape() {
+    let value = json!({
+        "activity": [],
+        "plan": [
+            { "content": "Read the tests", "status": "completed", "priority": "high" },
+            { "content": "Fix the bug", "status": "in_progress", "priority": "medium" },
+            { "content": "Write it up", "status": "pending", "priority": "low" },
+            { "content": "Maybe more" }
+        ]
+    });
+
+    let acp: StageAcpProjection = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(acp.plan[1].status, Some(AcpPlanEntryStatus::InProgress));
+    assert_eq!(acp.plan[2].priority, Some(AcpPlanEntryPriority::Low));
+    assert_eq!(acp.plan[3], AcpPlanEntry {
+        content:  "Maybe more".to_string(),
+        status:   None,
+        priority: None,
+    });
+    assert_eq!(serde_json::to_value(&acp).unwrap(), value);
+
+    let without = serde_json::to_value(StageAcpProjection::default()).unwrap();
+    assert_eq!(without, json!({ "activity": [] }));
+    for (value, status) in [
+        ("pending", AcpPlanEntryStatus::Pending),
+        ("in_progress", AcpPlanEntryStatus::InProgress),
+        ("completed", AcpPlanEntryStatus::Completed),
+    ] {
+        assert_eq!(serde_json::to_value(status).unwrap(), json!(value));
+        assert_eq!(status.to_string(), value);
+    }
+    for (value, priority) in [
+        ("high", AcpPlanEntryPriority::High),
+        ("medium", AcpPlanEntryPriority::Medium),
+        ("low", AcpPlanEntryPriority::Low),
+    ] {
+        assert_eq!(serde_json::to_value(priority).unwrap(), json!(value));
+        assert_eq!(priority.to_string(), value);
+    }
 }
 
 #[test]
@@ -155,6 +205,7 @@ fn a_stage_carries_its_acp_projection() {
             "2026-12-12T10:00:00Z".parse().unwrap(),
             "hello",
         )],
+        ..StageAcpProjection::default()
     });
     let value = serde_json::to_value(&stage).unwrap();
     assert_eq!(value["acp"]["activity"][0]["text"], json!("hello"));

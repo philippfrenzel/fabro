@@ -29,6 +29,9 @@ configuration.ts
 index.ts
 models/acp-activity-kind.ts
 models/acp-activity.ts
+models/acp-plan-entry-priority.ts
+models/acp-plan-entry-status.ts
+models/acp-plan-entry.ts
 models/acp-tool-call.ts
 models/acp-tool-content.ts
 models/acp-tool-content-kind.ts

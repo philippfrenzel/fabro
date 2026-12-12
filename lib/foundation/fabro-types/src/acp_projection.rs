@@ -16,6 +16,65 @@ pub struct StageAcpProjection {
     /// The attempt's activity in the order it was first recorded.
     #[serde(default)]
     pub activity: Vec<AcpActivity>,
+    /// The agent's current plan in reported order: the latest valid plan,
+    /// which replaced the one before it whole. Empty when the agent has
+    /// reported none or has cleared it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plan:     Vec<AcpPlanEntry>,
+}
+
+/// Where a plan entry stands.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AcpPlanEntryStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+/// How important the agent considers a plan entry.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AcpPlanEntryPriority {
+    High,
+    Medium,
+    Low,
+}
+
+/// One entry of the agent's plan. `status` and `priority` are `None` when
+/// the agent supplied none or a value Fabro does not know.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AcpPlanEntry {
+    /// What the entry is about, as the agent worded it.
+    pub content:  String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status:   Option<AcpPlanEntryStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<AcpPlanEntryPriority>,
 }
 
 /// What an activity entry is.

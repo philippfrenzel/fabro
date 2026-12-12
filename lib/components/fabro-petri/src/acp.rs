@@ -18,7 +18,10 @@
 //! [`AcpUpdate::Other`], never an error.
 
 use chrono::{DateTime, Utc};
-use fabro_types::{AcpActivityKind, AcpToolCall, AcpToolContent, AcpToolStatus};
+use fabro_types::{
+    AcpActivityKind, AcpPlanEntry, AcpPlanEntryPriority, AcpPlanEntryStatus, AcpToolCall,
+    AcpToolContent, AcpToolStatus,
+};
 use serde_json::Value;
 
 /// The `kind` of the progress payload Petri records ACP exchanges under. A
@@ -57,6 +60,9 @@ pub enum AcpUpdate {
     /// A `tool_call` or `tool_call_update`: the fields this update carried
     /// for its call.
     ToolCall(Box<AcpToolPatch>),
+    /// A valid `plan`: the agent's whole plan, replacing the one before
+    /// it. No entries is the agent clearing its plan.
+    Plan(Vec<AcpPlanEntry>),
     /// An exchange Fabro does not project: a permission request, another
     /// ACP method, an unknown update or an unsupported content block. Its
     /// record stays in the run's event stream.
@@ -145,8 +151,30 @@ fn decode_update(update: &Value) -> AcpUpdate {
                 AcpUpdate::ToolCall(Box::new(patch))
             })
         }
+        Some("plan") => plan(update).map_or(AcpUpdate::Other, AcpUpdate::Plan),
         _ => AcpUpdate::Other,
     }
+}
+
+/// A plan update's entries, in reported order. `None` when the update is
+/// not a whole plan: `entries` is missing or not a list, or an entry has no
+/// text. A plan replaces its predecessor whole, so half of one is not a
+/// plan; the reader keeps the last valid one. A status or priority Fabro
+/// does not know is one the entry did not supply.
+fn plan(update: &Value) -> Option<Vec<AcpPlanEntry>> {
+    update
+        .get("entries")?
+        .as_array()?
+        .iter()
+        .map(|entry| {
+            let field = |key: &str| entry.get(key).and_then(Value::as_str);
+            Some(AcpPlanEntry {
+                content:  field("content")?.to_string(),
+                status:   field("status").and_then(|status| status.parse().ok()),
+                priority: field("priority").and_then(|priority| priority.parse().ok()),
+            })
+        })
+        .collect()
 }
 
 /// A chunk's text, when its content block is a text block.
@@ -502,6 +530,67 @@ mod tests {
         let text = patch.content.expect("content")[0].text.clone().expect("text");
         assert!(text.len() <= TOOL_DETAIL_LIMIT);
         assert!(text.chars().all(|c| c == 'é'));
+    }
+
+    fn plan_update(update: &Value) -> AcpUpdate {
+        decode(&envelope(&json!({
+            "session_id": "s", "seq": 1, "method": "session/update", "update": update,
+        })))
+        .expect("an ACP envelope decodes")
+        .update
+    }
+
+    /// A plan decodes whole, in order; a status or priority Fabro does not
+    /// know is absent, and no entries is still a plan.
+    #[test]
+    fn a_plan_decodes_its_entries_in_order() {
+        let update = plan_update(&json!({
+            "sessionUpdate": "plan",
+            "entries": [
+                { "content": "Read", "status": "completed", "priority": "high" },
+                { "content": "Fix", "status": "in_progress", "priority": "urgent" },
+                { "content": "Ship", "status": "blocked" },
+            ],
+        }));
+
+        let entry = |content: &str, status, priority| AcpPlanEntry {
+            content: content.to_string(),
+            status,
+            priority,
+        };
+        assert_eq!(
+            update,
+            AcpUpdate::Plan(vec![
+                entry(
+                    "Read",
+                    Some(AcpPlanEntryStatus::Completed),
+                    Some(AcpPlanEntryPriority::High)
+                ),
+                entry("Fix", Some(AcpPlanEntryStatus::InProgress), None),
+                entry("Ship", None, None),
+            ])
+        );
+        assert_eq!(
+            plan_update(&json!({ "sessionUpdate": "plan", "entries": [] })),
+            AcpUpdate::Plan(Vec::new())
+        );
+    }
+
+    /// A plan without a list of entries, or with an entry that has no
+    /// text, is not a plan.
+    #[test]
+    fn a_partial_or_malformed_plan_is_not_a_plan() {
+        for update in [
+            json!({ "sessionUpdate": "plan" }),
+            json!({ "sessionUpdate": "plan", "entries": null }),
+            json!({ "sessionUpdate": "plan", "entries": { "content": "x" } }),
+            json!({ "sessionUpdate": "plan",
+                    "entries": [{ "content": "a" }, { "status": "pending" }] }),
+            json!({ "sessionUpdate": "plan", "entries": [{ "content": 7 }] }),
+            json!({ "sessionUpdate": "plan", "entries": ["a"] }),
+        ] {
+            assert_eq!(plan_update(&update), AcpUpdate::Other, "{update}");
+        }
     }
 
     #[test]

@@ -16,6 +16,7 @@ import {
   CommandLineIcon,
   DocumentTextIcon,
   ListBulletIcon,
+  QueueListIcon,
   PuzzlePieceIcon,
   ServerStackIcon,
   Squares2X2Icon,
@@ -46,13 +47,15 @@ import type {
   ToolSummary,
 } from "@qltysh/fabro-api-client";
 import { formatTokenCount } from "../lib/format";
+import { AcpPlanList, countCompletedPlanEntries } from "./acp-plan";
 
 const COLLAPSED_STORAGE_KEY = "fabro:stage-insights-sidebar-collapsed";
 const SECTION_STORAGE_PREFIX = "fabro:stage-insights-section:";
 
-type SectionKey = "todos" | "context" | "files" | "subagents" | "tools" | "skills" | "mcps";
+type SectionKey = "plan" | "todos" | "context" | "files" | "subagents" | "tools" | "skills" | "mcps";
 
 const SECTIONS_DEFAULT_OPEN: Record<SectionKey, boolean> = {
+  plan:      true,
   todos:     true,
   context:   false,
   files:     false,
@@ -72,7 +75,8 @@ export interface StageInsightsSidebarProps {
 /**
  * The agent stage's sidebar. Everything about the agent's session comes from
  * `stage.agent`, the coding agent's own fold of the stage's events; the
- * stage itself contributes the tool catalog it was handed.
+ * stage itself contributes the tool catalog it was handed. A stage run by an
+ * ACP agent has no `stage.agent`; what that agent reported is `stage.acp`.
  */
 export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSidebarProps) {
   const [collapsed, setCollapsed] = useState(loadStoredCollapsed);
@@ -97,6 +101,8 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
   const failovers = agent?.failovers ?? [];
   const failoverStopped = agent?.failover_stopped ?? null;
   const compactions = agent?.compactions ?? [];
+  // What an ACP agent (Claude Code, Codex, Antigravity) reported about itself.
+  const acpPlan = stage?.acp?.plan ?? [];
 
   const todoStats = countTodoStats(todos);
   const activatedSkillNames = new Set(skills.activated.map((s) => s.name));
@@ -133,6 +139,19 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
       <FailoverBadge collapsed={collapsed} failovers={failovers} stopped={failoverStopped} />
 
       <div className="mt-3 flex flex-col gap-4">
+        {acpPlan.length > 0 && (
+          <CollapsibleSection
+            sectionKey="plan"
+            title="Plan"
+            icon={QueueListIcon}
+            collapsed={collapsed}
+            count={`${countCompletedPlanEntries(acpPlan)}/${acpPlan.length}`}
+            empty={false}
+          >
+            <AcpPlanList plan={acpPlan} />
+          </CollapsibleSection>
+        )}
+
         {todoStats.total > 0 && (
           <CollapsibleSection
             sectionKey="todos"

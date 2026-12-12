@@ -11793,6 +11793,47 @@ components:
             $ref: "#/components/schemas/AcpActivity"
           description: >-
             The attempt's activity in the order it was first recorded.
+        plan:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcpPlanEntry"
+          description: >-
+            The agent's current plan, in the order it reported the entries.
+            Each plan the agent reports replaces the previous one whole; a
+            plan reported with no entries clears it. Absent when the agent
+            has reported no plan or has cleared it.
+
+    AcpPlanEntry:
+      description: >-
+        One entry of an ACP agent's plan. `status` and `priority` are absent
+        when the agent supplied none or a value Fabro does not know.
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+          description: What the entry is about, as the agent worded it.
+        status:
+          $ref: "#/components/schemas/AcpPlanEntryStatus"
+        priority:
+          $ref: "#/components/schemas/AcpPlanEntryPriority"
+
+    AcpPlanEntryStatus:
+      description: Where a plan entry stands.
+      type: string
+      enum:
+        - pending
+        - in_progress
+        - completed
+
+    AcpPlanEntryPriority:
+      description: How important the agent considers a plan entry.
+      type: string
+      enum:
+        - high
+        - medium
+        - low
 
     AcpActivity:
       description: >-

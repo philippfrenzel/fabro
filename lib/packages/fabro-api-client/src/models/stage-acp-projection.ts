@@ -16,6 +16,9 @@
 // May contain unused imports in some cases
 // @ts-ignore
 import type { AcpActivity } from './acp-activity';
+// May contain unused imports in some cases
+// @ts-ignore
+import type { AcpPlanEntry } from './acp-plan-entry';
 
 /**
  * The fold of one stage attempt\'s recorded, masked ACP `session/update` notifications. Permission requests and other ACP methods are not part of it. Everything in it is reported by the agent and is untrusted display data.
@@ -25,4 +28,8 @@ export interface StageAcpProjection {
      * The attempt\'s activity in the order it was first recorded.
      */
     'activity': Array<AcpActivity>;
+    /**
+     * The agent\'s current plan, in the order it reported the entries. Each plan the agent reports replaces the previous one whole; a plan reported with no entries clears it. Absent when the agent has reported no plan or has cleared it.
+     */
+    'plan'?: Array<AcpPlanEntry>;
 }

@@ -1,7 +1,7 @@
 //! Petri's ACP progress envelopes folded into their stage
 //! (`StageProjection.acp`): the agent's messages and thoughts as display
 //! groups and each tool call as one entry patched in place, in the order
-//! they were first recorded.
+//! they were first recorded, beside the agent's latest plan.
 //!
 //! A stage is one firing of one execution, so the stage an envelope belongs
 //! to is the recording event's `(execution, firing)`, never the envelope's
@@ -189,6 +189,10 @@ fn apply(
             }
             *text_open = false;
         }
+        AcpUpdate::Plan(entries) => {
+            acp.plan.clone_from(entries);
+            *text_open = false;
+        }
         AcpUpdate::Other => {}
     }
 }
@@ -197,7 +201,8 @@ fn apply(
 pub(crate) mod tests {
     use fabro_store::platform_records::{PlatformRecord, RunCreatedRecord, StoredPlatformRecord};
     use fabro_types::{
-        AcpActivityKind, AcpToolContent, AcpToolStatus, StageId, test_support as types_support,
+        AcpActivityKind, AcpPlanEntryPriority, AcpPlanEntryStatus, AcpToolContent, AcpToolStatus,
+        StageId, test_support as types_support,
     };
     use petri_execution::StoredEngineRecord;
     use petri_execution::events::{
@@ -688,6 +693,96 @@ pub(crate) mod tests {
         assert_eq!(calls[0].status, AcpToolStatus::Completed);
         assert_eq!(calls[1].title.as_deref(), Some("second"));
         assert_eq!(calls[1].status, AcpToolStatus::Pending);
+    }
+
+    fn plan(seq: u64, entries: &Value) -> Value {
+        json!({
+            "session_id": "s", "seq": seq, "method": "session/update",
+            "update": { "sessionUpdate": "plan", "entries": entries },
+        })
+    }
+
+    fn plan_contents(view: &RunView) -> Vec<String> {
+        acp_of(view, "build@1")
+            .map(|acp| acp.plan.into_iter().map(|entry| entry.content).collect())
+            .unwrap_or_default()
+    }
+
+    /// Each plan replaces the one before it whole, in reported order with
+    /// the supplied statuses and priorities; a plan with no entries clears
+    /// it.
+    #[test]
+    fn a_plan_replaces_the_previous_plan() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[acp_event(STAGE, 1, 3_000, &plan(1, &json!([
+            { "content": "Read", "status": "in_progress", "priority": "high" },
+            { "content": "Fix", "status": "pending", "priority": "medium" },
+            { "content": "Ship", "status": "pending" },
+        ])))]);
+        let acp = acp_of(&view, "build@1").expect("the stage has a plan");
+        assert_eq!(plan_contents(&view), ["Read", "Fix", "Ship"]);
+        assert_eq!(acp.plan[0].status, Some(AcpPlanEntryStatus::InProgress));
+        assert_eq!(acp.plan[0].priority, Some(AcpPlanEntryPriority::High));
+        assert_eq!(acp.plan[2].priority, None);
+        assert!(acp.activity.is_empty());
+
+        fold_all(&mut view, &[acp_event(STAGE, 1, 3_001, &plan(2, &json!([
+            { "content": "Fix", "status": "completed", "priority": "medium" },
+            { "content": "Read", "status": "completed", "priority": "high" },
+        ])))]);
+        assert_eq!(plan_contents(&view), ["Fix", "Read"]);
+
+        fold_all(&mut view, &[acp_event(STAGE, 1, 3_002, &plan(3, &json!([])))]);
+        assert!(plan_contents(&view).is_empty());
+    }
+
+    /// A partial or malformed plan leaves the last valid plan readable and
+    /// the open text group open; a valid plan closes the group.
+    #[test]
+    fn a_malformed_plan_keeps_the_last_valid_plan() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_000, &plan(1, &json!([{ "content": "Read" }]))),
+            acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_message_chunk", "a")),
+            acp_event(STAGE, 1, 3_002, &plan(3, &json!([
+                { "content": "x" },
+                { "status": "pending" },
+            ]))),
+            acp_event(STAGE, 1, 3_003, &plan(4, &json!("nonsense"))),
+            acp_event(STAGE, 1, 3_004, &chunk("s", 5, "agent_message_chunk", "b")),
+        ]);
+        assert_eq!(plan_contents(&view), ["Read"]);
+        let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
+        assert_eq!(texts(&acp), vec![(AcpActivityKind::Message, "s", 2, "ab")]);
+
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 3_005, &plan(6, &json!([{ "content": "Fix" }]))),
+            acp_event(STAGE, 1, 3_006, &chunk("s", 7, "agent_message_chunk", "c")),
+        ]);
+        assert_eq!(plan_contents(&view), ["Fix"]);
+        let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
+        assert_eq!(texts(&acp), vec![
+            (AcpActivityKind::Message, "s", 2, "ab"),
+            (AcpActivityKind::Message, "s", 7, "c"),
+        ]);
+    }
+
+    /// A retry starts without the previous attempt's plan.
+    #[test]
+    fn a_retry_start_clears_the_plan() {
+        let mut view = view_with_stages(&[STAGE]);
+        fold_all(&mut view, &[
+            step_started(STAGE, 1, 2_500),
+            acp_event(STAGE, 1, 3_000, &plan(1, &json!([{ "content": "Read" }]))),
+            step_started(STAGE, 2, 4_000),
+        ]);
+        assert!(plan_contents(&view).is_empty());
+
+        fold_all(&mut view, &[
+            acp_event(STAGE, 1, 4_001, &plan(2, &json!([{ "content": "Late" }]))),
+            acp_event(STAGE, 2, 4_002, &plan(1, &json!([{ "content": "Again" }]))),
+        ]);
+        assert_eq!(plan_contents(&view), ["Again"]);
     }
 
     /// A stage without ACP activity keeps no fold state, and state stored
