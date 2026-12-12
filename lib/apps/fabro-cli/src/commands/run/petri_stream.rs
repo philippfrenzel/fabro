@@ -399,12 +399,8 @@ fn format_acp_notice(ts: &str, notice: &AcpNotice, styles: &Styles) -> Option<St
             context,
         } => {
             let figures = acp_observer::live_usage_text(*cost_usd_micros, *context);
-            (!figures.is_empty()).then(|| {
-                detail(
-                    dim("\u{21b3}"),
-                    &styles.dim.apply_to(figures).to_string(),
-                )
-            })
+            (!figures.is_empty())
+                .then(|| detail(dim("\u{21b3}"), &styles.dim.apply_to(figures).to_string()))
         }
         AcpNoticeKind::Summary(summary) => Some(detail(dim("\u{2211}"), &summary.line())),
     }
@@ -1529,30 +1525,71 @@ mod tests {
                 step(1, STAGE, 1, "step.started"),
                 acp_item(2, STAGE, 1, "s", 1, &message("I will run ")),
                 acp_item(3, STAGE, 1, "s", 2, &message("the tests.")),
-                acp_item(4, STAGE, 1, "s", 3, &text_chunk("agent_thought_chunk", "hidden")),
-                acp_item(5, STAGE, 1, "s", 4, &json!({
-                    "sessionUpdate": "tool_call", "toolCallId": "t1",
-                    "title": "Run \u{1b}[31mcargo test\u{1b}[0m",
-                })),
-                acp_item(6, STAGE, 1, "s", 5, &json!({
-                    "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
-                })),
-                acp_item(7, STAGE, 1, "s", 6, &json!({
-                    "sessionUpdate": "plan", "entries": [
-                        { "content": "Read", "status": "completed" },
-                        { "content": "Fix", "status": "in_progress" },
-                    ],
-                })),
-                acp_item(8, STAGE, 1, "s", 7, &json!({
-                    "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
-                    "cost": { "amount": 0.25, "currency": "USD" },
-                })),
+                acp_item(
+                    4,
+                    STAGE,
+                    1,
+                    "s",
+                    3,
+                    &text_chunk("agent_thought_chunk", "hidden"),
+                ),
+                acp_item(
+                    5,
+                    STAGE,
+                    1,
+                    "s",
+                    4,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1",
+                        "title": "Run \u{1b}[31mcargo test\u{1b}[0m",
+                    }),
+                ),
+                acp_item(
+                    6,
+                    STAGE,
+                    1,
+                    "s",
+                    5,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
+                    }),
+                ),
+                acp_item(
+                    7,
+                    STAGE,
+                    1,
+                    "s",
+                    6,
+                    &json!({
+                        "sessionUpdate": "plan", "entries": [
+                            { "content": "Read", "status": "completed" },
+                            { "content": "Fix", "status": "in_progress" },
+                        ],
+                    }),
+                ),
+                acp_item(
+                    8,
+                    STAGE,
+                    1,
+                    "s",
+                    7,
+                    &json!({
+                        "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
+                        "cost": { "amount": 0.25, "currency": "USD" },
+                    }),
+                ),
                 acp_item(9, STAGE, 1, "s", 8, &message("It broke.")),
-                finished(10, STAGE, 1, "failure", &json!({
-                    "acp.turns": 2,
-                    "acp.usage": { "tokens": { "input": 1_200, "output": 300, "reasoning": 0,
-                                               "cache_read": 0, "cache_write": 0 } },
-                })),
+                finished(
+                    10,
+                    STAGE,
+                    1,
+                    "failure",
+                    &json!({
+                        "acp.turns": 2,
+                        "acp.usage": { "tokens": { "input": 1_200, "output": 300, "reasoning": 0,
+                                                   "cache_read": 0, "cache_write": 0 } },
+                    }),
+                ),
                 step(11, STAGE, 2, "step.started"),
                 acp_item(12, STAGE, 2, "s", 1, &message("Second try")),
             ]
@@ -1602,10 +1639,13 @@ mod tests {
             assert!(text.contains("plan 1/2"), "{text}");
             assert!(!text.contains("It broke."), "{text}");
 
-            let run_finished = petri(13, json!({
-                "origin": "external", "context": {},
-                "record": {"seq": 9, "body": {"event": "run.finished", "status": "failed"}}
-            }));
+            let run_finished = petri(
+                13,
+                json!({
+                    "origin": "external", "context": {},
+                    "record": {"seq": 9, "body": {"event": "run.finished", "status": "failed"}}
+                }),
+            );
             let text = pretty(&[run_finished], &mut state);
             assert!(text.contains("It broke."), "{text}");
         }
@@ -1630,19 +1670,31 @@ mod tests {
             let mut state = PrettyState::default();
             let text = pretty(
                 &[
-                    acp_item(1, STAGE, 1, "s", 1, &json!({
-                        "sessionUpdate": "usage_update", "used": 5,
-                        "cost": { "amount": 1, "currency": "EUR" },
-                    })),
-                    finished(2, STAGE, 1, "success", &json!({
-                        "acp.usage": { "tokens": { "input": 0, "output": 0, "reasoning": 0,
-                                                   "cache_read": 0, "cache_write": 0 } },
-                    })),
+                    acp_item(
+                        1,
+                        STAGE,
+                        1,
+                        "s",
+                        1,
+                        &json!({
+                            "sessionUpdate": "usage_update", "used": 5,
+                            "cost": { "amount": 1, "currency": "EUR" },
+                        }),
+                    ),
+                    finished(
+                        2,
+                        STAGE,
+                        1,
+                        "success",
+                        &json!({
+                            "acp.usage": { "tokens": { "input": 0, "output": 0, "reasoning": 0,
+                                                       "cache_read": 0, "cache_write": 0 } },
+                        }),
+                    ),
                 ],
                 &mut state,
             );
             assert_eq!(text, "");
         }
     }
-
 }

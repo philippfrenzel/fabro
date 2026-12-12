@@ -395,20 +395,12 @@ fn main() {
             "fabro_types::StageToolBatchProjection",
             &[],
         ),
-        (
-            "StageAcpProjection",
-            "fabro_types::StageAcpProjection",
-            &[],
-        ),
+        ("StageAcpProjection", "fabro_types::StageAcpProjection", &[]),
         ("AcpActivity", "fabro_types::AcpActivity", &[]),
         ("AcpActivityKind", "fabro_types::AcpActivityKind", &[]),
         ("AcpPlanEntry", "fabro_types::AcpPlanEntry", &[]),
         ("AcpContextWindow", "fabro_types::AcpContextWindow", &[]),
-        (
-            "AcpPlanEntryStatus",
-            "fabro_types::AcpPlanEntryStatus",
-            &[],
-        ),
+        ("AcpPlanEntryStatus", "fabro_types::AcpPlanEntryStatus", &[]),
         (
             "AcpPlanEntryPriority",
             "fabro_types::AcpPlanEntryPriority",
@@ -417,11 +409,7 @@ fn main() {
         ("AcpToolCall", "fabro_types::AcpToolCall", &[]),
         ("AcpToolStatus", "fabro_types::AcpToolStatus", &[]),
         ("AcpToolContent", "fabro_types::AcpToolContent", &[]),
-        (
-            "AcpToolContentKind",
-            "fabro_types::AcpToolContentKind",
-            &[],
-        ),
+        ("AcpToolContentKind", "fabro_types::AcpToolContentKind", &[]),
         ("LlmOutputKind", "fabro_types::LlmOutputKind", &[]),
         ("PermissionLevel", "fabro_types::PermissionLevel", &[]),
         (

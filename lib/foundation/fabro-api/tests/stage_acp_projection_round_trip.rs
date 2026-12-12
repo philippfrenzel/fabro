@@ -5,9 +5,8 @@ use std::any::{TypeId, type_name};
 
 use fabro_api::types::{
     AcpActivity as ApiAcpActivity, AcpActivityKind as ApiAcpActivityKind,
-    AcpContextWindow as ApiAcpContextWindow,
-    AcpPlanEntry as ApiAcpPlanEntry, AcpPlanEntryPriority as ApiAcpPlanEntryPriority,
-    AcpPlanEntryStatus as ApiAcpPlanEntryStatus,
+    AcpContextWindow as ApiAcpContextWindow, AcpPlanEntry as ApiAcpPlanEntry,
+    AcpPlanEntryPriority as ApiAcpPlanEntryPriority, AcpPlanEntryStatus as ApiAcpPlanEntryStatus,
     AcpToolCall as ApiAcpToolCall, AcpToolContent as ApiAcpToolContent,
     AcpToolContentKind as ApiAcpToolContentKind, AcpToolStatus as ApiAcpToolStatus,
     StageAcpProjection as ApiStageAcpProjection,
@@ -227,7 +226,12 @@ fn acp_turns_match_openapi_json_shape() {
 
     let running: StageAcpProjection = serde_json::from_value(json!({ "activity": [] })).unwrap();
     assert_eq!(running.turns, None);
-    assert!(serde_json::to_value(&running).unwrap().get("turns").is_none());
+    assert!(
+        serde_json::to_value(&running)
+            .unwrap()
+            .get("turns")
+            .is_none()
+    );
 }
 
 /// The reported context window is its two figures, zero included, and is
@@ -254,13 +258,11 @@ fn acp_context_matches_openapi_json_shape() {
 /// only for a window of positive size.
 #[test]
 fn an_acp_context_window_response_matches_openapi_json_shape() {
-    let window = StageContextWindow::reported_by_acp(
-        "build@1".parse().unwrap(),
-        AcpContextWindow {
+    let window =
+        StageContextWindow::reported_by_acp("build@1".parse().unwrap(), AcpContextWindow {
             used: 50_000,
             size: 200_000,
-        },
-    );
+        });
     assert_eq!(
         serde_json::to_value(&window).unwrap(),
         json!({
@@ -281,10 +283,10 @@ fn an_acp_context_window_response_matches_openapi_json_shape() {
         })
     );
 
-    let empty = StageContextWindow::reported_by_acp(
-        "build@1".parse().unwrap(),
-        AcpContextWindow { used: 3, size: 0 },
-    );
+    let empty = StageContextWindow::reported_by_acp("build@1".parse().unwrap(), AcpContextWindow {
+        used: 3,
+        size: 0,
+    });
     assert_eq!(empty.usage_percent, None);
     assert_eq!(empty.input_tokens, Some(3));
     assert_eq!(empty.context_window_tokens, Some(0));

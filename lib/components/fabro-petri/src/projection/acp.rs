@@ -332,9 +332,7 @@ pub(crate) mod tests {
     };
     use petri_runtime::driver::BranchRole;
     use petri_runtime::engine::{Event, EventOrigin};
-    use petri_runtime::ir::{
-        Attempt, FailureInfo, FiringId, NodeId, Outcome, Status, StepEvent,
-    };
+    use petri_runtime::ir::{Attempt, FailureInfo, FiringId, NodeId, Outcome, Status, StepEvent};
     use serde_json::{Value, json};
 
     use super::super::{Item, millis};
@@ -448,10 +446,16 @@ pub(crate) mod tests {
         attempt: u32,
         recorded_at: u64,
     ) -> RunEvent {
-        engine_event(execution, firing, attempt, recorded_at, Event::StepStarted {
-            firing:  FiringId::new(firing),
-            attempt: Attempt::new(attempt),
-        })
+        engine_event(
+            execution,
+            firing,
+            attempt,
+            recorded_at,
+            Event::StepStarted {
+                firing:  FiringId::new(firing),
+                attempt: Attempt::new(attempt),
+            },
+        )
     }
 
     pub(crate) fn step_finished(
@@ -460,11 +464,17 @@ pub(crate) mod tests {
         recorded_at: u64,
         outcome: Outcome,
     ) -> RunEvent {
-        engine_event(execution, firing, attempt, recorded_at, Event::StepFinished {
-            firing: FiringId::new(firing),
-            attempt: Attempt::new(attempt),
-            outcome,
-        })
+        engine_event(
+            execution,
+            firing,
+            attempt,
+            recorded_at,
+            Event::StepFinished {
+                firing: FiringId::new(firing),
+                attempt: Attempt::new(attempt),
+                outcome,
+            },
+        )
     }
 
     pub(crate) fn chunk(session: &str, seq: u64, kind: &str, text: &str) -> Value {
@@ -519,10 +529,30 @@ pub(crate) mod tests {
     fn consecutive_chunks_fold_into_groups_by_speaker() {
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_thought_chunk", "Read ")),
-            acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_thought_chunk", "first.")),
-            acp_event(STAGE, 1, 3_002, &chunk("s", 3, "agent_message_chunk", "Done:\n")),
-            acp_event(STAGE, 1, 3_003, &chunk("s", 4, "agent_message_chunk", "  two  spaces ")),
+            acp_event(
+                STAGE,
+                1,
+                3_000,
+                &chunk("s", 1, "agent_thought_chunk", "Read "),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_001,
+                &chunk("s", 2, "agent_thought_chunk", "first."),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &chunk("s", 3, "agent_message_chunk", "Done:\n"),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_003,
+                &chunk("s", 4, "agent_message_chunk", "  two  spaces "),
+            ),
         ]);
 
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
@@ -541,9 +571,24 @@ pub(crate) mod tests {
     fn a_session_change_closes_the_group() {
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_000, &chunk("a", 1, "agent_message_chunk", "one")),
-            acp_event(STAGE, 1, 3_001, &chunk("b", 1, "agent_message_chunk", "two")),
-            acp_event(STAGE, 1, 3_002, &chunk("a", 2, "agent_message_chunk", "three")),
+            acp_event(
+                STAGE,
+                1,
+                3_000,
+                &chunk("a", 1, "agent_message_chunk", "one"),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_001,
+                &chunk("b", 1, "agent_message_chunk", "two"),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &chunk("a", 2, "agent_message_chunk", "three"),
+            ),
         ]);
 
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
@@ -557,15 +602,20 @@ pub(crate) mod tests {
     /// The same recorded event delivered again changes nothing.
     #[test]
     fn a_duplicate_delivery_is_harmless() {
-        let first = acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_message_chunk", "one "));
-        let second = acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_message_chunk", "two"));
+        let first = acp_event(
+            STAGE,
+            1,
+            3_000,
+            &chunk("s", 1, "agent_message_chunk", "one "),
+        );
+        let second = acp_event(
+            STAGE,
+            1,
+            3_001,
+            &chunk("s", 2, "agent_message_chunk", "two"),
+        );
         let mut view = view_with_stages(&[STAGE]);
-        fold_all(&mut view, &[
-            first.clone(),
-            second.clone(),
-            first,
-            second,
-        ]);
+        fold_all(&mut view, &[first.clone(), second.clone(), first, second]);
 
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
         assert_eq!(texts(&acp), vec![(
@@ -584,10 +634,25 @@ pub(crate) mod tests {
         let right = (2, 4);
         let mut view = view_with_stages(&[left, right]);
         fold_all(&mut view, &[
-            acp_event(left, 1, 3_000, &chunk("s", 1, "agent_message_chunk", "left ")),
-            acp_event(right, 1, 3_001, &chunk("s", 1, "agent_message_chunk", "right ")),
+            acp_event(
+                left,
+                1,
+                3_000,
+                &chunk("s", 1, "agent_message_chunk", "left "),
+            ),
+            acp_event(
+                right,
+                1,
+                3_001,
+                &chunk("s", 1, "agent_message_chunk", "right "),
+            ),
             acp_event(left, 1, 3_002, &chunk("s", 2, "agent_message_chunk", "one")),
-            acp_event(right, 1, 3_003, &chunk("s", 2, "agent_message_chunk", "two")),
+            acp_event(
+                right,
+                1,
+                3_003,
+                &chunk("s", 2, "agent_message_chunk", "two"),
+            ),
         ]);
 
         let left = acp_of(&view, "build@1").expect("the first firing has activity");
@@ -601,26 +666,39 @@ pub(crate) mod tests {
     #[test]
     fn unprojected_exchanges_are_safe_to_replay() {
         let mut view = view_with_stages(&[STAGE]);
-        fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_000, &json!({
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_000,
+            &json!({
                 "session_id": "s", "seq": 1, "method": "session/request_permission",
                 "params": { "toolCall": { "toolCallId": "t1" } },
                 "outcome": { "outcome": "selected", "optionId": "allow" },
-            })),
-        ]);
+            }),
+        )]);
         assert_eq!(acp_of(&view, "build@1"), None);
 
         fold_all(&mut view, &[
             acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_message_chunk", "a")),
-            acp_event(STAGE, 1, 3_002, &json!({
-                "session_id": "s", "seq": 3, "method": "session/update",
-                "update": { "sessionUpdate": "agent_message_chunk",
-                            "content": { "type": "image", "data": "…" } },
-            })),
-            acp_event(STAGE, 1, 3_003, &json!({
-                "session_id": "s", "seq": 4, "method": "session/update",
-                "update": { "sessionUpdate": "available_commands_update" },
-            })),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &json!({
+                    "session_id": "s", "seq": 3, "method": "session/update",
+                    "update": { "sessionUpdate": "agent_message_chunk",
+                                "content": { "type": "image", "data": "…" } },
+                }),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_003,
+                &json!({
+                    "session_id": "s", "seq": 4, "method": "session/update",
+                    "update": { "sessionUpdate": "available_commands_update" },
+                }),
+            ),
             acp_event(STAGE, 1, 3_004, &chunk("s", 5, "agent_message_chunk", "b")),
         ]);
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
@@ -658,7 +736,12 @@ pub(crate) mod tests {
             .insert("response.build".into(), json!("first answer"));
         fold_all(&mut view, &[
             step_started(STAGE, 1, 2_500),
-            acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_message_chunk", "first")),
+            acp_event(
+                STAGE,
+                1,
+                3_000,
+                &chunk("s", 1, "agent_message_chunk", "first"),
+            ),
             step_finished(STAGE, 1, 3_500, failed),
         ]);
         let stage_id: StageId = "build@1".parse().expect("a stage id");
@@ -674,8 +757,18 @@ pub(crate) mod tests {
         assert_eq!(response(&view), None);
 
         fold_all(&mut view, &[
-            acp_event(STAGE, 1, 4_001, &chunk("s", 2, "agent_message_chunk", " late")),
-            acp_event(STAGE, 2, 4_002, &chunk("s", 1, "agent_message_chunk", "second")),
+            acp_event(
+                STAGE,
+                1,
+                4_001,
+                &chunk("s", 2, "agent_message_chunk", " late"),
+            ),
+            acp_event(
+                STAGE,
+                2,
+                4_002,
+                &chunk("s", 1, "agent_message_chunk", "second"),
+            ),
         ]);
         let acp = acp_of(&view, "build@1").expect("the retry has ACP activity");
         assert_eq!(texts(&acp), vec![(
@@ -709,23 +802,65 @@ pub(crate) mod tests {
     fn a_tool_call_updates_in_place_at_its_first_position() {
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_message_chunk", "I will ")),
-            acp_event(STAGE, 1, 3_001, &tool("s", 2, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
-                "kind": "execute", "status": "pending", "rawInput": { "command": "cargo test" },
-            }))),
-            acp_event(STAGE, 1, 3_002, &chunk("s", 3, "agent_message_chunk", "wait.")),
-            acp_event(STAGE, 1, 3_003, &tool("s", 4, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "in_progress",
-            }))),
-            acp_event(STAGE, 1, 3_004, &tool("s", 5, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
-                "rawOutput": "ok",
-                "content": [
-                    { "type": "content", "content": { "type": "text", "text": "3 passed" } },
-                ],
-            }))),
-            acp_event(STAGE, 1, 3_005, &chunk("s", 6, "agent_message_chunk", "Done.")),
+            acp_event(
+                STAGE,
+                1,
+                3_000,
+                &chunk("s", 1, "agent_message_chunk", "I will "),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_001,
+                &tool(
+                    "s",
+                    2,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
+                        "kind": "execute", "status": "pending", "rawInput": { "command": "cargo test" },
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &chunk("s", 3, "agent_message_chunk", "wait."),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_003,
+                &tool(
+                    "s",
+                    4,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "in_progress",
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_004,
+                &tool(
+                    "s",
+                    5,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+                        "rawOutput": "ok",
+                        "content": [
+                            { "type": "content", "content": { "type": "text", "text": "3 passed" } },
+                        ],
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_005,
+                &chunk("s", 6, "agent_message_chunk", "Done."),
+            ),
         ]);
 
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
@@ -757,21 +892,48 @@ pub(crate) mod tests {
     /// entry.
     #[test]
     fn a_completion_first_and_a_failed_call_are_kept() {
-        let done = acp_event(STAGE, 1, 3_000, &tool("s", 1, &json!({
-            "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
-            "title": "Read a.rs",
-        })));
+        let done = acp_event(
+            STAGE,
+            1,
+            3_000,
+            &tool(
+                "s",
+                1,
+                &json!({
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+                    "title": "Read a.rs",
+                }),
+            ),
+        );
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
             done.clone(),
             done,
-            acp_event(STAGE, 1, 3_001, &tool("s", 2, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t2", "kind": "execute",
-            }))),
-            acp_event(STAGE, 1, 3_002, &tool("s", 3, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t2", "status": "failed",
-                "rawOutput": { "error": "exit 1" },
-            }))),
+            acp_event(
+                STAGE,
+                1,
+                3_001,
+                &tool(
+                    "s",
+                    2,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t2", "kind": "execute",
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &tool(
+                    "s",
+                    3,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t2", "status": "failed",
+                        "rawOutput": { "error": "exit 1" },
+                    }),
+                ),
+            ),
         ]);
 
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
@@ -789,26 +951,56 @@ pub(crate) mod tests {
     #[test]
     fn a_call_id_is_scoped_to_its_session() {
         let mut view = view_with_stages(&[STAGE]);
-        fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_000, &json!({
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_000,
+            &json!({
                 "session_id": "a", "seq": 1, "tool_call_id": "t1",
                 "method": "session/request_permission",
                 "params": { "toolCall": { "toolCallId": "t1", "title": "rm -rf" } },
                 "outcome": { "outcome": "selected", "optionId": "allow" },
-            })),
-        ]);
+            }),
+        )]);
         assert_eq!(acp_of(&view, "build@1"), None);
 
         fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_001, &tool("a", 2, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "first",
-            }))),
-            acp_event(STAGE, 1, 3_002, &tool("b", 1, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "second",
-            }))),
-            acp_event(STAGE, 1, 3_003, &tool("a", 3, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
-            }))),
+            acp_event(
+                STAGE,
+                1,
+                3_001,
+                &tool(
+                    "a",
+                    2,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "first",
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &tool(
+                    "b",
+                    1,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "second",
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_003,
+                &tool(
+                    "a",
+                    3,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+                    }),
+                ),
+            ),
         ]);
         let acp = acp_of(&view, "build@1").expect("the stage has ACP activity");
         let calls = calls(&acp);
@@ -838,11 +1030,19 @@ pub(crate) mod tests {
     #[test]
     fn a_plan_replaces_the_previous_plan() {
         let mut view = view_with_stages(&[STAGE]);
-        fold_all(&mut view, &[acp_event(STAGE, 1, 3_000, &plan(1, &json!([
-            { "content": "Read", "status": "in_progress", "priority": "high" },
-            { "content": "Fix", "status": "pending", "priority": "medium" },
-            { "content": "Ship", "status": "pending" },
-        ])))]);
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_000,
+            &plan(
+                1,
+                &json!([
+                    { "content": "Read", "status": "in_progress", "priority": "high" },
+                    { "content": "Fix", "status": "pending", "priority": "medium" },
+                    { "content": "Ship", "status": "pending" },
+                ]),
+            ),
+        )]);
         let acp = acp_of(&view, "build@1").expect("the stage has a plan");
         assert_eq!(plan_contents(&view), ["Read", "Fix", "Ship"]);
         assert_eq!(acp.plan[0].status, Some(AcpPlanEntryStatus::InProgress));
@@ -850,13 +1050,26 @@ pub(crate) mod tests {
         assert_eq!(acp.plan[2].priority, None);
         assert!(acp.activity.is_empty());
 
-        fold_all(&mut view, &[acp_event(STAGE, 1, 3_001, &plan(2, &json!([
-            { "content": "Fix", "status": "completed", "priority": "medium" },
-            { "content": "Read", "status": "completed", "priority": "high" },
-        ])))]);
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_001,
+            &plan(
+                2,
+                &json!([
+                    { "content": "Fix", "status": "completed", "priority": "medium" },
+                    { "content": "Read", "status": "completed", "priority": "high" },
+                ]),
+            ),
+        )]);
         assert_eq!(plan_contents(&view), ["Fix", "Read"]);
 
-        fold_all(&mut view, &[acp_event(STAGE, 1, 3_002, &plan(3, &json!([])))]);
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_002,
+            &plan(3, &json!([])),
+        )]);
         assert!(plan_contents(&view).is_empty());
     }
 
@@ -868,10 +1081,18 @@ pub(crate) mod tests {
         fold_all(&mut view, &[
             acp_event(STAGE, 1, 3_000, &plan(1, &json!([{ "content": "Read" }]))),
             acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_message_chunk", "a")),
-            acp_event(STAGE, 1, 3_002, &plan(3, &json!([
-                { "content": "x" },
-                { "status": "pending" },
-            ]))),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &plan(
+                    3,
+                    &json!([
+                        { "content": "x" },
+                        { "status": "pending" },
+                    ]),
+                ),
+            ),
             acp_event(STAGE, 1, 3_003, &plan(4, &json!("nonsense"))),
             acp_event(STAGE, 1, 3_004, &chunk("s", 5, "agent_message_chunk", "b")),
         ]);
@@ -971,26 +1192,53 @@ pub(crate) mod tests {
         assert_eq!(stage(&view).usage.cost, reported(250_000));
         assert_eq!(stage(&view).usage.tokens, TokenCounts::default());
         assert_eq!(
-            acp_of(&view, "build@1").and_then(|acp| acp.message_text()).as_deref(),
+            acp_of(&view, "build@1")
+                .and_then(|acp| acp.message_text())
+                .as_deref(),
             Some("ab")
         );
 
         fold_all(&mut view, &[
             acp_event(STAGE, 1, 3_003, &usage_update(4, &usd(0.4))),
             acp_event(STAGE, 1, 3_004, &usage_update(5, &usd(0.4))),
-            acp_event(STAGE, 1, 3_005, &usage_update(6, &json!({
-                "cost": { "amount": 9.0, "currency": "EUR" },
-            }))),
+            acp_event(
+                STAGE,
+                1,
+                3_005,
+                &usage_update(
+                    6,
+                    &json!({
+                        "cost": { "amount": 9.0, "currency": "EUR" },
+                    }),
+                ),
+            ),
             acp_event(STAGE, 1, 3_006, &usage_update(7, &usd(-1.0))),
-            acp_event(STAGE, 1, 3_007, &usage_update(8, &json!({
-                "cost": { "amount": "1.5", "currency": "USD" },
-            }))),
+            acp_event(
+                STAGE,
+                1,
+                3_007,
+                &usage_update(
+                    8,
+                    &json!({
+                        "cost": { "amount": "1.5", "currency": "USD" },
+                    }),
+                ),
+            ),
             acp_event(STAGE, 1, 3_008, &usage_update(9, &json!({ "cost": null }))),
         ]);
         assert_eq!(stage(&view).usage.cost, reported(400_000));
 
-        fold_all(&mut view, &[acp_event(STAGE, 1, 3_009, &usage_update(10, &usd(0.0)))]);
-        assert_eq!(stage(&view).usage.cost, reported(0), "a reported zero is a cost");
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_009,
+            &usage_update(10, &usd(0.0)),
+        )]);
+        assert_eq!(
+            stage(&view).usage.cost,
+            reported(0),
+            "a reported zero is a cost"
+        );
     }
 
     /// The finished attempt's metrics are authoritative: its turns, its
@@ -1012,7 +1260,10 @@ pub(crate) mod tests {
         assert_eq!(stage.usage, terminal);
         assert_eq!(stage.acp.as_ref().and_then(|acp| acp.turns), Some(3));
         assert!(stage.usage_by_model.is_empty());
-        assert_eq!(stage.model, None, "the agent's model is not Fabro's to infer");
+        assert_eq!(
+            stage.model, None,
+            "the agent's model is not Fabro's to infer"
+        );
     }
 
     /// A terminal usage without a cost keeps the last live cost; a reported
@@ -1024,10 +1275,15 @@ pub(crate) mod tests {
         fold_all(&mut view, &[
             step_started(STAGE, 1, 2_500),
             acp_event(STAGE, 1, 3_000, &usage_update(1, &usd(0.25))),
-            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 0, &Usage {
-                tokens: tokens(),
-                cost:   None,
-            })),
+            step_finished(
+                STAGE,
+                1,
+                3_500,
+                acp_outcome(Status::Success, 0, &Usage {
+                    tokens: tokens(),
+                    cost:   None,
+                }),
+            ),
         ]);
         let finished = stage(&view);
         assert_eq!(finished.usage.tokens, tokens());
@@ -1037,10 +1293,15 @@ pub(crate) mod tests {
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
             step_started(STAGE, 1, 2_500),
-            step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 1, &Usage {
-                tokens: TokenCounts::default(),
-                cost:   reported(0),
-            })),
+            step_finished(
+                STAGE,
+                1,
+                3_500,
+                acp_outcome(Status::Success, 1, &Usage {
+                    tokens: TokenCounts::default(),
+                    cost:   reported(0),
+                }),
+            ),
         ]);
         let finished = stage(&view);
         assert_eq!(finished.usage.tokens, TokenCounts::default());
@@ -1110,19 +1371,35 @@ pub(crate) mod tests {
     #[test]
     fn the_latest_whole_context_report_stands() {
         let mut view = view_with_stages(&[STAGE]);
-        fold_all(&mut view, &[
-            acp_event(STAGE, 1, 3_000, &usage_update(1, &json!({
-                "used": 1_500, "size": 200_000,
-            }))),
-        ]);
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_000,
+            &usage_update(
+                1,
+                &json!({
+                    "used": 1_500, "size": 200_000,
+                }),
+            ),
+        )]);
         assert_eq!(context(&view), Some((1_500, 200_000)));
         assert_eq!(stage(&view).usage.cost, None);
 
         fold_all(&mut view, &[
             acp_event(STAGE, 1, 3_001, &usage_update(2, &json!({ "used": 9_000 }))),
             acp_event(STAGE, 1, 3_002, &usage_update(3, &json!({ "size": 1 }))),
-            acp_event(STAGE, 1, 3_003, &usage_update(4, &json!({ "used": -4, "size": 200_000 }))),
-            acp_event(STAGE, 1, 3_004, &usage_update(5, &json!({ "used": "many", "size": 1 }))),
+            acp_event(
+                STAGE,
+                1,
+                3_003,
+                &usage_update(4, &json!({ "used": -4, "size": 200_000 })),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_004,
+                &usage_update(5, &json!({ "used": "many", "size": 1 })),
+            ),
             acp_event(STAGE, 1, 3_005, &usage_update(6, &usd(0.5))),
         ]);
         assert_eq!(context(&view), Some((1_500, 200_000)));
@@ -1131,7 +1408,12 @@ pub(crate) mod tests {
         let mut both = usd(0.75);
         both["used"] = json!(0);
         both["size"] = json!(0);
-        fold_all(&mut view, &[acp_event(STAGE, 1, 3_006, &usage_update(7, &both))]);
+        fold_all(&mut view, &[acp_event(
+            STAGE,
+            1,
+            3_006,
+            &usage_update(7, &both),
+        )]);
         assert_eq!(context(&view), Some((0, 0)));
         assert_eq!(stage(&view).usage.cost, reported(750_000));
     }
@@ -1140,13 +1422,24 @@ pub(crate) mod tests {
     /// without a usable one the last live report stays.
     #[test]
     fn a_terminal_context_replaces_the_live_one() {
-        let live = acp_event(STAGE, 1, 3_000, &usage_update(1, &json!({
-            "used": 1_500, "size": 200_000,
-        })));
+        let live = acp_event(
+            STAGE,
+            1,
+            3_000,
+            &usage_update(
+                1,
+                &json!({
+                    "used": 1_500, "size": 200_000,
+                }),
+            ),
+        );
         let finished = |terminal: Option<Value>| {
             let mut outcome = acp_outcome(Status::Success, 1, &Usage::default());
             if let Some(terminal) = terminal {
-                outcome.metrics.custom.insert("acp.context".into(), terminal);
+                outcome
+                    .metrics
+                    .custom
+                    .insert("acp.context".into(), terminal);
             }
             let mut view = view_with_stages(&[STAGE]);
             fold_all(&mut view, &[
@@ -1162,7 +1455,10 @@ pub(crate) mod tests {
             Some((80_000, 200_000))
         );
         assert_eq!(finished(None), Some((1_500, 200_000)));
-        assert_eq!(finished(Some(json!({ "used": 80_000 }))), Some((1_500, 200_000)));
+        assert_eq!(
+            finished(Some(json!({ "used": 80_000 }))),
+            Some((1_500, 200_000))
+        );
         assert_eq!(finished(Some(json!("garbled"))), Some((1_500, 200_000)));
     }
 
@@ -1172,7 +1468,12 @@ pub(crate) mod tests {
         let mut view = view_with_stages(&[STAGE]);
         fold_all(&mut view, &[
             step_started(STAGE, 1, 2_500),
-            acp_event(STAGE, 1, 3_000, &usage_update(1, &json!({ "used": 5, "size": 10 }))),
+            acp_event(
+                STAGE,
+                1,
+                3_000,
+                &usage_update(1, &json!({ "used": 5, "size": 10 })),
+            ),
             step_started(STAGE, 2, 4_000),
         ]);
         assert_eq!(context(&view), None);
@@ -1251,32 +1552,73 @@ pub(crate) mod tests {
             acp_event(acp, 1, 3_000, &chunk("s", 1, "agent_thought_chunk", "th")),
             pebble_event(pebble, 3_001, "from pebble"),
             acp_event(acp, 1, 3_002, &chunk("s", 2, "agent_thought_chunk", "ink")),
-            acp_event(acp, 1, 3_003, &tool("s", 3, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
-            }))),
+            acp_event(
+                acp,
+                1,
+                3_003,
+                &tool(
+                    "s",
+                    3,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
+                    }),
+                ),
+            ),
             acp_event(acp, 1, 3_004, &chunk("s", 4, "agent_message_chunk", "an")),
             pebble_event(pebble, 3_005, "again"),
-            acp_event(acp, 1, 3_006, &tool("s", 5, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
-            }))),
+            acp_event(
+                acp,
+                1,
+                3_006,
+                &tool(
+                    "s",
+                    5,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+                    }),
+                ),
+            ),
             acp_event(acp, 1, 3_007, &chunk("s", 6, "agent_message_chunk", "swer")),
             acp_event(acp, 1, 3_008, &plan(7, &json!([{ "content": "Read" }]))),
-            acp_event(acp, 1, 3_009, &usage_update(8, &json!({
-                "used": 1_500, "size": 200_000,
-                "cost": { "amount": 0.25, "currency": "USD" },
-            }))),
-            step_finished(acp, 1, 3_500, acp_outcome(
-                Status::Failure(FailureInfo::new("the agent exited")),
-                2,
-                &Usage {
-                    tokens: tokens(),
-                    cost:   None,
-                },
-            )),
+            acp_event(
+                acp,
+                1,
+                3_009,
+                &usage_update(
+                    8,
+                    &json!({
+                        "used": 1_500, "size": 200_000,
+                        "cost": { "amount": 0.25, "currency": "USD" },
+                    }),
+                ),
+            ),
+            step_finished(
+                acp,
+                1,
+                3_500,
+                acp_outcome(
+                    Status::Failure(FailureInfo::new("the agent exited")),
+                    2,
+                    &Usage {
+                        tokens: tokens(),
+                        cost:   None,
+                    },
+                ),
+            ),
             step_started(acp, 2, 4_000),
             acp_event(acp, 1, 4_001, &chunk("s", 9, "agent_message_chunk", "late")),
-            acp_event(acp, 2, 4_002, &chunk("s", 1, "agent_message_chunk", "again")),
-            acp_event(acp, 2, 4_003, &usage_update(2, &json!({ "used": 10, "size": 200_000 }))),
+            acp_event(
+                acp,
+                2,
+                4_002,
+                &chunk("s", 1, "agent_message_chunk", "again"),
+            ),
+            acp_event(
+                acp,
+                2,
+                4_003,
+                &usage_update(2, &json!({ "used": 10, "size": 200_000 })),
+            ),
         ];
         // Before the retry: the failed attempt's evidence, live figures
         // settled by its terminal metrics.

@@ -137,7 +137,13 @@ pub mod recorded {
 
     /// One ACP call as its updates build it up: the call is its session's
     /// within one attempt of one firing of one execution.
-    type AcpCallKey = (Option<ExecutionId>, Option<u64>, Option<u64>, String, String);
+    type AcpCallKey = (
+        Option<ExecutionId>,
+        Option<u64>,
+        Option<u64>,
+        String,
+        String,
+    );
 
     /// The completed calls of `tool` among `events`. An ACP call is
     /// reported once, at the update that first shows it finished (`completed`
@@ -272,26 +278,62 @@ pub mod recorded {
         fn finished_acp_calls_are_found_by_title_or_kind_beside_pebbles() {
             let stage = (1, 4);
             let events = [
-                acp_event(stage, 1, 1_000, &tool("s", 1, &json!({
-                    "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "shell",
-                    "kind": "execute", "status": "pending",
-                }))),
+                acp_event(
+                    stage,
+                    1,
+                    1_000,
+                    &tool(
+                        "s",
+                        1,
+                        &json!({
+                            "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "shell",
+                            "kind": "execute", "status": "pending",
+                        }),
+                    ),
+                ),
                 pebble_completed(1_001, "shell"),
-                acp_event(stage, 1, 1_002, &tool("s", 2, &json!({
-                    "sessionUpdate": "tool_call_update", "toolCallId": "t1",
-                    "status": "completed", "rawOutput": "acp out",
-                }))),
+                acp_event(
+                    stage,
+                    1,
+                    1_002,
+                    &tool(
+                        "s",
+                        2,
+                        &json!({
+                            "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+                            "status": "completed", "rawOutput": "acp out",
+                        }),
+                    ),
+                ),
                 // The same terminal update delivered again by the agent.
-                acp_event(stage, 1, 1_003, &tool("s", 3, &json!({
-                    "sessionUpdate": "tool_call_update", "toolCallId": "t1",
-                    "status": "completed",
-                }))),
-                acp_event(stage, 1, 1_004, &tool("s", 4, &json!({
-                    "sessionUpdate": "tool_call_update", "toolCallId": "t2",
-                    "kind": "execute", "status": "failed",
-                    "content": [{ "type": "content",
-                                  "content": { "type": "text", "text": "exit 1" } }],
-                }))),
+                acp_event(
+                    stage,
+                    1,
+                    1_003,
+                    &tool(
+                        "s",
+                        3,
+                        &json!({
+                            "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+                            "status": "completed",
+                        }),
+                    ),
+                ),
+                acp_event(
+                    stage,
+                    1,
+                    1_004,
+                    &tool(
+                        "s",
+                        4,
+                        &json!({
+                            "sessionUpdate": "tool_call_update", "toolCallId": "t2",
+                            "kind": "execute", "status": "failed",
+                            "content": [{ "type": "content",
+                                          "content": { "type": "text", "text": "exit 1" } }],
+                        }),
+                    ),
+                ),
             ];
 
             let by_title = tool_calls_in(&events, "shell");
@@ -318,26 +360,49 @@ pub mod recorded {
         fn unfinished_calls_and_permission_exchanges_report_nothing() {
             let stage = (1, 4);
             let events = [
-                acp_event(stage, 1, 1_000, &json!({
-                    "session_id": "s", "seq": 1, "tool_call_id": "t1",
-                    "method": "session/request_permission",
-                    "params": { "toolCall": { "toolCallId": "t1", "title": "shell",
-                                              "status": "completed" } },
-                    "outcome": { "outcome": "selected", "optionId": "allow" },
-                })),
-                acp_event(stage, 1, 1_001, &tool("s", 2, &json!({
-                    "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "shell",
-                    "status": "in_progress",
-                }))),
+                acp_event(
+                    stage,
+                    1,
+                    1_000,
+                    &json!({
+                        "session_id": "s", "seq": 1, "tool_call_id": "t1",
+                        "method": "session/request_permission",
+                        "params": { "toolCall": { "toolCallId": "t1", "title": "shell",
+                                                  "status": "completed" } },
+                        "outcome": { "outcome": "selected", "optionId": "allow" },
+                    }),
+                ),
+                acp_event(
+                    stage,
+                    1,
+                    1_001,
+                    &tool(
+                        "s",
+                        2,
+                        &json!({
+                            "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "shell",
+                            "status": "in_progress",
+                        }),
+                    ),
+                ),
             ];
             assert!(tool_calls_in(&events, "shell").is_empty());
 
             let retried = [
                 events[1].clone(),
-                acp_event(stage, 2, 2_000, &tool("s", 1, &json!({
-                    "sessionUpdate": "tool_call_update", "toolCallId": "t1",
-                    "status": "completed",
-                }))),
+                acp_event(
+                    stage,
+                    2,
+                    2_000,
+                    &tool(
+                        "s",
+                        1,
+                        &json!({
+                            "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+                            "status": "completed",
+                        }),
+                    ),
+                ),
             ];
             assert!(
                 tool_calls_in(&retried, "shell").is_empty(),

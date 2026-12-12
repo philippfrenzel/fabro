@@ -10,19 +10,19 @@
 //!
 //! - The items are the ones the view already folded, read back from
 //!   `petri_stream` in delivery order up to the view's own head. They are
-//!   folded from scratch by the current fold, and the stored view takes
-//!   from the result only what the new fold derives
-//!   (`RunView::adopt_acp`). Everything else in it, the fold's bookkeeping
-//!   and the run's control state included, stays as it was written.
+//!   folded from scratch by the current fold, and the stored view takes from
+//!   the result only what the new fold derives (`RunView::adopt_acp`).
+//!   Everything else in it, the fold's bookkeeping and the run's control state
+//!   included, stays as it was written.
 //! - Nothing is added to the stream and no position moves, so event ids,
-//!   delivery sequences and readers' cursors are what they were. The items
-//!   past the view's head are the ordinary pass's, which runs next.
-//! - The refreshed view is written in one transaction that first checks
-//!   the stored positions and head are still the ones the refresh read, so
-//!   it never replaces a view another projector moved on.
+//!   delivery sequences and readers' cursors are what they were. The items past
+//!   the view's head are the ordinary pass's, which runs next.
+//! - The refreshed view is written in one transaction that first checks the
+//!   stored positions and head are still the ones the refresh read, so it never
+//!   replaces a view another projector moved on.
 //! - A stream that does not read back whole (a missing or undecodable row)
-//!   leaves the view as it is, unmarked: it is served as before, and a
-//!   later projector may try again.
+//!   leaves the view as it is, unmarked: it is served as before, and a later
+//!   projector may try again.
 //!
 //! This is a lazy, state-driven rewrite of derived data in the normal write
 //! path, not a migration: the records are untouched and the refresh is
@@ -250,8 +250,7 @@ mod tests {
 
     use fabro_db::DbPool;
     use fabro_store::platform_records::{
-        PlatformRecord, PlatformRecordStore, RunCreatedRecord, RunLifecycleKind,
-        RunLifecycleRecord,
+        PlatformRecord, PlatformRecordStore, RunCreatedRecord, RunLifecycleKind, RunLifecycleRecord,
     };
     use fabro_store::test_support;
     use fabro_types::{RunStatus, test_support as types_support};
@@ -294,17 +293,44 @@ mod tests {
             visit_started(STAGE, 2_000),
             step_started(STAGE, 1, 2_500),
             acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_thought_chunk", "hm")),
-            acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_message_chunk", "I will ")),
-            acp_event(STAGE, 1, 3_002, &tool("s", 3, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
-                "status": "completed",
-            }))),
+            acp_event(
+                STAGE,
+                1,
+                3_001,
+                &chunk("s", 2, "agent_message_chunk", "I will "),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_002,
+                &tool(
+                    "s",
+                    3,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
+                        "status": "completed",
+                    }),
+                ),
+            ),
             acp_event(STAGE, 1, 3_003, &plan(4, &json!([{ "content": "Read" }]))),
-            acp_event(STAGE, 1, 3_004, &usage_update(5, &json!({
-                "used": 1_500, "size": 200_000,
-                "cost": { "amount": 0.25, "currency": "USD" },
-            }))),
-            acp_event(STAGE, 1, 3_005, &chunk("s", 6, "agent_message_chunk", "done.")),
+            acp_event(
+                STAGE,
+                1,
+                3_004,
+                &usage_update(
+                    5,
+                    &json!({
+                        "used": 1_500, "size": 200_000,
+                        "cost": { "amount": 0.25, "currency": "USD" },
+                    }),
+                ),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_005,
+                &chunk("s", 6, "agent_message_chunk", "done."),
+            ),
             step_finished(STAGE, 1, 3_500, acp_outcome(Status::Success, 3, &reported)),
         ]
     }
@@ -474,11 +500,24 @@ mod tests {
         );
 
         let again = Projector::new(pool.clone(), pool.clone());
-        assert!(again.project_run(run_id).await.expect("a second pass").skipped);
+        assert!(
+            again
+                .project_run(run_id)
+                .await
+                .expect("a second pass")
+                .skipped
+        );
         assert_eq!(stored(pool, run_id).await, (projection, fold));
         // The seeding projector's cache describes the same positions; its
         // next pass is a no-op too.
-        assert!(seeded.projector.project_run(run_id).await.expect("a pass").skipped);
+        assert!(
+            seeded
+                .projector
+                .project_run(run_id)
+                .await
+                .expect("a pass")
+                .skipped
+        );
     }
 
     /// A view of a run no ACP agent took part in is marked current and
@@ -533,7 +572,11 @@ mod tests {
             .expect("the row deletes");
         let restarted = Projector::new(pool.clone(), pool.clone());
         restarted.project_run(run_id).await.expect("the pass runs");
-        assert_eq!(stored(pool, run_id).await, old, "a missing item is not recovered");
+        assert_eq!(
+            stored(pool, run_id).await,
+            old,
+            "a missing item is not recovered"
+        );
 
         let (seq, kind, id, event_json) = rows[4].clone();
         sqlx::query(
@@ -643,8 +686,18 @@ mod tests {
 
         old.adopt_acp(&fresh);
         let more = [
-            acp_event(STAGE, 1, 3_005, &chunk("s", 6, "agent_message_chunk", "done.")),
-            acp_event(STAGE, 1, 3_006, &chunk("s", 7, "agent_message_chunk", " Bye.")),
+            acp_event(
+                STAGE,
+                1,
+                3_005,
+                &chunk("s", 6, "agent_message_chunk", "done."),
+            ),
+            acp_event(
+                STAGE,
+                1,
+                3_006,
+                &chunk("s", 7, "agent_message_chunk", " Bye."),
+            ),
         ];
         for event in &more {
             old.fold(&Item::Petri(event), 99);

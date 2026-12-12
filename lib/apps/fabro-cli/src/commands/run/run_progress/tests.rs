@@ -296,45 +296,97 @@ fn acp_attempt() -> Vec<RunStreamItem> {
         visit(1, "visit.started", json!({})),
         step(2, ACP_STAGE, 1, "step.started"),
         acp_item(3, ACP_STAGE, 1, "s", 1, &message("I will run ")),
-        acp_item(4, ACP_STAGE, 1, "s", 2, &message("the tests.\nThen report.")),
-        acp_item(5, ACP_STAGE, 1, "s", 3, &text_chunk("agent_thought_chunk", "hidden reasoning")),
-        acp_item(6, ACP_STAGE, 1, "s", 4, &json!({
-            "sessionUpdate": "tool_call", "toolCallId": "t1",
-            "title": "Run \u{1b}[31mcargo test\u{1b}[0m", "status": "pending",
-        })),
-        acp_item(7, ACP_STAGE, 1, "s", 5, &json!({
-            "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
-        })),
-        acp_item(8, ACP_STAGE, 1, "s", 6, &json!({
-            "sessionUpdate": "plan", "entries": [
-                { "content": "Read the code", "status": "completed" },
-                { "content": "Fix the test", "status": "in_progress" },
-                { "content": "Report" },
-            ],
-        })),
-        acp_item(9, ACP_STAGE, 1, "s", 7, &json!({
-            "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
-            "cost": { "amount": 0.25, "currency": "USD" },
-        })),
+        acp_item(
+            4,
+            ACP_STAGE,
+            1,
+            "s",
+            2,
+            &message("the tests.\nThen report."),
+        ),
+        acp_item(
+            5,
+            ACP_STAGE,
+            1,
+            "s",
+            3,
+            &text_chunk("agent_thought_chunk", "hidden reasoning"),
+        ),
+        acp_item(
+            6,
+            ACP_STAGE,
+            1,
+            "s",
+            4,
+            &json!({
+                "sessionUpdate": "tool_call", "toolCallId": "t1",
+                "title": "Run \u{1b}[31mcargo test\u{1b}[0m", "status": "pending",
+            }),
+        ),
+        acp_item(
+            7,
+            ACP_STAGE,
+            1,
+            "s",
+            5,
+            &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
+            }),
+        ),
+        acp_item(
+            8,
+            ACP_STAGE,
+            1,
+            "s",
+            6,
+            &json!({
+                "sessionUpdate": "plan", "entries": [
+                    { "content": "Read the code", "status": "completed" },
+                    { "content": "Fix the test", "status": "in_progress" },
+                    { "content": "Report" },
+                ],
+            }),
+        ),
+        acp_item(
+            9,
+            ACP_STAGE,
+            1,
+            "s",
+            7,
+            &json!({
+                "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
+                "cost": { "amount": 0.25, "currency": "USD" },
+            }),
+        ),
         acp_item(10, ACP_STAGE, 1, "s", 8, &message("All \u{1b}[2Jdone.")),
-        finished(11, ACP_STAGE, 1, "success", &json!({
-            "acp.turns": 2,
-            "acp.usage": {
-                "tokens": { "input": 1_200, "output": 300, "reasoning": 0,
-                            "cache_read": 0, "cache_write": 0 },
-                "cost": { "usd_micros": 250_000, "source": "provider" },
-            },
-            "acp.context": { "used": 1_500, "size": 200_000 },
-        })),
-        visit(12, "visit.completed", json!({
-            "outcome": { "status": "success", "metrics": { "custom": {
+        finished(
+            11,
+            ACP_STAGE,
+            1,
+            "success",
+            &json!({
+                "acp.turns": 2,
                 "acp.usage": {
-                    "tokens": { "input": 1_200, "output": 300 },
+                    "tokens": { "input": 1_200, "output": 300, "reasoning": 0,
+                                "cache_read": 0, "cache_write": 0 },
                     "cost": { "usd_micros": 250_000, "source": "provider" },
                 },
-            } } },
-            "executed": true, "attempts": 1,
-        })),
+                "acp.context": { "used": 1_500, "size": 200_000 },
+            }),
+        ),
+        visit(
+            12,
+            "visit.completed",
+            json!({
+                "outcome": { "status": "success", "metrics": { "custom": {
+                    "acp.usage": {
+                        "tokens": { "input": 1_200, "output": 300 },
+                        "cost": { "usd_micros": 250_000, "source": "provider" },
+                    },
+                } } },
+                "executed": true, "attempts": 1,
+            }),
+        ),
     ]
 }
 
@@ -403,10 +455,12 @@ fn terminal_progress_tracks_an_acp_tool_call_and_live_usage() {
         ui.handle_stream_item(item);
     }
     let stage = &ui.stage.active_stages["work"];
-    assert!(stage
-        .tool_calls
-        .iter()
-        .any(|tool| matches!(tool.status, ToolCallStatus::Failed)));
+    assert!(
+        stage
+            .tool_calls
+            .iter()
+            .any(|tool| matches!(tool.status, ToolCallStatus::Failed))
+    );
     assert_eq!(
         console::strip_ansi_codes(&spinner.message()),
         "work [$0.25 \u{b7} context 1.5k / 200.0k (1%)]"
@@ -416,7 +470,10 @@ fn terminal_progress_tracks_an_acp_tool_call_and_live_usage() {
         ui.handle_stream_item(item);
     }
     assert!(ui.stage.active_stages.is_empty());
-    assert_eq!(console::strip_ansi_codes(&spinner.message()), "\u{2713} work");
+    assert_eq!(
+        console::strip_ansi_codes(&spinner.message()),
+        "\u{2713} work"
+    );
     ui.finish();
 }
 
@@ -444,16 +501,33 @@ fn a_failed_acp_attempt_and_an_interrupted_one_flush_their_text() {
 fn sparse_acp_stages_and_pebble_stages_invent_nothing() {
     let sparse = [
         visit(1, "visit.started", json!({})),
-        acp_item(2, ACP_STAGE, 1, "s", 1, &json!({
-            "sessionUpdate": "tool_call_update", "toolCallId": "t7", "status": "completed",
-        })),
-        finished(3, ACP_STAGE, 1, "success", &json!({
-            "acp.usage": { "tokens": { "input": 0, "output": 0, "reasoning": 0,
-                                       "cache_read": 0, "cache_write": 0 } },
-        })),
-        visit(4, "visit.completed", json!({
-            "outcome": { "status": "success" }, "executed": true, "attempts": 1,
-        })),
+        acp_item(
+            2,
+            ACP_STAGE,
+            1,
+            "s",
+            1,
+            &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t7", "status": "completed",
+            }),
+        ),
+        finished(
+            3,
+            ACP_STAGE,
+            1,
+            "success",
+            &json!({
+                "acp.usage": { "tokens": { "input": 0, "output": 0, "reasoning": 0,
+                                           "cache_read": 0, "cache_write": 0 } },
+            }),
+        ),
+        visit(
+            4,
+            "visit.completed",
+            json!({
+                "outcome": { "status": "success" }, "executed": true, "attempts": 1,
+            }),
+        ),
     ];
     insta::assert_snapshot!(plain_progress(&sparse, true), @r"
           ✓ tool
@@ -462,15 +536,25 @@ fn sparse_acp_stages_and_pebble_stages_invent_nothing() {
 
     let pebble = [
         visit(1, "visit.started", json!({})),
-        finished(2, ACP_STAGE, 1, "success", &json!({
-            "pebble.usage": { "tokens": { "input": 10, "output": 5 } },
-        })),
-        visit(3, "visit.completed", json!({
-            "outcome": { "status": "success", "metrics": { "custom": {
+        finished(
+            2,
+            ACP_STAGE,
+            1,
+            "success",
+            &json!({
                 "pebble.usage": { "tokens": { "input": 10, "output": 5 } },
-            } } },
-            "executed": true, "attempts": 1,
-        })),
+            }),
+        ),
+        visit(
+            3,
+            "visit.completed",
+            json!({
+                "outcome": { "status": "success", "metrics": { "custom": {
+                    "pebble.usage": { "tokens": { "input": 10, "output": 5 } },
+                } } },
+                "executed": true, "attempts": 1,
+            }),
+        ),
     ];
     insta::assert_snapshot!(plain_progress(&pebble, true), @r"
             ✓ work  2s  (0 turns, 0 tools, 15 toks)

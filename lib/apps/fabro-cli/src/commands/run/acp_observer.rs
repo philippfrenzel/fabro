@@ -9,16 +9,16 @@
 //! answers each item with the [`AcpNotice`]s it completes:
 //!
 //! - Assistant text is buffered per stage and released whole at the next
-//!   activity boundary: a tool call, a plan, a thought, another session,
-//!   the attempt's finish or the next attempt's start, the stage's
-//!   completion, the run's finish, and [`AcpObserver::finish`] when the
-//!   reader stops. The agent's thoughts are never released.
-//! - A tool call is announced once when it is first seen and once when it
-//!   first reports a terminal status, with its sparse updates merged.
-//! - A plan, the live cost and the live context window are announced when
-//!   they change.
-//! - A finished attempt is summarized from Petri's terminal metrics, with
-//!   the live cost and context as the fallback, also when it failed.
+//!   activity boundary: a tool call, a plan, a thought, another session, the
+//!   attempt's finish or the next attempt's start, the stage's completion, the
+//!   run's finish, and [`AcpObserver::finish`] when the reader stops. The
+//!   agent's thoughts are never released.
+//! - A tool call is announced once when it is first seen and once when it first
+//!   reports a terminal status, with its sparse updates merged.
+//! - A plan, the live cost and the live context window are announced when they
+//!   change.
+//! - A finished attempt is summarized from Petri's terminal metrics, with the
+//!   live cost and context as the fallback, also when it failed.
 //!
 //! It decodes through `fabro_petri::acp`, the decoder the run projection
 //! uses, and follows the projection's correlation rules: state is kept per
@@ -672,8 +672,22 @@ pub(crate) mod tests {
         assert_eq!(notices, vec![], "nothing is shown mid-message");
 
         let notices = observe_all(&mut observer, &[
-            acp_item(3, STAGE, 1, "s", 3, &text_chunk("agent_thought_chunk", "secret")),
-            acp_item(4, STAGE, 1, "s", 4, &text_chunk("agent_thought_chunk", " plan")),
+            acp_item(
+                3,
+                STAGE,
+                1,
+                "s",
+                3,
+                &text_chunk("agent_thought_chunk", "secret"),
+            ),
+            acp_item(
+                4,
+                STAGE,
+                1,
+                "s",
+                4,
+                &text_chunk("agent_thought_chunk", " plan"),
+            ),
             acp_item(5, STAGE, 1, "s", 5, &message("Done.")),
         ]);
         assert_eq!(notices, vec![said("I will run the tests.")]);
@@ -688,20 +702,48 @@ pub(crate) mod tests {
         let mut observer = AcpObserver::default();
         let notices = observe_all(&mut observer, &[
             acp_item(1, STAGE, 1, "s", 1, &message("Checking.")),
-            acp_item(2, STAGE, 1, "s", 2, &json!({
-                "sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute",
-                "rawInput": { "command": "cargo test" },
-            })),
-            acp_item(3, STAGE, 1, "s", 3, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1",
-                "title": "Run tests", "status": "in_progress",
-            })),
-            acp_item(4, STAGE, 1, "s", 4, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
-            })),
-            acp_item(5, STAGE, 1, "s", 5, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
-            })),
+            acp_item(
+                2,
+                STAGE,
+                1,
+                "s",
+                2,
+                &json!({
+                    "sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute",
+                    "rawInput": { "command": "cargo test" },
+                }),
+            ),
+            acp_item(
+                3,
+                STAGE,
+                1,
+                "s",
+                3,
+                &json!({
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+                    "title": "Run tests", "status": "in_progress",
+                }),
+            ),
+            acp_item(
+                4,
+                STAGE,
+                1,
+                "s",
+                4,
+                &json!({
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
+                }),
+            ),
+            acp_item(
+                5,
+                STAGE,
+                1,
+                "s",
+                5,
+                &json!({
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
+                }),
+            ),
         ]);
 
         let key = "acp:0:2:s:t1".to_string();
@@ -723,9 +765,16 @@ pub(crate) mod tests {
     #[test]
     fn a_call_first_seen_finished_starts_and_ends() {
         let mut observer = AcpObserver::default();
-        let notices = observe_all(&mut observer, &[acp_item(1, STAGE, 1, "s", 1, &json!({
-            "sessionUpdate": "tool_call_update", "toolCallId": "t9", "status": "completed",
-        }))]);
+        let notices = observe_all(&mut observer, &[acp_item(
+            1,
+            STAGE,
+            1,
+            "s",
+            1,
+            &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t9", "status": "completed",
+            }),
+        )]);
         assert!(matches!(
             notices.as_slice(),
             [
@@ -783,16 +832,37 @@ pub(crate) mod tests {
             acp_item(1, STAGE, 1, "s", 1, &plan(read.clone())),
             acp_item(2, STAGE, 1, "s", 2, &plan(read)),
             acp_item(3, STAGE, 1, "s", 3, &plan(json!("nonsense"))),
-            acp_item(4, STAGE, 1, "s", 4, &json!({
-                "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
-            })),
-            acp_item(5, STAGE, 1, "s", 5, &json!({
-                "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
-                "cost": { "amount": 0.25, "currency": "USD" },
-            })),
-            acp_item(6, STAGE, 1, "s", 6, &json!({
-                "sessionUpdate": "usage_update", "cost": { "amount": 9, "currency": "EUR" },
-            })),
+            acp_item(
+                4,
+                STAGE,
+                1,
+                "s",
+                4,
+                &json!({
+                    "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
+                }),
+            ),
+            acp_item(
+                5,
+                STAGE,
+                1,
+                "s",
+                5,
+                &json!({
+                    "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
+                    "cost": { "amount": 0.25, "currency": "USD" },
+                }),
+            ),
+            acp_item(
+                6,
+                STAGE,
+                1,
+                "s",
+                6,
+                &json!({
+                    "sessionUpdate": "usage_update", "cost": { "amount": 9, "currency": "EUR" },
+                }),
+            ),
             acp_item(7, STAGE, 1, "s", 7, &plan(json!([]))),
         ]);
 
@@ -826,16 +896,29 @@ pub(crate) mod tests {
         let mut observer = AcpObserver::default();
         let notices = observe_all(&mut observer, &[
             step(1, STAGE, 1, "step.started"),
-            acp_item(2, STAGE, 1, "s", 1, &json!({
-                "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
-                "cost": { "amount": 0.25, "currency": "USD" },
-            })),
+            acp_item(
+                2,
+                STAGE,
+                1,
+                "s",
+                1,
+                &json!({
+                    "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
+                    "cost": { "amount": 0.25, "currency": "USD" },
+                }),
+            ),
             acp_item(3, STAGE, 1, "s", 2, &message("It broke")),
-            finished(4, STAGE, 1, "failure", &json!({
-                "acp.turns": 2,
-                "acp.usage": { "tokens": { "input": 1_200, "output": 300, "reasoning": 40,
-                                           "cache_read": 5_000, "cache_write": 0 } },
-            })),
+            finished(
+                4,
+                STAGE,
+                1,
+                "failure",
+                &json!({
+                    "acp.turns": 2,
+                    "acp.usage": { "tokens": { "input": 1_200, "output": 300, "reasoning": 40,
+                                               "cache_read": 5_000, "cache_write": 0 } },
+                }),
+            ),
         ]);
 
         let summary = AcpSummary {
@@ -853,7 +936,10 @@ pub(crate) mod tests {
                 size: 200_000,
             }),
         };
-        assert_eq!(notices[1..], [said("It broke"), AcpNoticeKind::Summary(summary)]);
+        assert_eq!(notices[1..], [
+            said("It broke"),
+            AcpNoticeKind::Summary(summary)
+        ]);
         assert_eq!(
             summary.line(),
             "2 turns \u{b7} 6.2k in / 340 out \u{b7} 5.0k cached \u{b7} $0.25 \u{b7} context 1.5k \
@@ -864,11 +950,17 @@ pub(crate) mod tests {
             step(5, STAGE, 2, "step.started"),
             acp_item(6, STAGE, 1, "s", 3, &message(" late")),
             acp_item(7, STAGE, 2, "s", 1, &message("Again")),
-            finished(8, STAGE, 2, "success", &json!({
-                "acp.turns": 0, "acp.usage": { "tokens": {
-                    "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
-                } },
-            })),
+            finished(
+                8,
+                STAGE,
+                2,
+                "success",
+                &json!({
+                    "acp.turns": 0, "acp.usage": { "tokens": {
+                        "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
+                    } },
+                }),
+            ),
         ]);
         assert_eq!(notices, vec![
             said("Again"),
@@ -886,7 +978,13 @@ pub(crate) mod tests {
         let mut observer = AcpObserver::default();
         let notices = observe_all(&mut observer, &[
             step(1, STAGE, 1, "step.started"),
-            finished(2, STAGE, 1, "success", &json!({ "pebble.usage": { "tokens": {} } })),
+            finished(
+                2,
+                STAGE,
+                1,
+                "success",
+                &json!({ "pebble.usage": { "tokens": {} } }),
+            ),
         ]);
         assert_eq!(notices, vec![]);
 
@@ -906,9 +1004,16 @@ pub(crate) mod tests {
         let mut observer = AcpObserver::default();
         let notices = observe_all(&mut observer, &[
             acp_item(40, STAGE, 3, "s", 17, &message("lo.")),
-            acp_item(41, STAGE, 3, "s", 18, &json!({
-                "sessionUpdate": "tool_call_update", "toolCallId": "t4", "status": "completed",
-            })),
+            acp_item(
+                41,
+                STAGE,
+                3,
+                "s",
+                18,
+                &json!({
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t4", "status": "completed",
+                }),
+            ),
             acp_item(42, STAGE, 3, "s", 19, &message("Bye")),
             RunStreamItem {
                 item: json!({ "record": { "body": { "event": "run.finished" } } }),

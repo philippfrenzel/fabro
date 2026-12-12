@@ -597,7 +597,10 @@ async fn a_view_an_earlier_fold_wrote_is_brought_current_in_place() {
     run_unobserved(&scenario).await;
     let (pool, run_id) = (&scenario.pool, scenario.run_id);
     let projector = Projector::new(pool.clone(), pool.clone());
-    projector.startup_pass().await.expect("the startup pass runs");
+    projector
+        .startup_pass()
+        .await
+        .expect("the startup pass runs");
     let stream = petri_support::stored_stream(pool, run_id)
         .await
         .expect("the stream reads");

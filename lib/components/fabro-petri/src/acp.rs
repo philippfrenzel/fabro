@@ -107,8 +107,8 @@ pub struct AcpStageMetrics {
 #[must_use]
 pub fn stage_metrics(custom: &BTreeMap<SmolStr, Value>) -> Option<AcpStageMetrics> {
     let metrics = AcpStageMetrics {
-        turns: custom.get("acp.turns").and_then(Value::as_u64),
-        usage: custom
+        turns:   custom.get("acp.turns").and_then(Value::as_u64),
+        usage:   custom
             .get("acp.usage")
             .and_then(|usage| serde_json::from_value(usage.clone()).ok()),
         context: custom.get("acp.context").and_then(context_window),
@@ -193,11 +193,10 @@ fn decode_update(update: &Value) -> AcpUpdate {
     match update.get("sessionUpdate").and_then(Value::as_str) {
         Some("agent_message_chunk") => text_chunk(AcpActivityKind::Message, update),
         Some("agent_thought_chunk") => text_chunk(AcpActivityKind::Thought, update),
-        Some("tool_call" | "tool_call_update") => {
-            tool_patch(update).map_or(AcpUpdate::Other, |patch| {
+        Some("tool_call" | "tool_call_update") => tool_patch(update)
+            .map_or(AcpUpdate::Other, |patch| {
                 AcpUpdate::ToolCall(Box::new(patch))
-            })
-        }
+            }),
         Some("plan") => plan(update).map_or(AcpUpdate::Other, AcpUpdate::Plan),
         Some("usage_update") => usage_update(update).map_or(AcpUpdate::Other, AcpUpdate::Usage),
         _ => AcpUpdate::Other,
@@ -294,12 +293,15 @@ fn tool_patch(update: &Value) -> Option<AcpToolPatch> {
     };
     let raw_input = detail("rawInput");
     let raw_output = detail("rawOutput");
-    let content = update.get("content").and_then(Value::as_array).map(|items| {
-        items
-            .iter()
-            .filter_map(|item| tool_content(item, &mut truncated))
-            .collect()
-    });
+    let content = update
+        .get("content")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| tool_content(item, &mut truncated))
+                .collect()
+        });
     Some(AcpToolPatch {
         tool_call_id: text("toolCallId")?,
         title: text("title"),
@@ -321,12 +323,8 @@ fn tool_patch(update: &Value) -> Option<AcpToolPatch> {
 /// One item of a tool update's content list: a text block or a diff. A
 /// terminal, an image and anything newer are not projected.
 fn tool_content(item: &Value, truncated: &mut bool) -> Option<AcpToolContent> {
-    let field = |value: &Value, key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
+    let field =
+        |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
     match item.get("type").and_then(Value::as_str) {
         Some("content") => {
             let block = item.get("content")?;
@@ -415,7 +413,10 @@ mod tests {
     #[test]
     fn the_envelope_kind_is_petris() {
         assert_eq!(ENVELOPE_KIND, petri_acp::ENVELOPE_KIND);
-        assert_eq!(decode(&json!({ "kind": "pebble", "event": { "seq": 1 } })), None);
+        assert_eq!(
+            decode(&json!({ "kind": "pebble", "event": { "seq": 1 } })),
+            None
+        );
     }
 
     #[test]
@@ -614,7 +615,10 @@ mod tests {
         };
         assert!(output.len() <= TOOL_DETAIL_LIMIT);
         assert!(output.starts_with("{\"stdout\":\"é"));
-        let text = patch.content.expect("content")[0].text.clone().expect("text");
+        let text = patch.content.expect("content")[0]
+            .text
+            .clone()
+            .expect("text");
         assert!(text.len() <= TOOL_DETAIL_LIMIT);
         assert!(text.chars().all(|c| c == 'é'));
     }
@@ -781,13 +785,18 @@ mod tests {
             Some(AcpContextWindow { used: 7, size: 9 })
         );
         custom.insert("acp.usage".into(), json!("garbled"));
-        assert_eq!(stage_metrics(&custom).and_then(|metrics| metrics.usage), None);
+        assert_eq!(
+            stage_metrics(&custom).and_then(|metrics| metrics.usage),
+            None
+        );
     }
 
     #[test]
     fn an_envelope_without_a_sequence_is_not_decoded() {
         assert_eq!(
-            decode(&envelope(&json!({ "session_id": "s", "method": "session/update" }))),
+            decode(&envelope(
+                &json!({ "session_id": "s", "method": "session/update" })
+            )),
             None
         );
         assert_eq!(decode(&json!({ "kind": "acp" })), None);
