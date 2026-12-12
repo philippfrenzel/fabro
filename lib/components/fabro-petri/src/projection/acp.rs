@@ -707,34 +707,99 @@ pub(crate) mod tests {
         assert!(state.acp.is_empty());
     }
 
-    /// Folding the events one view at a time, with the state stored and
-    /// reloaded between every item, gives the view a single pass gives.
+    /// One Pebble assistant message of `(execution, firing)`.
+    fn pebble_event((execution, firing): (u64, u64), recorded_at: u64, text: &str) -> RunEvent {
+        engine_event(
+            execution,
+            firing,
+            1,
+            recorded_at,
+            Event::StepProgressRecorded {
+                firing: FiringId::new(firing),
+                ev:     StepEvent::Custom(json!({
+                    "kind": "pebble",
+                    "event": {
+                        "seq": recorded_at,
+                        "stream_id": "pebble-1",
+                        "session_id": "pebble-1",
+                        "timestamp": "2026-12-12T10:00:00.000Z",
+                        "event": { "AssistantMessage": {
+                            "text": text,
+                            "model": "claude-sonnet-5",
+                            "usage": { "tokens": {
+                                "input": 10, "output": 5, "reasoning": 0,
+                                "cache_read": 0, "cache_write": 0,
+                            } },
+                            "tool_call_count": 0,
+                        } },
+                    },
+                })),
+            },
+        )
+    }
+
+    /// The stored view, reloaded: what the projector hands the next pass.
+    fn reloaded(view: &RunView) -> RunView {
+        let state = serde_json::to_string(&view.state).expect("the state encodes");
+        let projection = serde_json::to_string(&view.projection).expect("the projection encodes");
+        RunView {
+            projection: serde_json::from_str(&projection).expect("the projection decodes"),
+            state:      serde_json::from_str(&state).expect("the state decodes"),
+        }
+    }
+
+    /// An ACP stage and a Pebble stage interleaved in one run: folding the
+    /// saved order one item at a time, with the view stored and reloaded
+    /// between items, gives the view a single pass from scratch gives, and
+    /// neither backend's activity reaches the other's stage.
     #[test]
     fn an_incremental_fold_equals_a_full_replay() {
+        let acp = (1, 4);
+        let pebble = (1, 5);
         let events = [
-            step_started(STAGE, 1, 2_500),
-            acp_event(STAGE, 1, 3_000, &chunk("s", 1, "agent_thought_chunk", "th")),
-            acp_event(STAGE, 1, 3_001, &chunk("s", 2, "agent_thought_chunk", "ink")),
-            acp_event(STAGE, 1, 3_002, &chunk("s", 3, "agent_message_chunk", "an")),
-            acp_event(STAGE, 1, 3_003, &chunk("s", 4, "agent_message_chunk", "swer")),
+            step_started(acp, 1, 2_500),
+            step_started(pebble, 1, 2_501),
+            acp_event(acp, 1, 3_000, &chunk("s", 1, "agent_thought_chunk", "th")),
+            pebble_event(pebble, 3_001, "from pebble"),
+            acp_event(acp, 1, 3_002, &chunk("s", 2, "agent_thought_chunk", "ink")),
+            acp_event(acp, 1, 3_003, &tool("s", 3, &json!({
+                "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run tests",
+            }))),
+            acp_event(acp, 1, 3_004, &chunk("s", 4, "agent_message_chunk", "an")),
+            pebble_event(pebble, 3_005, "again"),
+            acp_event(acp, 1, 3_006, &tool("s", 5, &json!({
+                "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+            }))),
+            acp_event(acp, 1, 3_007, &chunk("s", 6, "agent_message_chunk", "swer")),
         ];
-        let mut whole = view_with_stages(&[STAGE]);
+        let mut whole = view_with_stages(&[acp, pebble]);
         fold_all(&mut whole, &events);
 
-        let mut stepped = view_with_stages(&[STAGE]);
+        let mut stepped = view_with_stages(&[acp, pebble]);
         for event in &events {
-            let state = serde_json::to_string(&stepped.state).expect("the state encodes");
-            let projection =
-                serde_json::to_string(&stepped.projection).expect("the projection encodes");
-            stepped = RunView {
-                projection: serde_json::from_str(&projection).expect("the projection decodes"),
-                state:      serde_json::from_str(&state).expect("the state decodes"),
-            };
+            stepped = reloaded(&stepped);
             fold_all(&mut stepped, std::slice::from_ref(event));
         }
 
-        assert_eq!(acp_of(&stepped, "build@1"), acp_of(&whole, "build@1"));
+        assert_eq!(
+            serde_json::to_value(&stepped.projection).expect("the projection encodes"),
+            serde_json::to_value(&whole.projection).expect("the projection encodes"),
+        );
         assert_eq!(stepped.state.acp, whole.state.acp);
-        assert!(acp_of(&whole, "build@1").is_some());
+        let projection = whole.projection().expect("the run was created");
+        let stage = |label: &str| {
+            let stage_id: StageId = label.parse().expect("a stage id");
+            projection.stage(&stage_id).expect("the stage exists")
+        };
+        let acp_stage = stage("build@1");
+        let pebble_stage = stage("build/e1@1");
+        assert!(acp_stage.agent.is_none());
+        assert_eq!(
+            acp_stage.acp.as_ref().map(|acp| acp.activity.len()),
+            Some(4),
+            "a thought, a tool, and the message either side of its update"
+        );
+        assert!(pebble_stage.acp.is_none());
+        assert!(pebble_stage.agent.is_some());
     }
 }
