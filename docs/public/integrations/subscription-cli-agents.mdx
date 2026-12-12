@@ -7,12 +7,12 @@ Fabro's [ACP backend](/core-concepts/agents#acp-backend) hands an agent stage to
 
 | Agent | `acp.command` | Install | Sign in |
 |---|---|---|---|
-| Claude Code | `claude-agent-acp` | `npm install -g @agentclientprotocol/claude-agent-acp` | `claude /login` |
-| OpenAI Codex | `codex-acp` | `npm install -g @zed-industries/codex-acp` | `codex login` |
+| Claude Code | `claude-agent-acp` | `npm install -g @agentclientprotocol/claude-agent-acp` | `claude auth login` |
+| OpenAI Codex | `codex-acp` | `npm install -g @agentclientprotocol/codex-acp` | `codex login` |
 | Google Antigravity | `agy acp` | Antigravity CLI 1.5.0 or later | `agy acp --login` |
 | Gemini CLI | `gemini --acp` | `npm install -g @google/gemini-cli` | run `gemini` and choose Login with Google |
 
-Run `fabro doctor` to see which of these agents are on your `PATH`, with the `acp.command` for each one it finds.
+Run `fabro doctor --verbose` to see which of these agents are on your `PATH`, with the `acp.command` for each one it finds.
 
 <Note>
 Claude Code and Codex have no ACP mode in their own binaries. The adapters above wrap them and reuse the login the CLI stores (`~/.claude` or the macOS Keychain, `~/.codex/auth.json`). Antigravity (`agy acp`) and Gemini CLI (`gemini --acp`) speak ACP themselves.

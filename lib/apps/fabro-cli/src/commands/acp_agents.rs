@@ -22,53 +22,54 @@ use fabro_util::check_report::{CheckDetail, CheckResult, CheckStatus};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AcpAgentPreset {
     /// Human-readable product name.
-    pub(crate) name:        &'static str,
+    pub(crate) name:         &'static str,
     /// The executable that must be on `PATH` where the run's sandbox runs.
-    pub(crate) binary:      &'static str,
+    pub(crate) binary:       &'static str,
     /// The value for the node's `acp.command` attribute.
-    pub(crate) acp_command: &'static str,
-    /// How to install the executable.
-    pub(crate) install:     &'static str,
-    /// How to sign in with the subscription the agent should bill.
-    pub(crate) login:       &'static str,
+    pub(crate) acp_command:  &'static str,
+    /// Formatted instruction for installing the executable.
+    pub(crate) install_hint: &'static str,
+    /// Formatted instruction for signing in with the subscription the agent
+    /// should bill.
+    pub(crate) login_hint:   &'static str,
 }
 
 /// The subscription CLI agents Fabro documents, in display order.
 pub(crate) const ACP_AGENT_PRESETS: &[AcpAgentPreset] = &[
     AcpAgentPreset {
-        name:        "Claude Code",
-        binary:      "claude-agent-acp",
-        acp_command: "claude-agent-acp",
-        install:     "npm install -g @agentclientprotocol/claude-agent-acp",
-        login:       "claude /login",
+        name:         "Claude Code",
+        binary:       "claude-agent-acp",
+        acp_command:  "claude-agent-acp",
+        install_hint: "install with `npm install -g @agentclientprotocol/claude-agent-acp`",
+        login_hint:   "sign in with `claude auth login`",
     },
     AcpAgentPreset {
-        name:        "OpenAI Codex",
-        binary:      "codex-acp",
-        acp_command: "codex-acp",
-        install:     "npm install -g @zed-industries/codex-acp",
-        login:       "codex login",
+        name:         "OpenAI Codex",
+        binary:       "codex-acp",
+        acp_command:  "codex-acp",
+        install_hint: "install with `npm install -g @agentclientprotocol/codex-acp`",
+        login_hint:   "sign in with `codex login`",
     },
     AcpAgentPreset {
-        name:        "Google Antigravity",
-        binary:      "agy",
-        acp_command: "agy acp",
-        install:     "install the Antigravity CLI (agy 1.5.0 or later)",
-        login:       "agy acp --login",
+        name:         "Google Antigravity",
+        binary:       "agy",
+        acp_command:  "agy acp",
+        install_hint: "install the Antigravity CLI (agy 1.5.0 or later)",
+        login_hint:   "sign in with `agy acp --login`",
     },
     AcpAgentPreset {
-        name:        "Gemini CLI",
-        binary:      "gemini",
-        acp_command: "gemini --acp",
-        install:     "npm install -g @google/gemini-cli",
-        login:       "gemini (choose \"Login with Google\")",
+        name:         "Gemini CLI",
+        binary:       "gemini",
+        acp_command:  "gemini --acp",
+        install_hint: "install with `npm install -g @google/gemini-cli`",
+        login_hint:   "run `gemini` and choose \"Login with Google\"",
     },
 ];
 
 /// Find `binary` in the directories of a `PATH`-style value.
 ///
-/// Returns the first candidate that exists as a file. On Windows the
-/// `.exe` and `.cmd` shims npm installs are tried as well.
+/// Returns the first candidate that exists as an executable file. On Windows
+/// the `.exe` and `.cmd` shims npm installs are tried as well.
 pub(crate) fn find_on_path(binary: &str, path_var: Option<&OsStr>) -> Option<PathBuf> {
     let path_var = path_var?;
     std::env::split_paths(path_var).find_map(|dir| candidate_in(&dir, binary))
@@ -83,7 +84,20 @@ fn candidate_in(dir: &Path, binary: &str) -> Option<PathBuf> {
     suffixes
         .iter()
         .map(|suffix| dir.join(format!("{binary}{suffix}")))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| is_executable(candidate))
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    path.metadata()
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
 }
 
 /// Report which subscription CLI agents are on this process's `PATH`.
@@ -113,17 +127,17 @@ pub(crate) fn check_acp_agents(path_var: Option<&OsStr>) -> CheckResult {
             Some(found) => {
                 installed += 1;
                 details.push(CheckDetail::new(format!(
-                    "{}: {} (acp.command=\"{}\", sign in with `{}`)",
+                    "{}: {} (acp.command=\"{}\", {})",
                     preset.name,
                     found.display(),
                     preset.acp_command,
-                    preset.login
+                    preset.login_hint
                 )));
             }
             None => details.push(CheckDetail {
                 text: format!(
-                    "{}: `{}` not found on PATH; install with `{}`",
-                    preset.name, preset.binary, preset.install
+                    "{}: `{}` not found on PATH; {}",
+                    preset.name, preset.binary, preset.install_hint
                 ),
                 warn: true,
             }),
@@ -155,15 +169,26 @@ mod tests {
         clippy::disallowed_methods,
         reason = "unit test stages fake executables with sync std::fs"
     )]
-    fn touch(dir: &Path, name: &str) {
-        std::fs::write(dir.join(name), b"").unwrap();
+    fn touch(dir: &Path, name: &str, executable: bool) {
+        let path = dir.join(name);
+        std::fs::write(&path, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            let mode = if executable { 0o755 } else { 0o644 };
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        #[cfg(not(unix))]
+        let _ = executable;
     }
 
     #[test]
     fn presets_have_unique_binaries_and_commands_starting_with_binary() {
         for (index, preset) in ACP_AGENT_PRESETS.iter().enumerate() {
-            assert!(
-                preset.acp_command.starts_with(preset.binary),
+            assert_eq!(
+                preset.acp_command.split_whitespace().next(),
+                Some(preset.binary),
                 "{} command should launch {}",
                 preset.name,
                 preset.binary
@@ -182,12 +207,30 @@ mod tests {
     fn find_on_path_returns_first_match() {
         let first = tempfile::tempdir().unwrap();
         let second = tempfile::tempdir().unwrap();
-        touch(second.path(), "codex-acp");
+        touch(second.path(), "codex-acp", true);
         let path_var =
             std::env::join_paths([first.path(), second.path()]).expect("valid PATH entries");
 
         let found = find_on_path("codex-acp", Some(path_var.as_os_str()));
         assert_eq!(found, Some(second.path().join("codex-acp")));
+        assert_eq!(find_on_path("agy", Some(path_var.as_os_str())), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_on_path_skips_non_executable_files() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        touch(first.path(), "codex-acp", false);
+        touch(second.path(), "codex-acp", true);
+        touch(first.path(), "agy", false);
+        let path_var =
+            std::env::join_paths([first.path(), second.path()]).expect("valid PATH entries");
+
+        assert_eq!(
+            find_on_path("codex-acp", Some(path_var.as_os_str())),
+            Some(second.path().join("codex-acp"))
+        );
         assert_eq!(find_on_path("agy", Some(path_var.as_os_str())), None);
     }
 
@@ -199,8 +242,8 @@ mod tests {
     #[test]
     fn check_reports_installed_and_missing_agents() {
         let dir = tempfile::tempdir().unwrap();
-        touch(dir.path(), "claude-agent-acp");
-        touch(dir.path(), "agy");
+        touch(dir.path(), "claude-agent-acp", true);
+        touch(dir.path(), "gemini", true);
         let path_var = OsString::from(dir.path());
 
         let result = check_acp_agents(Some(path_var.as_os_str()));
@@ -210,18 +253,32 @@ mod tests {
         let claude = &result.details[0];
         assert!(!claude.warn);
         assert!(claude.text.contains("acp.command=\"claude-agent-acp\""));
+        assert!(claude.text.contains("sign in with `claude auth login`"));
 
         let codex = &result.details[1];
         assert!(codex.warn);
         assert!(
             codex
                 .text
-                .contains("npm install -g @zed-industries/codex-acp")
+                .contains("install with `npm install -g @agentclientprotocol/codex-acp`")
         );
 
         let antigravity = &result.details[2];
-        assert!(!antigravity.warn);
-        assert!(antigravity.text.contains("acp.command=\"agy acp\""));
+        assert!(antigravity.warn);
+        assert!(
+            antigravity
+                .text
+                .ends_with("not found on PATH; install the Antigravity CLI (agy 1.5.0 or later)")
+        );
+
+        let gemini = &result.details[3];
+        assert!(!gemini.warn);
+        assert!(gemini.text.contains("acp.command=\"gemini --acp\""));
+        assert!(
+            gemini
+                .text
+                .contains("run `gemini` and choose \"Login with Google\"")
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // Runs each stage on a vendor CLI agent through the ACP backend, so the
 // work bills the CLI's own subscription login instead of a Fabro API key.
-// Install and sign in to the agents first; `fabro doctor` lists what it finds.
+// Install and sign in to the agents first; `fabro doctor --verbose` lists what it finds.
 digraph SubscriptionAgents {
     graph [
         goal="Make the change described in the run goal, reviewed by a second agent",
