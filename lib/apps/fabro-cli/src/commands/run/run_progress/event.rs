@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use fabro_types::RunNoticeLevel;
+use fabro_types::{AcpContextWindow, AcpPlanEntry, RunNoticeLevel};
 use pebble_coding_agent::events::{CodingEvent, ErrorKind as AgentErrorKind, LlmOutputKind};
 use serde_json::Value;
 
@@ -130,6 +130,40 @@ pub(super) enum ProgressEvent {
         agent_id:      String,
         success:       bool,
         turns_used:    u64,
+    },
+    /// The stage is an ACP agent's: its figures are the agent's own, never
+    /// counts the renderer keeps.
+    AcpStage {
+        stage_node_id: String,
+    },
+    /// Assistant text an ACP agent wrote, whole and safe for a terminal.
+    AcpMessage {
+        stage_node_id: String,
+        text:          String,
+    },
+    /// An ACP agent's tool call reported its terminal status.
+    AcpToolCompleted {
+        stage_node_id: String,
+        tool_call_id:  String,
+        title:         String,
+        failed:        bool,
+        timestamp:     DateTime<Utc>,
+    },
+    /// An ACP agent's plan changed; entry contents are safe for a terminal.
+    AcpPlan {
+        stage_node_id: String,
+        entries:       Vec<AcpPlanEntry>,
+    },
+    /// The latest cost and context window an ACP agent reported live.
+    AcpUsage {
+        stage_node_id:   String,
+        cost_usd_micros: Option<u64>,
+        context:         Option<AcpContextWindow>,
+    },
+    /// What a finished ACP attempt reported, as one line.
+    AcpSummary {
+        stage_node_id: String,
+        line:          String,
     },
     EdgeSelected {
         from_node: String,

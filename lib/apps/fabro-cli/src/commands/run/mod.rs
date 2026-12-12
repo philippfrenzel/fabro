@@ -8,6 +8,7 @@ use crate::shared::print_json_pretty;
 #[cfg(feature = "sleep_inhibitor")]
 use crate::sleep_inhibitor;
 
+pub(crate) mod acp_observer;
 pub(crate) mod ask;
 pub(crate) mod attach;
 pub(crate) mod checkpoints;

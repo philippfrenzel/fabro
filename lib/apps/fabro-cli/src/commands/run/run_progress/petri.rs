@@ -11,16 +11,115 @@ use fabro_types::{CodingAgentEvent, RunNoticeLevel, RunStreamItem, StageOutcome,
 use serde_json::Value;
 
 use super::event::{ProgressEvent, ProgressUsage, coding_progress_event};
+use super::styles;
+use crate::commands::run::acp_observer::{self, AcpNotice, AcpNoticeKind, AcpObserver};
 use crate::commands::run::petri_stream::{PetriItem, StageClock};
 
-/// What the mapping remembers between items: when each firing started.
+/// What the mapping remembers between items: when each firing started,
+/// and what each ACP agent's attempt has said so far.
 #[derive(Default)]
 pub(super) struct PetriProgressState {
     clock: StageClock,
+    acp:   AcpObserver,
 }
 
-/// The progress events one stream item means, in order.
+/// The progress events one stream item means, in order: what the item
+/// completes of an ACP agent's activity first, so an agent's last words
+/// precede the line that finishes its stage.
 pub(super) fn progress_events(
+    item: &RunStreamItem,
+    state: &mut PetriProgressState,
+) -> Vec<ProgressEvent> {
+    let mut events = acp_progress_events(state.acp.observe(item));
+    events.extend(stream_progress_events(item, state));
+    events
+}
+
+/// The reader stops: the ACP text still buffered, which no later item will
+/// release.
+pub(super) fn finish_events(state: &mut PetriProgressState) -> Vec<ProgressEvent> {
+    acp_progress_events(state.acp.finish())
+}
+
+/// The progress events of a batch of ACP notices, each stage announced as
+/// an ACP agent's before its first notice.
+fn acp_progress_events(notices: Vec<AcpNotice>) -> Vec<ProgressEvent> {
+    let mut events = Vec::with_capacity(notices.len() + 1);
+    let mut announced: Option<String> = None;
+    for notice in notices {
+        if announced.as_deref() != Some(notice.stage.node_name.as_str()) {
+            announced = Some(notice.stage.node_name.clone());
+            events.push(ProgressEvent::AcpStage {
+                stage_node_id: notice.stage.node_name.clone(),
+            });
+        }
+        events.push(acp_progress_event(notice));
+    }
+    events
+}
+
+/// The longest tool title or plan entry a progress line carries.
+const ACP_LABEL_WIDTH: usize = 80;
+
+/// The progress event of one ACP notice. Everything the agent wrote is made
+/// safe for a terminal here, before a renderer sees it.
+fn acp_progress_event(notice: AcpNotice) -> ProgressEvent {
+    let stage_node_id = notice.stage.node_name;
+    match notice.kind {
+        AcpNoticeKind::Message { text } => ProgressEvent::AcpMessage {
+            stage_node_id,
+            text: acp_observer::display_text(&text),
+        },
+        AcpNoticeKind::ToolStarted { key, title, at } => ProgressEvent::ToolCallStarted {
+            stage_node_id,
+            tool_name: acp_label(&title),
+            tool_call_id: key,
+            arguments: Value::Null,
+            timestamp: Some(at),
+        },
+        AcpNoticeKind::ToolFinished {
+            key,
+            title,
+            failed,
+            at,
+        } => ProgressEvent::AcpToolCompleted {
+            stage_node_id,
+            tool_call_id: key,
+            title: acp_label(&title),
+            failed,
+            timestamp: at,
+        },
+        AcpNoticeKind::Plan { mut entries } => {
+            for entry in &mut entries {
+                entry.content = acp_label(&entry.content);
+            }
+            ProgressEvent::AcpPlan {
+                stage_node_id,
+                entries,
+            }
+        }
+        AcpNoticeKind::Usage {
+            cost_usd_micros,
+            context,
+        } => ProgressEvent::AcpUsage {
+            stage_node_id,
+            cost_usd_micros,
+            context,
+        },
+        AcpNoticeKind::Summary(summary) => ProgressEvent::AcpSummary {
+            stage_node_id,
+            line: summary.line(),
+        },
+    }
+}
+
+fn acp_label(label: &str) -> String {
+    styles::truncate(&acp_observer::display_label(label), ACP_LABEL_WIDTH)
+}
+
+/// The progress events of the item's own stage, routing and platform
+/// meaning.
+fn stream_progress_events(
     item: &RunStreamItem,
     state: &mut PetriProgressState,
 ) -> Vec<ProgressEvent> {
@@ -198,7 +297,8 @@ fn usage_of(outcome: &Value) -> Option<ProgressUsage> {
     let custom = outcome.pointer("/metrics/custom")?;
     let usage = custom
         .get("pebble.usage")
-        .or_else(|| custom.get("prompt.usage"))?;
+        .or_else(|| custom.get("prompt.usage"))
+        .or_else(|| custom.get("acp.usage"))?;
     let tokens = usage.get("tokens")?;
     Some(ProgressUsage {
         input_tokens:  tokens.get("input").and_then(Value::as_u64).unwrap_or(0),

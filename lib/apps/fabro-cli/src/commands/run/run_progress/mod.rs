@@ -77,6 +77,9 @@ impl ProgressUI {
     }
 
     pub(crate) fn finish(&mut self) {
+        for progress_event in petri::finish_events(&mut self.petri) {
+            self.dispatch(progress_event);
+        }
         self.stage.finish();
         self.renderer.finish();
     }
@@ -303,6 +306,52 @@ impl ProgressUI {
                     success,
                     turns_used,
                 );
+            }
+            ProgressEvent::AcpStage { stage_node_id } => {
+                self.stage.on_acp_stage(&stage_node_id);
+            }
+            ProgressEvent::AcpMessage {
+                stage_node_id,
+                text,
+            } => {
+                self.stage.on_acp_message(renderer, &stage_node_id, &text);
+            }
+            ProgressEvent::AcpToolCompleted {
+                stage_node_id,
+                tool_call_id,
+                title,
+                failed,
+                timestamp,
+            } => {
+                self.stage.on_tool_call_completed(
+                    renderer,
+                    &stage_node_id,
+                    &tool_call_id,
+                    failed,
+                    None,
+                    Some(timestamp),
+                );
+                StageDisplay::on_acp_tool_completed(renderer, &title, failed);
+            }
+            ProgressEvent::AcpPlan {
+                stage_node_id,
+                entries,
+            } => {
+                self.stage.on_acp_plan(renderer, &stage_node_id, &entries);
+            }
+            ProgressEvent::AcpUsage {
+                stage_node_id,
+                cost_usd_micros,
+                context,
+            } => {
+                self.stage
+                    .on_acp_usage(renderer, &stage_node_id, cost_usd_micros, context);
+            }
+            ProgressEvent::AcpSummary {
+                stage_node_id,
+                line,
+            } => {
+                self.stage.on_acp_summary(renderer, &stage_node_id, &line);
             }
             ProgressEvent::EdgeSelected {
                 from_node,
