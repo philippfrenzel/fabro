@@ -11,5 +11,5 @@ See [plan.md](plan.md) for acceptance criteria, dependencies and verification co
 ## Settings and documentation
 
 - [x] 3. Render the subscription agents in Settings.
-- [ ] 4. Document the operator setup path.
+- [x] 4. Document the operator setup path.
 - [ ] Checkpoint after tasks 3–4. Pass Rust and web checks, verify the Settings flow across desktop, narrow, error and demo states, and review the guide against the shipped behavior.

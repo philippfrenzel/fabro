@@ -12,11 +12,25 @@ Fabro's [ACP backend](/core-concepts/agents#acp-backend) hands an agent stage to
 | Google Antigravity | `agy acp` | Antigravity CLI 1.5.0 or later | `agy acp --login` |
 | Gemini CLI | `gemini --acp` | `npm install -g @google/gemini-cli` | run `gemini` and choose Login with Google |
 
-Run `fabro doctor --verbose` to see which of these agents are on your `PATH`, with the `acp.command` for each one it finds.
+Each agent signs in with your own subscription through its vendor's login, so Fabro has no API key field for it.
 
 <Note>
 Claude Code and Codex have no ACP mode in their own binaries. The adapters above wrap them and reuse the login the CLI stores (`~/.claude` or the macOS Keychain, `~/.codex/auth.json`). Antigravity (`agy acp`) and Gemini CLI (`gemini --acp`) speak ACP themselves.
 </Note>
+
+## Check which agents are installed
+
+Open **Settings → Models** in the Fabro web UI. The **Subscription CLI agents (ACP)** panel sits below **Providers** and lists all four agents. Each row shows:
+
+- the status, **Installed** or **Not found on server PATH**
+- the exact `acp.command` to copy into a workflow
+- for an agent that was not found, how to install it and how to sign in
+
+The status tells you one thing: whether the Fabro server process found the agent's executable on its own `PATH`. If Fabro runs in a container, that is the container's `PATH`, not your laptop's. The check reads file metadata and never starts the agent, so **Installed** does not confirm the agent's version, that it speaks ACP, or that you are signed in. Sign in with the command from the table above before you run a workflow. After you install an agent, reload the page to check again.
+
+From a terminal, `fabro doctor --verbose` runs the same check against the `PATH` of your shell and also prints where it found each executable. The two agree when the server and your shell share a `PATH`; they can differ when the server runs as a service, in a container, or on another machine.
+
+The panel describes the server host only. A run in a Docker or Daytona environment starts the agent inside its sandbox, which needs the agent and its credentials there; see the next section.
 
 ## Run the agents on the host
 
@@ -30,7 +44,7 @@ fabro run <workflow> --environment local
 
 A workflow whose agent stages all use `backend="acp"` needs no LLM provider key on the Fabro server. A prompt node, or an agent stage on the API backend, still does.
 
-A Docker or Daytona environment needs the agent installed in its image and credentials inside the container. Supply them as secrets through `[run.environment.env]` (for example `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`); Fabro passes only the secrets you name to the agent.
+A Docker or Daytona environment needs the agent installed in its image and sign-in credentials inside the container, whatever Settings → Models reports for the server host. Supply them as secrets through `[run.environment.env]` (for example `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`); Fabro passes only the secrets you name to the agent.
 
 ## Pick an agent per stage
 
