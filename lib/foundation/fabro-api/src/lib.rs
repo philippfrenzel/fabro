@@ -37,6 +37,8 @@ pub mod types {
         BlockedReason, FailureReason, PendingReason, RunControlAction, RunStatus, SuccessReason,
     };
     pub use fabro_types::{
+        AcpActivity, AcpActivityKind, AcpContextWindow, AcpPlanEntry, AcpPlanEntryPriority,
+        AcpPlanEntryStatus, AcpToolCall, AcpToolContent, AcpToolContentKind, AcpToolStatus,
         AgentEventProps, AgentSessionActivatedProps, AgentToolsAvailableProps, ArtifactSource,
         AskFabro, AuthMethod, AutomationRef, BlobHash, CommandTermination, Conclusion,
         ContextWindowBreakdownItem, ContextWindowCategory, ContextWindowCountMethod,
@@ -64,13 +66,13 @@ pub mod types {
         SandboxProviderKind, SandboxProviderLookupError, SandboxService,
         SandboxServiceListResponse, SecretMetadata, SecretType, ServerSettings, SessionDetail,
         SessionEvent, SessionEventBody, SessionId, SessionStatus, SessionSummary, SessionTurn,
-        SkillActivationSource, SkillSummary, StageCompletion, StageContextWindow,
-        StageContextWindowUnavailableReason, StageHandler, StageId, StageInferenceProjection,
-        StageModelUsage, StageOutcome, StageProjection, StageState, StageToolBatchProjection,
-        SystemActorKind, SystemIntegrationStatus, SystemIntegrationsResponse, TodoListProjection,
-        ToolCategory, ToolSource, ToolSummary, TurnId, UpdateVariableRequest, UserPrincipal,
-        Variable, VariableListResponse, WorkflowPath, WorkflowSettings, WorkflowVersion,
-        WorkflowVersionId,
+        SkillActivationSource, SkillSummary, StageAcpProjection, StageCompletion,
+        StageContextWindow, StageContextWindowUnavailableReason, StageHandler, StageId,
+        StageInferenceProjection, StageModelUsage, StageOutcome, StageProjection, StageState,
+        StageToolBatchProjection, SystemActorKind, SystemIntegrationStatus,
+        SystemIntegrationsResponse, TodoListProjection, ToolCategory, ToolSource, ToolSummary,
+        TurnId, UpdateVariableRequest, UserPrincipal, Variable, VariableListResponse, WorkflowPath,
+        WorkflowSettings, WorkflowVersion, WorkflowVersionId,
     };
     pub use lithos_llm::catalog::{ModelHandle, ProviderId};
     pub use lithos_llm::client::ProbeReport;

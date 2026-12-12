@@ -25,6 +25,7 @@
 //! milliseconds from the run's creation to the stage's `visit.started`,
 //! plus one, which is the same however the records were delivered.
 
+pub(crate) mod acp;
 mod coordinator;
 mod engine;
 mod model;
@@ -36,6 +37,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
+pub use acp::AcpFold;
+pub(crate) use acp::FOLD_VERSION;
 use chrono::{DateTime, TimeZone as _, Utc};
 pub(crate) use coordinator::{finished_status, stall_message};
 use fabro_store::StagePosition;
@@ -148,6 +151,25 @@ pub struct FoldState {
     /// fact as `RunSandboxInstance.retained`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox_retained: Option<bool>,
+    /// The ACP fold's bookkeeping per firing that recorded an ACP exchange:
+    /// the attempt its stage's ACP projection describes and how far each
+    /// session was folded. Absent on state stored before the ACP fold.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub acp:              BTreeMap<FiringKey, AcpFold>,
+    /// Which fold wrote the view ([`FOLD_VERSION`]). Zero, and absent from
+    /// the stored state, for a view an earlier fold wrote: the projector
+    /// brings such a view up to date from the run's stored stream before
+    /// its next pass (`projector::refresh`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fold_version:     u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's `skip_serializing_if` passes the field by reference"
+)]
+fn is_zero(version: &u32) -> bool {
+    *version == 0
 }
 
 impl FoldState {
@@ -170,7 +192,10 @@ impl RunView {
     pub fn new() -> Self {
         Self {
             projection: None,
-            state:      FoldState::default(),
+            state:      FoldState {
+                fold_version: FOLD_VERSION,
+                ..FoldState::default()
+            },
         }
     }
 

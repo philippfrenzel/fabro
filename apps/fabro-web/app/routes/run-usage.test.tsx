@@ -186,6 +186,63 @@ describe("RunUsage", () => {
     expect(text).toContain("reported");
   });
 
+  test("shows an ACP stage's reported usage without a model and counts it in the total", () => {
+    // The ACP agent's model is not recorded: its stage has usage and no
+    // model, and no by-model row.
+    const reported = makeUsage({ input: 1200, output: 300, cache_read: 5000 }, {
+      usd_micros: 900000,
+      source: "provider",
+    });
+    const renderer = renderUsage(
+      runUsage({
+        stages: [
+          {
+            stage: { id: "build", name: "build" },
+            model: null,
+            usage: reported,
+            timing: stageTiming(42000),
+            state: "succeeded",
+          },
+        ],
+        totals: { timing: stageTiming(42000), usage: reported },
+        by_model: [],
+      }),
+    );
+
+    const text = textFromNode(renderer.toJSON());
+    expect(text).toContain("build");
+    expect(text).toContain("1.2k");
+    expect(text).toContain("$0.90");
+    expect(text).toContain("reported");
+    expect(text).not.toContain("No model usage");
+    expect(text).not.toContain("By model");
+    // The row and the total both carry the cost.
+    expect(text.split("$0.90").length - 1).toBe(2);
+  });
+
+  test("leaves an ACP stage's tokens blank when it reported a cost and no tokens", () => {
+    const costOnly = makeUsage({}, { usd_micros: 250000, source: "provider" });
+    const renderer = renderUsage(
+      runUsage({
+        stages: [
+          {
+            stage: { id: "build", name: "build" },
+            model: null,
+            usage: costOnly,
+            timing: stageTiming(1000),
+            state: "running",
+          },
+        ],
+        totals: { timing: stageTiming(1000), usage: costOnly },
+        by_model: [],
+      }),
+    );
+
+    const text = textFromNode(renderer.toJSON());
+    expect(text).toContain("$0.25");
+    expect(text).not.toContain("0.0k");
+  });
+
   test("says unknown for a total whose cost is unknown, not zero", () => {
     // One stage priced from the catalog, one the catalog could not price:
     // the rows keep their own costs and the total has none.

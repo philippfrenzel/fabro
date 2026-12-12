@@ -3642,6 +3642,11 @@ paths:
       description: |
         Returns the latest best-effort model-visible context-window usage snapshot for an agent stage.
         Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.
+
+        A stage run by an ACP agent (Claude Code, Codex, Antigravity) answers with what that agent reported:
+        `input_tokens` and `context_window_tokens`, and `usage_percent` only when the reported size is positive.
+        `provider`, `model`, `count_method`, `generated_at` and `event_seq` are null and `breakdown` is empty,
+        because the agent supplies none of them. `staleness` is `live` while the stage runs and `stored` once it is terminal.
       parameters:
         - $ref: "#/components/parameters/RunId"
         - $ref: "#/components/parameters/StageId"
@@ -11849,9 +11854,282 @@ components:
             totals across every prompt it ran. `activity` reads `running` on
             stages recorded before `agent.processing.end` was kept; `state` is
             the authority on whether the stage is done.
+        acp:
+          oneOf:
+            - $ref: "#/components/schemas/StageAcpProjection"
+            - type: "null"
+          description: >-
+            What the stage's ACP agent (Claude Code, Codex, Antigravity)
+            reported during the latest attempt, present once the attempt's
+            first ACP session update is recorded and absent for every other
+            stage kind and for stages recorded before ACP activity was
+            projected. A retry clears it when the next attempt starts; earlier
+            attempts stay in the run's event stream.
         state:
           $ref: "#/components/schemas/StageState"
           description: Lifecycle state of the stage projection.
+
+    StageAcpProjection:
+      description: >-
+        The fold of one stage attempt's recorded, masked ACP `session/update`
+        notifications. Permission requests and other ACP methods are not part
+        of it. Everything in it is reported by the agent and is untrusted
+        display data.
+
+
+        The tokens and cost the agent reported are the stage's `usage`, not
+        part of this object. While the attempt runs, `usage.cost` is the
+        latest cumulative US dollar cost the agent reported (source
+        `provider`) and the token counts are zero. Once the attempt has
+        finished, `usage` is what the agent reported for the whole attempt.
+        An agent that reports no token usage leaves every token count zero,
+        so all-zero counts on an ACP stage mean "not reported", also beside
+        a cost; `usage.cost` is absent when the agent reported no US dollar
+        cost. The model the agent ran is not recorded, so the stage carries
+        no `model` and its usage is counted in run totals without a
+        per-model row. A retry starts with the previous attempt's usage and
+        this object cleared.
+      type: object
+      required:
+        - activity
+      properties:
+        activity:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcpActivity"
+          description: >-
+            The attempt's activity in the order it was first recorded.
+        plan:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcpPlanEntry"
+          description: >-
+            The agent's current plan, in the order it reported the entries.
+            Each plan the agent reports replaces the previous one whole; a
+            plan reported with no entries clears it. Absent when the agent
+            has reported no plan or has cleared it.
+        turns:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: >-
+            The prompt turns the attempt took, known once the attempt has
+            finished. Zero is a reported value; absent while the attempt
+            runs.
+        context:
+          $ref: "#/components/schemas/AcpContextWindow"
+
+    AcpContextWindow:
+      description: >-
+        The context window an ACP agent last reported for the attempt: the
+        latest live report that carried both figures, replaced by the
+        finished attempt's own report when it has one. The agent reports
+        the two numbers and nothing else, so there is no model, provider,
+        count method or breakdown behind them. Either may be zero.
+      type: object
+      required:
+        - used
+        - size
+      properties:
+        used:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: Tokens in the agent's context.
+        size:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: >-
+            The context window's size in tokens. A percentage is meaningful
+            only when this is positive.
+
+    AcpPlanEntry:
+      description: >-
+        One entry of an ACP agent's plan. `status` and `priority` are absent
+        when the agent supplied none or a value Fabro does not know.
+      type: object
+      required:
+        - content
+      properties:
+        content:
+          type: string
+          description: What the entry is about, as the agent worded it.
+        status:
+          $ref: "#/components/schemas/AcpPlanEntryStatus"
+        priority:
+          $ref: "#/components/schemas/AcpPlanEntryPriority"
+
+    AcpPlanEntryStatus:
+      description: Where a plan entry stands.
+      type: string
+      enum:
+        - pending
+        - in_progress
+        - completed
+
+    AcpPlanEntryPriority:
+      description: How important the agent considers a plan entry.
+      type: string
+      enum:
+        - high
+        - medium
+        - low
+
+    AcpActivity:
+      description: >-
+        One entry of an ACP stage's activity. A `message` or `thought` entry
+        is a display group: the consecutive text chunks one ACP session sent
+        as the same speaker, appended in order with their whitespace intact.
+        A change of session or speaker, a tool call or a plan closes the
+        group; a usage update does not. The agent reports no message or turn
+        boundary, so a group is not a turn. Clients should ignore entries
+        whose `kind` they do not recognize.
+      type: object
+      required:
+        - kind
+        - session_id
+        - seq
+        - at
+      properties:
+        kind:
+          $ref: "#/components/schemas/AcpActivityKind"
+        session_id:
+          type: string
+          description: The ACP session that reported the entry.
+        seq:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: >-
+            The recorded sequence of the entry's first update within its
+            session's connection.
+        at:
+          type: string
+          format: date-time
+          description: When the entry's first update was recorded.
+        text:
+          type: ["string", "null"]
+          description: >-
+            The group's text, for `message` and `thought` entries. Thought
+            text is the agent's reasoning; show it only on request.
+        tool_call:
+          oneOf:
+            - $ref: "#/components/schemas/AcpToolCall"
+            - type: "null"
+          description: >-
+            The call, for a `tool_call` entry. The entry stays at the position
+            of the call's first update and is patched in place by later ones.
+
+    AcpActivityKind:
+      description: >-
+        What an activity entry is: `message` is assistant text, `thought` is
+        the agent's reasoning text, `tool_call` is one tool call across its
+        lifecycle.
+      type: string
+      enum:
+        - message
+        - thought
+        - tool_call
+
+    AcpToolCall:
+      description: >-
+        One tool call of an ACP session, folded from its `tool_call` and
+        `tool_call_update` notifications. Updates are sparse: a field an
+        update omits keeps the value an earlier update reported, and a call
+        first seen in an update starts from that update. A permission
+        request alone is not a call. Every detail is supplied by the agent
+        and is untrusted display data; unrecognized metadata is dropped.
+      type: object
+      required:
+        - tool_call_id
+        - status
+        - updated_at
+      properties:
+        tool_call_id:
+          type: string
+          description: The call's id, unique within its ACP session.
+        title:
+          type: ["string", "null"]
+          description: The human-readable title the agent gave the call.
+        tool_kind:
+          type: ["string", "null"]
+          description: >-
+            The agent's category for the tool (`read`, `edit`, `execute`,
+            `search`, ...), as reported.
+        status:
+          $ref: "#/components/schemas/AcpToolStatus"
+        raw_input:
+          description: >-
+            The input the agent reported for the call, as JSON. Replaced by
+            the leading part of its JSON text when it exceeds the projection's
+            per-field limit (see `truncated`).
+        raw_output:
+          description: >-
+            The output the agent reported for the call, as JSON, bounded like
+            `raw_input`.
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcpToolContent"
+          default: []
+          description: >-
+            The text and diff content the latest update that carried content
+            reported. Other content kinds are not projected.
+        truncated:
+          type: boolean
+          default: false
+          description: >-
+            Whether a detail was cut to the projection's per-field limit. The
+            whole value stays in the run's event stream.
+        updated_at:
+          type: string
+          format: date-time
+          description: When the call's latest update was recorded.
+
+    AcpToolStatus:
+      description: >-
+        Where a tool call stands. `pending`: reported, not yet running (also
+        the status of a call that has reported none). `running`: the agent
+        reported it in progress. `completed`: it finished and the agent
+        reported success. `failed`: it finished and the agent reported an
+        error. The last two are terminal.
+      type: string
+      enum:
+        - pending
+        - running
+        - completed
+        - failed
+
+    AcpToolContent:
+      description: >-
+        One piece of content a tool call produced: text, or the diff of one
+        file. Clients should ignore items whose `kind` they do not recognize.
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: "#/components/schemas/AcpToolContentKind"
+        text:
+          type: ["string", "null"]
+          description: The text, for a `text` item.
+        path:
+          type: ["string", "null"]
+          description: The file a `diff` item changes.
+        old_text:
+          type: ["string", "null"]
+          description: The file's previous text, for a `diff` item; absent for a new file.
+        new_text:
+          type: ["string", "null"]
+          description: The file's new text, for a `diff` item.
+
+    AcpToolContentKind:
+      description: What a tool content item is.
+      type: string
+      enum:
+        - text
+        - diff
 
     StageToolBatchProjection:
       description: >

@@ -14,6 +14,7 @@ import {
   billableOutputTokens,
   costSourceTag,
   hasUsage,
+  totalTokens,
   usageTokenBuckets,
 } from "../lib/usage";
 import type {
@@ -49,8 +50,20 @@ interface MappedStageRow {
   stage:      string;
   model:      string | null;
   usage:      Usage | null;
+  /** The usage whose token counts are shown; null when none were reported. */
+  tokens:     Usage | null;
   wallTimeMs: number;
   inFlight:   boolean;
+}
+
+/**
+ * The usage to read token counts from. Without a model, all-zero counts mean
+ * the agent reported none (it may still have reported a cost), so there is
+ * nothing to show rather than a zero.
+ */
+function reportedTokens(usage: Usage | null, hasModel: boolean): Usage | null {
+  if (!usage) return null;
+  return hasModel || totalTokens(usage) > 0 ? usage : null;
 }
 
 function liveWallTimeMs(stage: RunUsageStage, now: number): number {
@@ -65,12 +78,19 @@ function liveWallTimeMs(stage: RunUsageStage, now: number): number {
 
 export const handle = { wide: true };
 
+/**
+ * A stage's usage is shown when it names a model, or when it carries usage
+ * without one: an ACP agent (Claude Code, Codex, Antigravity) reports tokens
+ * and cost but the model it ran is not recorded.
+ */
 function mapStageRow(stage: RunUsageStage, wallTimeMs: number): MappedStageRow {
   const hasModel = stage.model != null;
+  const usage = hasModel || hasUsage(stage.usage) ? stage.usage : null;
   return {
     stage: stage.stage.name,
     model: formatModelRef(stage.model),
-    usage: hasModel ? stage.usage : null,
+    usage,
+    tokens: reportedTokens(usage, hasModel),
     wallTimeMs,
     inFlight: isInFlight(stage),
   };
@@ -192,7 +212,9 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
     : (runUsage?.totals.timing.wall_time_ms ?? 0);
 
   const hasLlmStages = (runUsage?.by_model.length ?? 0) > 0;
-  const totalUsage = hasLlmStages && runUsage ? runUsage.totals.usage : null;
+  const totalUsage =
+    runUsage && (hasLlmStages || hasUsage(runUsage.totals.usage)) ? runUsage.totals.usage : null;
+  const totalTokenUsage = reportedTokens(totalUsage, hasLlmStages);
   const modelStageCount = modelBreakdown.reduce((sum, row) => sum + row.stages, 0);
   const visibleRows = rows.filter(isVisibleRow);
 
@@ -232,7 +254,7 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
                   {row.model ?? EMPTY_VALUE}
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-fg-3">
-                  <TokensCell usage={row.usage} />
+                  <TokensCell usage={row.tokens} />
                 </td>
                 <td className="px-4 py-3 text-right font-mono text-xs text-fg-3">
                   {formatDurationMs(row.wallTimeMs)}
@@ -248,7 +270,7 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
               <td className="px-4 py-3 font-medium text-fg">Total</td>
               <td className="px-4 py-3 text-xs text-fg-muted">All models</td>
               <td className="px-4 py-3 text-right font-mono text-xs tabular-nums font-medium text-fg">
-                <TokensCell usage={totalUsage} />
+                <TokensCell usage={totalTokenUsage} />
               </td>
               <td className="px-4 py-3 text-right font-mono text-xs font-medium text-fg">
                 {formatDurationMs(totalWallTimeMs)}

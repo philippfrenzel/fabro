@@ -153,6 +153,38 @@ export function makePebbleItem(
   );
 }
 
+/**
+ * A `step.progress.recorded` stream item carrying one ACP `session/update`
+ * as Petri records it: the `kind = "acp"` envelope around the update.
+ */
+export function makeAcpItem(
+  seq: number,
+  ts: string,
+  stage: StreamStage,
+  update: UnknownRecord,
+  attempt = 1,
+): RunStreamItem {
+  const firing = stage.firing ?? stage.visit ?? 1;
+  return makePetriItem(
+    seq,
+    {
+      event: "step.progress.recorded",
+      firing,
+      ev: {
+        custom: {
+          kind: "acp",
+          node: stage.name,
+          firing,
+          attempt,
+          scope: 1,
+          event: { session_id: "acp_1", seq, method: "session/update", update },
+        },
+      },
+    },
+    { stage, recorded_at: Date.parse(ts) },
+  );
+}
+
 /** Flatten a rendered subtree to its visible text. */
 export function textContent(node: TestRenderer.ReactTestInstance): string {
   return node.children

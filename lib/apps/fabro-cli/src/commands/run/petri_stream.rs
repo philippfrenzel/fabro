@@ -31,6 +31,7 @@ use serde_json::Value;
 use tokio::time;
 use tracing::debug;
 
+use super::acp_observer::{self, AcpNotice, AcpNoticeKind, AcpObserver};
 use super::stage_presentation::StagePresentation;
 use crate::args::EventsArgs;
 use crate::server_client;
@@ -254,10 +255,12 @@ pub(crate) fn raw_line(item: &RunStreamItem) -> Result<String> {
 }
 
 /// What the pretty printer remembers between items: when each firing
-/// started, and when the run did.
+/// started, when the run did, and what each ACP agent's attempt has said
+/// so far.
 #[derive(Default)]
 pub(crate) struct PrettyState {
     clock: StageClock,
+    acp:   AcpObserver,
 }
 
 /// When each firing's visit started, by stage key, so its completion can
@@ -300,17 +303,120 @@ impl StageClock {
 /// The pretty line for an item, or nothing for one the terminal does not
 /// show. Petri events render by `<subject>.<verb>` with the stage's label;
 /// platform records by their kind.
+///
+/// An ACP agent's records are fragments, so they are read through the
+/// [`AcpObserver`]: an item prints what it completes of the agent's
+/// activity (a whole message, a tool call's start or end, a changed plan,
+/// the figures the agent reported) ahead of its own line. Text an attempt
+/// has not finished stays buffered; [`finish_pretty`] releases it when the
+/// reader stops.
 pub(crate) fn format_pretty(
+    item: &RunStreamItem,
+    styles: &Styles,
+    state: &mut PrettyState,
+) -> Option<String> {
+    let ts = PetriItem::new(item)
+        .recorded_at()
+        .format("%H:%M:%S")
+        .to_string();
+    let ts = styles.dim.apply_to(&ts).to_string();
+    let mut lines: Vec<String> = state
+        .acp
+        .observe(item)
+        .iter()
+        .filter_map(|notice| format_acp_notice(&ts, notice, styles))
+        .collect();
+    lines.extend(format_item(&ts, item, styles, state));
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// The reader stops before the run ended (a bounded replay's last item, a
+/// follow the server closed): the ACP text still buffered, which no later
+/// item will release. Nothing when nothing is buffered.
+pub(crate) fn finish_pretty(state: &mut PrettyState, styles: &Styles) -> Option<String> {
+    let lines: Vec<String> = state
+        .acp
+        .finish()
+        .iter()
+        .filter_map(|notice| format_acp_notice("        ", notice, styles))
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// The lines of one ACP notice under its stage's label. Everything the
+/// agent wrote is made safe for a terminal here.
+fn format_acp_notice(ts: &str, notice: &AcpNotice, styles: &Styles) -> Option<String> {
+    let label = notice.stage.label.as_str();
+    let detail = |glyph: String, text: &str| {
+        format!("{ts}    {glyph} {}: {text}", styles.dim.apply_to(label))
+    };
+    let dim = |glyph: &str| styles.dim.apply_to(glyph).to_string();
+    match &notice.kind {
+        AcpNoticeKind::Message { text } => {
+            let header = format!("{ts} {} {}", "\u{1f4ac}", styles.bold.apply_to(label));
+            let text = acp_observer::display_text(text);
+            let body = indented(styles, &text, "            ");
+            Some(format!("{header}\n{body}\n"))
+        }
+        AcpNoticeKind::ToolStarted { title, .. } => Some(detail(
+            dim("\u{2699}"),
+            &styles
+                .dim
+                .apply_to(acp_observer::display_label(title))
+                .to_string(),
+        )),
+        AcpNoticeKind::ToolFinished { title, failed, .. } => {
+            let glyph = if *failed {
+                styles.red.apply_to("\u{2717}")
+            } else {
+                styles.green.apply_to("\u{2713}")
+            };
+            Some(detail(
+                glyph.to_string(),
+                &acp_observer::display_label(title),
+            ))
+        }
+        AcpNoticeKind::Plan { entries } if entries.is_empty() => {
+            Some(detail(dim("\u{2630}"), "plan cleared"))
+        }
+        AcpNoticeKind::Plan { entries } => {
+            let (done, _) = acp_observer::plan_progress(entries);
+            let mut lines = vec![detail(
+                dim("\u{2630}"),
+                &format!("plan {done}/{}", entries.len()),
+            )];
+            lines.extend(entries.iter().map(|entry| {
+                format!(
+                    "{ts}        {} {}",
+                    styles.dim.apply_to(acp_observer::plan_mark(entry)),
+                    acp_observer::display_label(&entry.content),
+                )
+            }));
+            Some(lines.join("\n"))
+        }
+        AcpNoticeKind::Usage {
+            cost_usd_micros,
+            context,
+        } => {
+            let figures = acp_observer::live_usage_text(*cost_usd_micros, *context);
+            (!figures.is_empty())
+                .then(|| detail(dim("\u{21b3}"), &styles.dim.apply_to(figures).to_string()))
+        }
+        AcpNoticeKind::Summary(summary) => Some(detail(dim("\u{2211}"), &summary.line())),
+    }
+}
+
+/// The item's own line: its stage, routing or platform meaning.
+fn format_item(
+    ts: &str,
     item: &RunStreamItem,
     styles: &Styles,
     state: &mut PrettyState,
 ) -> Option<String> {
     let elapsed = state.clock.observe(item);
     let view = PetriItem::new(item);
-    let ts = view.recorded_at().format("%H:%M:%S").to_string();
-    let ts = styles.dim.apply_to(&ts).to_string();
     if let Some(record) = view.platform_record() {
-        return format_platform_record(&ts, record, styles);
+        return format_platform_record(ts, record, styles);
     }
     // A revisited node shows its visit beside its label, as a stage id does.
     let label = match (view.node_label(), view.visit()) {
@@ -488,7 +594,7 @@ pub(crate) fn format_pretty(
                 styles.bold.apply_to(label),
             ))
         }
-        "step.progress.recorded" => format_progress(&ts, view, label, styles),
+        "step.progress.recorded" => format_progress(ts, view, label, styles),
         "control.requested" => {
             if let Some(interrupt) = view.body()?.pointer("/ctl/deliver/$interrupt") {
                 let text = interrupt
@@ -947,10 +1053,27 @@ pub(crate) async fn print_events(
     for item in selected {
         write_item(&mut out, item, pretty, styles, &mut state)?;
     }
+    if !args.follow {
+        write_finish(&mut out, pretty, styles, &mut state)?;
+    }
     out.flush()?;
 
     if args.follow {
         Box::pin(follow(client, run_id, last_seq, pretty, styles, state)).await?;
+    }
+    Ok(())
+}
+
+/// The readable output's last words when the reader stops: what
+/// [`finish_pretty`] releases. Raw output has nothing buffered.
+fn write_finish(
+    out: &mut dyn Write,
+    pretty: bool,
+    styles: &Styles,
+    state: &mut PrettyState,
+) -> Result<()> {
+    if pretty && let Some(line) = finish_pretty(state, styles) {
+        writeln!(out, "{line}")?;
     }
     Ok(())
 }
@@ -993,6 +1116,8 @@ async fn follow(
             write_item(&mut out, &item, pretty, styles, &mut state)?;
             out.flush()?;
             if is_terminal_lifecycle(&item) {
+                write_finish(&mut out, pretty, styles, &mut state)?;
+                out.flush()?;
                 return Ok(());
             }
         }
@@ -1006,6 +1131,7 @@ async fn follow(
             for item in client.list_run_stream(run_id, cursor).await? {
                 write_item(&mut out, &item, pretty, styles, &mut state)?;
             }
+            write_finish(&mut out, pretty, styles, &mut state)?;
             out.flush()?;
             debug!("Run reached terminal status and the stream ended, stopping follow");
             return Ok(());
@@ -1372,6 +1498,203 @@ mod tests {
             let line = raw_line(&event).expect("a redacted line");
             let decoded: RunStreamItem = serde_json::from_str(&line).expect("a valid stream item");
             assert_eq!(decoded, event);
+        }
+    }
+    mod acp {
+        use super::*;
+        use crate::commands::run::acp_observer::tests::{
+            acp_item, finished, message, step, text_chunk,
+        };
+
+        const STAGE: (u64, u64) = (0, 2);
+
+        fn pretty(items: &[RunStreamItem], state: &mut PrettyState) -> String {
+            let styles = Styles::new(false);
+            let mut out = String::new();
+            for item in items {
+                if let Some(line) = format_pretty(item, &styles, state) {
+                    out.push_str(&line);
+                    out.push('\n');
+                }
+            }
+            out
+        }
+
+        fn attempt() -> Vec<RunStreamItem> {
+            vec![
+                step(1, STAGE, 1, "step.started"),
+                acp_item(2, STAGE, 1, "s", 1, &message("I will run ")),
+                acp_item(3, STAGE, 1, "s", 2, &message("the tests.")),
+                acp_item(
+                    4,
+                    STAGE,
+                    1,
+                    "s",
+                    3,
+                    &text_chunk("agent_thought_chunk", "hidden"),
+                ),
+                acp_item(
+                    5,
+                    STAGE,
+                    1,
+                    "s",
+                    4,
+                    &json!({
+                        "sessionUpdate": "tool_call", "toolCallId": "t1",
+                        "title": "Run \u{1b}[31mcargo test\u{1b}[0m",
+                    }),
+                ),
+                acp_item(
+                    6,
+                    STAGE,
+                    1,
+                    "s",
+                    5,
+                    &json!({
+                        "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
+                    }),
+                ),
+                acp_item(
+                    7,
+                    STAGE,
+                    1,
+                    "s",
+                    6,
+                    &json!({
+                        "sessionUpdate": "plan", "entries": [
+                            { "content": "Read", "status": "completed" },
+                            { "content": "Fix", "status": "in_progress" },
+                        ],
+                    }),
+                ),
+                acp_item(
+                    8,
+                    STAGE,
+                    1,
+                    "s",
+                    7,
+                    &json!({
+                        "sessionUpdate": "usage_update", "used": 1_500, "size": 200_000,
+                        "cost": { "amount": 0.25, "currency": "USD" },
+                    }),
+                ),
+                acp_item(9, STAGE, 1, "s", 8, &message("It broke.")),
+                finished(
+                    10,
+                    STAGE,
+                    1,
+                    "failure",
+                    &json!({
+                        "acp.turns": 2,
+                        "acp.usage": { "tokens": { "input": 1_200, "output": 300, "reasoning": 0,
+                                                   "cache_read": 0, "cache_write": 0 } },
+                    }),
+                ),
+                step(11, STAGE, 2, "step.started"),
+                acp_item(12, STAGE, 2, "s", 1, &message("Second try")),
+            ]
+        }
+
+        /// The replay joins message chunks, follows a tool call, shows the
+        /// plan and the live and terminal figures under the stage's label,
+        /// and leaves the thoughts and the escapes out. A failed attempt
+        /// is summarized; the retry's unfinished text waits for the flush.
+        #[test]
+        fn an_acp_attempt_reads_as_activity_and_a_summary() {
+            let mut state = PrettyState::default();
+            let text = pretty(&attempt(), &mut state);
+            insta::assert_snapshot!(text, @r"
+                04:43:03 💬 work
+                            I will run the tests.
+
+                04:43:04    ⚙ work: Run cargo test
+                04:43:05    ✗ work: Run cargo test
+                04:43:06    ☰ work: plan 1/2
+                04:43:06        [x] Read
+                04:43:06        [>] Fix
+                04:43:07    ↳ work: $0.25 · context 1.5k / 200.0k (1%)
+                04:43:09 💬 work
+                            It broke.
+
+                04:43:09    ∑ work: 2 turns · 1.2k in / 300 out · $0.25 · context 1.5k / 200.0k (1%)
+                ");
+            assert!(!text.contains("hidden"), "{text}");
+            assert!(!text.contains('\u{1b}'), "{text:?}");
+            assert!(!text.contains("Second try"), "{text}");
+
+            let styles = Styles::new(false);
+            let flushed = finish_pretty(&mut state, &styles).expect("the buffered text");
+            assert!(flushed.contains("Second try"), "{flushed}");
+            assert_eq!(finish_pretty(&mut state, &styles), None);
+        }
+
+        /// A replay that starts mid-attempt (`--tail`, `--since`, a follow
+        /// cursor) shows what it sees; the run's finish flushes the rest.
+        #[test]
+        fn a_replay_from_a_mid_attempt_cursor_is_usable() {
+            let items = attempt();
+            let mut state = PrettyState::default();
+            let text = pretty(&items[5..9], &mut state);
+            assert!(text.contains("\u{2717} work: tool"), "{text}");
+            assert!(text.contains("plan 1/2"), "{text}");
+            assert!(!text.contains("It broke."), "{text}");
+
+            let run_finished = petri(
+                13,
+                json!({
+                    "origin": "external", "context": {},
+                    "record": {"seq": 9, "body": {"event": "run.finished", "status": "failed"}}
+                }),
+            );
+            let text = pretty(&[run_finished], &mut state);
+            assert!(text.contains("It broke."), "{text}");
+        }
+
+        /// Raw output is the recorded item, thoughts included, whatever
+        /// the pretty printer has seen.
+        #[test]
+        fn raw_output_keeps_every_acp_record() {
+            let thought = &attempt()[3];
+            let before = raw_line(thought).unwrap();
+            let mut out = Vec::new();
+            let mut state = PrettyState::default();
+            write_item(&mut out, thought, false, &Styles::new(false), &mut state).unwrap();
+            let line = String::from_utf8(out).unwrap();
+            assert_eq!(line.trim_end(), before);
+            assert!(line.contains("hidden"), "{line}");
+        }
+
+        /// An agent that reported nothing usable gets no figures.
+        #[test]
+        fn a_sparse_attempt_shows_no_figures() {
+            let mut state = PrettyState::default();
+            let text = pretty(
+                &[
+                    acp_item(
+                        1,
+                        STAGE,
+                        1,
+                        "s",
+                        1,
+                        &json!({
+                            "sessionUpdate": "usage_update", "used": 5,
+                            "cost": { "amount": 1, "currency": "EUR" },
+                        }),
+                    ),
+                    finished(
+                        2,
+                        STAGE,
+                        1,
+                        "success",
+                        &json!({
+                            "acp.usage": { "tokens": { "input": 0, "output": 0, "reasoning": 0,
+                                                       "cache_read": 0, "cache_write": 0 } },
+                        }),
+                    ),
+                ],
+                &mut state,
+            );
+            assert_eq!(text, "");
         }
     }
 }

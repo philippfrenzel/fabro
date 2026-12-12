@@ -45,6 +45,13 @@
 //! nothing but latency, because the next signal or the startup pass
 //! ([`Projector::startup_pass`]) folds everything the view still trails.
 //!
+//! # A view an earlier fold wrote
+//!
+//! A stored view names the version of the fold that wrote it. A pass that
+//! finds an older one refreshes it from the run's stored stream before
+//! anything else, without adding to the stream or moving a position
+//! (`refresh`).
+//!
 //! # A torn tail
 //!
 //! A record the store holds that Petri cannot read (a gap in a log, a line
@@ -55,6 +62,7 @@
 
 mod cache;
 pub(crate) mod order;
+mod refresh;
 mod signalling;
 pub(crate) mod stream;
 
@@ -492,6 +500,14 @@ impl Projector {
     /// positions the cache's view holds, fold it, and write the view.
     async fn pass(&self, run_id: RunId, run: &mut RunCache) -> Result<PassReport, ProjectError> {
         let key = RunKey::new(run_id.to_string());
+        // A view an earlier fold wrote is brought up to date first, so a
+        // run with nothing new to fold is refreshed too. The refresh
+        // replays a whole stream and is rare, so its future is boxed and a
+        // pass stays the size it was without it.
+        if !Box::pin(self.refresh_view(run_id, run)).await? {
+            debug!(run_id = %run_id, "the stored view moved during its refresh; running the pass again");
+            return Ok(PassReport::contended(run_id, 0));
+        }
         if self.at_head(run_id, &run.view).await? {
             return Ok(PassReport::skipped(run_id, &run.view));
         }

@@ -27,8 +27,18 @@ base.ts
 common.ts
 configuration.ts
 index.ts
+models/acp-activity-kind.ts
+models/acp-activity.ts
 models/acp-agent-list.ts
 models/acp-agent-status.ts
+models/acp-context-window.ts
+models/acp-plan-entry-priority.ts
+models/acp-plan-entry-status.ts
+models/acp-plan-entry.ts
+models/acp-tool-call.ts
+models/acp-tool-content-kind.ts
+models/acp-tool-content.ts
+models/acp-tool-status.ts
 models/agent-error-data.ts
 models/agent-error-kind.ts
 models/agent-event-props.ts
@@ -516,6 +526,7 @@ models/slack-integration-settings.ts
 models/speed.ts
 models/ssh-access-request.ts
 models/ssh-access-response.ts
+models/stage-acp-projection.ts
 models/stage-completion.ts
 models/stage-context-window-unavailable-reason.ts
 models/stage-context-window.ts

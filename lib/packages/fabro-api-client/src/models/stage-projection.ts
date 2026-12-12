@@ -30,6 +30,9 @@ import type { ParallelBranchResult } from './parallel-branch-result';
 import type { PermissionLevel } from './permission-level';
 // May contain unused imports in some cases
 // @ts-ignore
+import type { StageAcpProjection } from './stage-acp-projection';
+// May contain unused imports in some cases
+// @ts-ignore
 import type { StageCompletion } from './stage-completion';
 // May contain unused imports in some cases
 // @ts-ignore
@@ -120,6 +123,7 @@ export interface StageProjection {
      */
     'usage_by_model'?: Array<ModelUsage>;
     'agent'?: AgentSessionProjection | null;
+    'acp'?: StageAcpProjection | null;
     /**
      * Lifecycle state of the stage projection.
      */

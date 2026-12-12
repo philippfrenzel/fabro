@@ -1,18 +1,24 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::TryFrom;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use fabro_types::{INITIAL_SUBAGENT_GENERATION, LlmOutputKind, StageOutcome, format_cost};
+use fabro_types::{
+    AcpContextWindow, AcpPlanEntry, INITIAL_SUBAGENT_GENERATION, LlmOutputKind, StageOutcome,
+    format_cost,
+};
 use indicatif::ProgressBar;
 
 use super::event::ProgressUsage;
 use super::renderer::ProgressRenderer;
 use super::styles;
+use crate::commands::run::acp_observer;
 use crate::commands::run::stage_presentation::StagePresentation;
 use crate::shared::{format_duration_ms, format_tokens_human};
 
 const MAX_TOOL_CALLS: usize = 5;
+/// The longest line of an ACP agent's message a progress line carries.
+const ACP_MESSAGE_WIDTH: usize = 100;
 
 #[derive(Debug)]
 pub(super) enum ToolCallStatus {
@@ -56,6 +62,10 @@ pub(super) struct StageDisplay {
     pub(super) active_stages:   HashMap<String, ActiveStage>,
     pub(super) stage_counts:    HashMap<String, (u64, u64)>,
     pub(super) parallel_parent: Option<String>,
+    /// The stages an ACP agent runs. Their completion line leaves out the
+    /// turn and tool counts this display keeps: the agent's own summary
+    /// carries what it reported.
+    acp_stages:                 HashSet<String>,
     any_stage_started:          bool,
     working_directory:          Option<String>,
 }
@@ -67,6 +77,7 @@ impl StageDisplay {
             active_stages: HashMap::new(),
             stage_counts: HashMap::new(),
             parallel_parent: None,
+            acp_stages: HashSet::new(),
             any_stage_started: false,
             working_directory: None,
         }
@@ -99,6 +110,7 @@ impl StageDisplay {
         script: Option<&str>,
     ) {
         self.stage_counts.insert(node_id.to_string(), (0, 0));
+        self.acp_stages.remove(node_id);
         let display_name = match script {
             Some(script) => format!(
                 "{name} {}",
@@ -149,7 +161,7 @@ impl StageDisplay {
             .and_then(ProgressUsage::display_cost)
             .map(|cost| format!("{}   ", format_cost(cost)))
             .unwrap_or_default();
-        let stats_str = if self.verbose {
+        let stats_str = if self.verbose && !self.acp_stages.contains(node_id) {
             let (turn_count, tool_call_count) =
                 self.stage_counts.get(node_id).copied().unwrap_or((0, 0));
             let total_tokens = usage.map_or(0, ProgressUsage::total_tokens);
@@ -403,6 +415,102 @@ impl StageDisplay {
                 .bar
                 .finish_with_message(format!("{glyph} {}", entry.display_name));
         }
+    }
+
+    pub(super) fn on_acp_stage(&mut self, stage_node_id: &str) {
+        self.acp_stages.insert(stage_node_id.to_string());
+    }
+
+    /// An ACP agent's message: its first line, or every line when verbose.
+    pub(super) fn on_acp_message(
+        &self,
+        renderer: &ProgressRenderer,
+        stage_node_id: &str,
+        text: &str,
+    ) {
+        let mut lines = text.lines().filter(|line| !line.trim().is_empty());
+        if self.verbose {
+            for line in lines {
+                self.insert_info_line_for_stage(renderer, stage_node_id, line.trim_end());
+            }
+        } else if let Some(first) = lines.next() {
+            let line = styles::truncate(first, ACP_MESSAGE_WIDTH);
+            self.insert_info_line_for_stage(renderer, stage_node_id, &line);
+        }
+    }
+
+    /// A finished ACP tool call on a renderer without live bars. A terminal
+    /// shows it on the call's own bar.
+    pub(super) fn on_acp_tool_completed(renderer: &ProgressRenderer, title: &str, failed: bool) {
+        if renderer.is_tty() {
+            return;
+        }
+        let glyph = if failed {
+            styles::red_cross(renderer.styles())
+        } else {
+            styles::green_check(renderer.styles())
+        };
+        renderer.print_line(6, &format!("{glyph} {title}"));
+    }
+
+    /// An ACP agent's changed plan: its progress and the entry in progress,
+    /// and every entry when verbose.
+    pub(super) fn on_acp_plan(
+        &self,
+        renderer: &ProgressRenderer,
+        stage_node_id: &str,
+        entries: &[AcpPlanEntry],
+    ) {
+        if entries.is_empty() {
+            self.insert_info_line_for_stage(renderer, stage_node_id, "Plan cleared");
+            return;
+        }
+        let (done, current) = acp_observer::plan_progress(entries);
+        let mut line = format!("Plan {done}/{}", entries.len());
+        if let Some(current) = current {
+            line.push_str(" \u{b7} ");
+            line.push_str(&current.content);
+        }
+        self.insert_info_line_for_stage(renderer, stage_node_id, &line);
+        if self.verbose {
+            for entry in entries {
+                let line = format!("  {} {}", acp_observer::plan_mark(entry), entry.content);
+                self.insert_info_line_for_stage(renderer, stage_node_id, &line);
+            }
+        }
+    }
+
+    /// The live cost and context window of an ACP stage, beside its name
+    /// while it runs. A renderer without live bars waits for the summary.
+    pub(super) fn on_acp_usage(
+        &self,
+        renderer: &ProgressRenderer,
+        stage_node_id: &str,
+        cost_usd_micros: Option<u64>,
+        context: Option<AcpContextWindow>,
+    ) {
+        let Some(stage) = self.active_stages.get(stage_node_id) else {
+            return;
+        };
+        let figures = acp_observer::live_usage_text(cost_usd_micros, context);
+        if figures.is_empty() {
+            return;
+        }
+        stage.spinner.set_message(format!(
+            "{} {}",
+            stage.display_name,
+            renderer.styles().dim.apply_to(format!("[{figures}]"))
+        ));
+    }
+
+    /// What a finished ACP attempt reported.
+    pub(super) fn on_acp_summary(
+        &self,
+        renderer: &ProgressRenderer,
+        stage_node_id: &str,
+        line: &str,
+    ) {
+        self.insert_info_line_for_stage(renderer, stage_node_id, line);
     }
 
     pub(super) fn on_context_window_warning(

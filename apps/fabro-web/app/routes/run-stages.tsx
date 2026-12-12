@@ -38,6 +38,13 @@ import type {
   ThreadDnaItem,
   ThreadDnaSelection,
 } from "../components/event-debug";
+import { AcpThought } from "../components/acp-thought";
+import {
+  ACP_TOOL_STATUS_LABEL,
+  acpStageTurns,
+  hasAcpAssistantText,
+} from "../lib/acp-stage";
+import type { AcpThoughtTurn } from "../lib/acp-stage";
 import { stageIdFromPathname, stagePath } from "../lib/stage-routes";
 import { StageContext } from "../components/stage-context";
 import { StageInsightsSidebar } from "../components/stage-insights-sidebar";
@@ -116,6 +123,7 @@ import {
   type UnknownRecord,
 } from "../lib/unknown";
 import type {
+  AcpToolStatus,
   ReasoningOutput,
   RunProjection,
   RunStreamItem,
@@ -133,6 +141,8 @@ type TurnType =
   | { kind: "interrupt"; ts: string; content: string }
   | { kind: "pair_user"; ts: string; content: string }
   | { kind: "pair_system"; ts: string; content: string }
+  // An ACP agent's reasoning text. Its content is shown only on request.
+  | AcpThoughtTurn
   | {
       kind: "assistant";
       ts: string;
@@ -150,6 +160,13 @@ type TurnType =
       result: string;
       isError: boolean;
       durationMs: number;
+      /**
+       * The reported lifecycle state of an ACP agent's call. Absent on a
+       * Pebble call, which becomes a turn only once it has completed.
+       */
+      status?: AcpToolStatus;
+      /** Whether the projection cut one of the call's details. */
+      truncated?: boolean;
     }
   | {
       kind: "command";
@@ -184,6 +201,7 @@ export const EVENT_KINDS = [
   "pair_user",
   "pair_system",
   "assistant",
+  "thought",
   "tool",
   "command",
 ] as const;
@@ -196,6 +214,7 @@ const EVENT_KIND_LABEL: Record<EventKind, string> = {
   pair_user: "Human",
   pair_system: "System",
   assistant: "Agent",
+  thought: "Thought",
   tool: "Tool",
   command: "Command",
 };
@@ -433,6 +452,11 @@ export function buildPetriStageActivity(
         break;
     }
   }
+  // An ACP stage has no Pebble envelopes: its messages and thoughts are the
+  // projection's, and its outcome response only stands in when the agent's
+  // own chunks carried no answer.
+  turns.push(...acpStageTurns(stage?.acp));
+  if (hasAcpAssistantText(stage?.acp)) sawAssistantMessage = true;
   if (!sawAssistantMessage && stage?.response) {
     const tokens = stage.usage?.tokens;
     turns.push({
@@ -502,7 +526,7 @@ export type DisplayItem =
       selection: Extract<ThreadDnaSelection, { kind: "group" }>;
     };
 
-type ChatTurn = Exclude<TurnType, ToolTurn | CommandTurn>;
+type ChatTurn = Exclude<TurnType, ToolTurn | CommandTurn | AcpThoughtTurn>;
 
 // The Chat view's projection: messages stay individual turns while
 // consecutive tool turns (regardless of tool name) merge into one count.
@@ -526,7 +550,9 @@ export function buildChatItems(turns: TurnType[]): ChatItem[] {
       }
       return;
     }
-    if (turn.kind === "command") return;
+    // Chat is the conversation: a command has its own view, and a thought
+    // is shown only where the user can ask for it, in the Thread.
+    if (turn.kind === "command" || turn.kind === "thought") return;
     out.push({ kind: "turn", turn, turnIndex });
   });
   return out;
@@ -615,7 +641,8 @@ export function groupConsecutiveTools(
   }
 
   for (const { turn, index } of turns) {
-    const groupable = turn.kind === "tool" && !turn.isError;
+    // An ACP call keeps its own row: each has its own title and status.
+    const groupable = turn.kind === "tool" && !turn.isError && !turn.status;
     if (
       groupable &&
       (buf.length === 0 || buf[0].turn.toolName === turn.toolName)
@@ -783,6 +810,16 @@ export function buildThreadDnaItems(
           });
           advance(tsMs);
           break;
+        case "thought":
+          out.push({
+            category: "agent",
+            label: "agent.thought",
+            startMs: Math.max(0, tsMs - anchorMs),
+            durationMs: 0,
+            selection,
+          });
+          advance(tsMs);
+          break;
         case "assistant": {
           // turn.ts is the moment the assistant message arrived (end of
           // generation). Its bar covers the gap from the last activity to
@@ -806,7 +843,7 @@ export function buildThreadDnaItems(
           const durationMs = Math.max(0, turn.durationMs);
           out.push({
             category: "tool",
-            label: humanizeToolName(turn.toolName),
+            label: toolDisplayName(turn),
             startMs,
             durationMs,
             selection,
@@ -935,6 +972,8 @@ function turnLabel(turn: TurnType): string {
       return "System";
     case "assistant":
       return "Agent";
+    case "thought":
+      return "Thought";
     case "tool":
       return "Tool";
     case "command":
@@ -955,6 +994,7 @@ function turnTone(turn: TurnType): string {
     case "pair_system":
       return "bg-amber/15 text-amber";
     case "assistant":
+    case "thought":
       return "bg-teal-500/15 text-teal-500";
     case "tool":
     case "command":
@@ -989,6 +1029,14 @@ const TOOL_NAME_DISPLAY: Record<string, string> = {
   web_fetch: "Web Fetch",
 };
 
+/**
+ * The name a tool turn shows. An ACP call's name is the title its agent
+ * wrote, shown as written; a Pebble tool's is its identifier, humanized.
+ */
+function toolDisplayName(turn: ToolTurn): string {
+  return turn.status ? turn.toolName : humanizeToolName(turn.toolName);
+}
+
 export function humanizeToolName(raw: string): string {
   if (!raw) return "tool";
   if (TOOL_NAME_DISPLAY[raw]) return TOOL_NAME_DISPLAY[raw];
@@ -1020,8 +1068,11 @@ export function turnSummary(turn: TurnType): string {
       }
       return "Model response contained no text";
     }
+    // The row names the thought without showing it.
+    case "thought":
+      return "Agent thought";
     case "tool":
-      return humanizeToolName(turn.toolName);
+      return toolDisplayName(turn);
     case "command":
       return oneLine(turn.script) || (turn.running ? "running…" : "");
   }
@@ -1049,6 +1100,7 @@ export function turnMetric(turn: TurnType): string | null {
     case "system":
     case "pair_user":
     case "pair_system":
+    case "thought":
       return null;
   }
 }
@@ -1066,8 +1118,11 @@ export function searchableText(turn: TurnType): string {
       const content = nonBlankAssistantContent(turn);
       return content ?? turnSummary(turn);
     }
+    // A collapsed thought is not findable by its text.
+    case "thought":
+      return turnSummary(turn);
     case "tool":
-      return `${humanizeToolName(turn.toolName)} ${turn.toolName} ${turn.input} ${turn.result}`;
+      return `${toolDisplayName(turn)} ${turn.toolName} ${turn.input} ${turn.result}`;
     case "command":
       return turn.script;
   }
@@ -1098,6 +1153,12 @@ function EventRow({
           Error
         </span>
       )}
+      {turn.kind === "tool" &&
+        (turn.status === "pending" || turn.status === "running") && (
+          <span className="rounded bg-overlay-strong px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-2">
+            {ACP_TOOL_STATUS_LABEL[turn.status]}
+          </span>
+        )}
       {MetricIcon && <MetricIcon className="size-3" aria-hidden="true" />}
       {metric ?? ""}
     </span>
@@ -1295,6 +1356,12 @@ export function EventDetails({
         </DetailField>
       )}
 
+      {turn.kind === "thought" && (
+        <DetailField label="Thought">
+          <AcpThought text={turn.content} />
+        </DetailField>
+      )}
+
       {turn.kind === "assistant" && (
         <>
           <DetailField label="Content">
@@ -1345,16 +1412,40 @@ export function EventDetails({
         <>
           {!hideMeta && (
             <DetailField label="Tool" mono>
-              {humanizeToolName(turn.toolName)}{" "}
-              <span className="text-fg-muted">({turn.toolName})</span>
+              {toolDisplayName(turn)}
+              {!turn.status && (
+                <>
+                  {" "}
+                  <span className="text-fg-muted">({turn.toolName})</span>
+                </>
+              )}
             </DetailField>
           )}
-          <DetailField label="Input">
-            <JsonBlock value={turn.input} />
-          </DetailField>
-          <DetailField label={turn.isError ? "Error" : "Result"}>
-            <JsonBlock value={turn.result} />
-          </DetailField>
+          {turn.status && (
+            <DetailField label="Status" mono>
+              {ACP_TOOL_STATUS_LABEL[turn.status]}
+            </DetailField>
+          )}
+          {/*
+            An ACP agent reports what it chooses to: a call with no input or
+            no output yet shows only the details it supplied.
+          */}
+          {(!turn.status || turn.input) && (
+            <DetailField label="Input">
+              <JsonBlock value={turn.input} />
+            </DetailField>
+          )}
+          {(!turn.status || turn.result) && (
+            <DetailField label={turn.isError ? "Error" : "Result"}>
+              <JsonBlock value={turn.result} />
+            </DetailField>
+          )}
+          {turn.truncated && (
+            <p className="text-xs text-fg-muted">
+              Long details are shortened here. The run&apos;s events hold the
+              full record.
+            </p>
+          )}
         </>
       )}
 

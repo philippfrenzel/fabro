@@ -20,7 +20,11 @@ use tracing::debug;
 
 use super::model::{model_ref, usage_of};
 use super::sandbox::{provider_kind, sandbox_instance, sandbox_plan_of};
-use super::{FiringKey, RunView, StageRef, is_shown, node_meta_kind, stage_label, visit_of};
+use super::{
+    FiringKey, RunView, StageRef, acp as projection_acp, is_shown, node_meta_kind, stage_label,
+    visit_of,
+};
+use crate::acp;
 
 impl RunView {
     pub(super) fn fold_engine(&mut self, engine: &Event, event: &RunEvent, at: DateTime<Utc>) {
@@ -40,6 +44,9 @@ impl RunView {
                 }
             }
             Event::StepStarted { attempt, .. } => {
+                if attempt.raw() > 1 {
+                    self.start_acp_attempt(execution, event, u64::from(attempt.raw()));
+                }
                 if let Some(stage) = self.stage_of(execution, event.subject.as_ref()) {
                     if attempt.raw() > 1 {
                         stage.clear_live_timing();
@@ -427,6 +434,8 @@ fn apply_metrics(stage: &mut StageProjection, metrics: &Metrics) {
         apply_agent_usage(stage, metrics, root);
     } else if let Some(usage) = usage_of(custom.get("prompt.usage")) {
         stage.usage = usage;
+    } else if let Some(reported) = acp::stage_metrics(custom) {
+        projection_acp::apply_metrics(stage, &reported);
     }
 }
 

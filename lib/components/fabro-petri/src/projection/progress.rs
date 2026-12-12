@@ -1,8 +1,9 @@
 //! A step's progress records folded into its stage: a command's log lines,
 //! the payloads the Attractor steps emit (the prompt and its completion,
 //! the fallback plan, the tools a session was offered, a parallel branch's
-//! start), Pebble's coding-agent envelope, and a gate's question (VIEWS.md
-//! "Agent activity", "Questions").
+//! start), Pebble's coding-agent envelope, an ACP agent's envelope (folded
+//! in `acp.rs`), and a gate's question (VIEWS.md "Agent activity",
+//! "Questions").
 
 use chrono::{DateTime, Utc};
 use fabro_types::{
@@ -21,6 +22,7 @@ use tracing::debug;
 
 use super::model::{model_ref, split_model};
 use super::{FiringKey, RunView, apply_status};
+use crate::acp;
 use crate::interview::question_type;
 
 impl RunView {
@@ -45,6 +47,12 @@ impl RunView {
             StepEvent::Custom(payload) => {
                 if let Some(parsed) = event.parsed() {
                     self.fold_parsed(execution, event, parsed, at);
+                    return;
+                }
+                // An ACP agent's exchange, through the decoder the other
+                // readers of the envelope share.
+                if let Some(envelope) = acp::decode(payload) {
+                    self.fold_acp(execution, event, &envelope, at);
                     return;
                 }
                 let progress = match Progress::deserialize(payload) {

@@ -38,6 +38,26 @@ pub fn sanitize_display_label(label: &str) -> String {
     }
 }
 
+/// Make multi-line text that came from a model or an agent safe to print in
+/// a terminal, keeping its line breaks.
+///
+/// Like [`sanitize_display_label`] it strips ANSI escape sequences and
+/// removes control and bidi-reordering characters, but a line feed stays a
+/// line break, a tab becomes a space, and nothing is trimmed or elided:
+/// the caller decides how much of the text to show.
+#[must_use]
+pub fn sanitize_display_text(text: &str) -> String {
+    strip_ansi_codes(text)
+        .chars()
+        .filter_map(|ch| match ch {
+            '\n' => Some('\n'),
+            '\t' => Some(' '),
+            ch if ch.is_control() || is_bidi_control(ch) => None,
+            ch => Some(ch),
+        })
+        .collect()
+}
+
 /// Strip markdown heading prefixes and `Plan:` prefix from a goal string.
 ///
 /// Takes the first line, removes all leading `#` characters, then strips
@@ -51,6 +71,18 @@ pub fn strip_goal_decoration(goal: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sanitize_display_text_keeps_lines_and_drops_what_moves_the_cursor() {
+        assert_eq!(
+            sanitize_display_text("\u{1b}[31mone\u{1b}[0m\r\n\ttwo\u{7}\u{202e}\n"),
+            "one\n two\n"
+        );
+        assert_eq!(sanitize_display_text("  kept  as is  "), "  kept  as is  ");
+        // A sequence the ANSI stripper does not know loses its escape and
+        // is left as inert text.
+        assert_eq!(sanitize_display_text("\u{1b}]0;title\u{7}x"), "]0;titlex");
+    }
 
     #[test]
     fn sanitize_display_label_removes_ansi_and_control_characters() {

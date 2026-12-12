@@ -336,7 +336,7 @@ export const RunInternalsApiAxiosParamCreator = function (configuration?: Config
             };
         },
         /**
-         * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.
+         * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.  A stage run by an ACP agent (Claude Code, Codex, Antigravity) answers with what that agent reported: `input_tokens` and `context_window_tokens`, and `usage_percent` only when the reported size is positive. `provider`, `model`, `count_method`, `generated_at` and `event_seq` are null and `breakdown` is empty, because the agent supplies none of them. `staleness` is `live` while the stage runs and `stored` once it is terminal.
          * @summary Get Stage Context Window
          * @param {string} id Unique run identifier (ULID).
          * @param {string} stageId Identifier of a stage within a run\&#39;s workflow graph, serialized as &#x60;node_id@visit&#x60;.
@@ -1208,7 +1208,7 @@ export const RunInternalsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.
+         * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.  A stage run by an ACP agent (Claude Code, Codex, Antigravity) answers with what that agent reported: `input_tokens` and `context_window_tokens`, and `usage_percent` only when the reported size is positive. `provider`, `model`, `count_method`, `generated_at` and `event_seq` are null and `breakdown` is empty, because the agent supplies none of them. `staleness` is `live` while the stage runs and `stored` once it is terminal.
          * @summary Get Stage Context Window
          * @param {string} id Unique run identifier (ULID).
          * @param {string} stageId Identifier of a stage within a run\&#39;s workflow graph, serialized as &#x60;node_id@visit&#x60;.
@@ -1525,7 +1525,7 @@ export const RunInternalsApiFactory = function (configuration?: Configuration, b
             return localVarFp.getRunStageCommandLog(id, stageId, offset, limit, options).then((request) => request(axios, basePath));
         },
         /**
-         * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.
+         * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.  A stage run by an ACP agent (Claude Code, Codex, Antigravity) answers with what that agent reported: `input_tokens` and `context_window_tokens`, and `usage_percent` only when the reported size is positive. `provider`, `model`, `count_method`, `generated_at` and `event_seq` are null and `breakdown` is empty, because the agent supplies none of them. `staleness` is `live` while the stage runs and `stored` once it is terminal.
          * @summary Get Stage Context Window
          * @param {string} id Unique run identifier (ULID).
          * @param {string} stageId Identifier of a stage within a run\&#39;s workflow graph, serialized as &#x60;node_id@visit&#x60;.
@@ -1795,7 +1795,7 @@ export class RunInternalsApi extends BaseAPI {
     }
 
     /**
-     * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.
+     * Returns the latest best-effort model-visible context-window usage snapshot for an agent stage. Known stages without applicable or observed data return `available: false`; missing runs or stages return 404.  A stage run by an ACP agent (Claude Code, Codex, Antigravity) answers with what that agent reported: `input_tokens` and `context_window_tokens`, and `usage_percent` only when the reported size is positive. `provider`, `model`, `count_method`, `generated_at` and `event_seq` are null and `breakdown` is empty, because the agent supplies none of them. `staleness` is `live` while the stage runs and `stored` once it is terminal.
      * @summary Get Stage Context Window
      * @param {string} id Unique run identifier (ULID).
      * @param {string} stageId Identifier of a stage within a run\&#39;s workflow graph, serialized as &#x60;node_id@visit&#x60;.

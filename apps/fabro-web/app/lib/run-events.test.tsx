@@ -4,7 +4,7 @@ import { unstable_serialize, type Key } from "swr";
 import { loadPetriFixture } from "./petri-fixtures";
 import { streamItemName } from "./petri-stream";
 import { queryKeysForStreamItem, subscribeToRunEvents } from "./run-events";
-import { makePetriItem, makePlatformItem } from "./test-utils";
+import { makeAcpItem, makePetriItem, makePlatformItem } from "./test-utils";
 import {
   createCrossTabSseCoordinator,
   type BroadcastChannelLike,
@@ -67,6 +67,39 @@ describe("queryKeysForStreamItem", () => {
       queryKeys.runs.stageEvents(runId, "merge@1"),
       queryKeys.runs.stageContextWindow(runId, "merge@1"),
     ]);
+  });
+
+  test("an ACP update refreshes the state, the usage and its stage keys", () => {
+    const item = makeAcpItem(7, "2026-12-12T10:00:00Z", { name: "code", visit: 1 }, {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "hi" },
+    });
+    expect(queryKeysForStreamItem(runId, item)).toEqual({
+      keys: [
+        queryKeys.runs.state(runId),
+        queryKeys.runs.usage(runId),
+        queryKeys.runs.stream(runId),
+        queryKeys.runs.stageEvents(runId, "code@1"),
+        queryKeys.runs.stageContextWindow(runId, "code@1"),
+      ],
+      immediate: false,
+    });
+  });
+
+  test("an attempt's start refreshes what a retry clears from its stage", () => {
+    const item = makePetriItem(8, { event: "step.started", firing: 1, attempt: 2 }, {
+      stage: { name: "code", visit: 1 },
+    });
+    expect(queryKeysForStreamItem(runId, item)).toEqual({
+      keys: [
+        queryKeys.runs.state(runId),
+        queryKeys.runs.usage(runId),
+        queryKeys.runs.stream(runId),
+        queryKeys.runs.stageEvents(runId, "code@1"),
+        queryKeys.runs.stageContextWindow(runId, "code@1"),
+      ],
+      immediate: false,
+    });
   });
 
   test("a platform notice refreshes the run summary; the terminal lifecycle record is immediate", () => {
