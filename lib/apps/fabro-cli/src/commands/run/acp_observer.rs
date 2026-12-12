@@ -204,7 +204,8 @@ struct ToolState {
 /// What the observer keeps for one firing's current attempt.
 struct Attempt {
     stage:    AcpStage,
-    attempt:  u64,
+    /// The attempt's number within its firing, from 1.
+    number:   u64,
     /// The last sequence seen per ACP session.
     sessions: HashMap<String, u64>,
     /// The session whose assistant text is buffered, and the text.
@@ -217,10 +218,10 @@ struct Attempt {
 }
 
 impl Attempt {
-    fn new(stage: AcpStage, attempt: u64) -> Self {
+    fn new(stage: AcpStage, number: u64) -> Self {
         Self {
             stage,
-            attempt,
+            number,
             sessions: HashMap::new(),
             text: None,
             tools: HashMap::new(),
@@ -298,7 +299,7 @@ impl AcpObserver {
             "step.started" => {
                 let attempt = attempt_of(item).unwrap_or(1);
                 if let Some(state) = self.attempts.get_mut(&key)
-                    && attempt > state.attempt
+                    && attempt > state.number
                 {
                     state.flush(&mut notices);
                     *state = Attempt::new(state.stage.clone(), attempt);
@@ -348,10 +349,10 @@ impl AcpObserver {
             .attempts
             .entry(key)
             .or_insert_with(|| Attempt::new(stage_of(item), attempt));
-        if attempt < state.attempt {
+        if attempt < state.number {
             return;
         }
-        if attempt > state.attempt {
+        if attempt > state.number {
             state.flush(notices);
             *state = Attempt::new(state.stage.clone(), attempt);
         }
@@ -460,7 +461,7 @@ impl AcpObserver {
             .attempts
             .entry(key)
             .or_insert_with(|| Attempt::new(stage_of(item), attempt));
-        if attempt < state.attempt {
+        if attempt < state.number {
             return;
         }
         state.flush(notices);
