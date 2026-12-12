@@ -30,7 +30,7 @@ digraph AgentSkills {
 
     // Also removes a tasks/triage.md left over from an earlier, merged run, so the
     // triage record of this run can never be a stale one.
-    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md; D=$HOME/.agent-skills; if [ ! -f $D/skills/using-agent-skills/SKILL.md ]; then rm -rf $D; git init -q $D; cd $D; git fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git 57d90c8b288b6d87787e6451f24af6e095ef4488; git checkout -q FETCH_HEAD; fi; ls $D/skills | wc -l"]
+    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md; PIN=57d90c8b288b6d87787e6451f24af6e095ef4488; D=\"${HOME:?HOME must be set}/.agent-skills\"; if [ ! -f \"$D/skills/using-agent-skills/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; ls \"$D/skills\" | wc -l"]
 
     // TRIAGE: classify the task (route, risk, build skills) and let the human accept or
     // override. `route` records an override in tasks/triage.md and picks the lane, so the

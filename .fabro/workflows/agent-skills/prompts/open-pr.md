@@ -43,7 +43,7 @@ python3 - <<'PY'
 import json, os, re, subprocess, urllib.request, urllib.error
 def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout.strip()
 token = os.environ.get("GITHUB_TOKEN", "")
-repo = re.sub(r"^https://[^/]*github\.com/|\.git$", "", sh("git", "remote", "get-url", "origin"))
+repo = re.sub(r"^(?:https?://[^/]*|ssh://git@|git@)github\.com[:/]|\.git$", "", sh("git", "remote", "get-url", "origin"))
 head = sh("git", "branch", "--show-current")
 # The sandbox holds the run branch and, as a second local branch, the branch the run
 # started from: that one is the base. With several candidates take the one with the fewest
@@ -60,8 +60,12 @@ def call(method, path, data):
         headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req) as r: return r.status, json.load(r)
-    except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b"{}"
+        try: return e.code, json.loads(raw)
+        except ValueError: return e.code, {"raw": raw.decode("utf-8", "replace")[:200]}
 if not token: print("PR_RESULT: no GITHUB_TOKEN in this stage"); raise SystemExit(0)
+if not re.fullmatch(r"[^/\s:]+/[^/\s:]+", repo): print("PR_RESULT: non-GitHub origin", repo); raise SystemExit(0)
 code, out = call("POST", "pulls", {"title": subject[:72], "head": head, "base": base, "body": body, "draft": True})
 if code == 201: print("PR_RESULT: created", out["html_url"], "base", base)
 else:

@@ -13,7 +13,7 @@ Read `tasks/triage.md` if it exists: a triage step has recorded the `Risk` of th
 When the goal refers to an issue of this repository (for example "issue #12", "#12" or an issue URL), that issue is the requirement for this run. Fetch it before anything else — `gh` is not installed, use the API with the token in `$GITHUB_TOKEN`:
 
 ```bash
-REPO=$(git remote get-url origin | sed -E 's#^https://github.com/##; s#\.git$##')
+REPO=$(git remote get-url origin | sed -E 's#^(https?://([^/@]+@)?|ssh://git@|git@)github\.com[:/]##; s#\.git$##')
 curl -sf -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/issues/<number>"
 curl -sf -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/issues/<number>/comments"
 ```

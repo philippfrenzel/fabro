@@ -5,20 +5,20 @@
 # (2026-12-11-triage-routing-design.md) requires is present and Fabro validates the graph.
 set -u
 P="${1:?package dir}"; G="$P/workflow.fabro"; FAIL=0
-FABRO="${FABRO:-$HOME/.fabro/bin/fabro}"
+FABRO="${FABRO:-$(command -v fabro 2>/dev/null || echo "$HOME/.fabro/bin/fabro")}"
 
 # need <file> <extended-regex> <description>: one rule; prints MISSING on failure.
 need() { grep -Eq -- "$2" "$1" 2>/dev/null || { echo "MISSING: $3"; FAIL=1; }; }
 # forbid <file> <regex> <description>: the pattern must not occur.
-forbid() { if grep -Eq -- "$2" "$1" 2>/dev/null; then echo "MISSING: $3"; FAIL=1; fi; }
+forbid() { if grep -Eq -- "$2" "$1" 2>/dev/null; then echo "FORBIDDEN: $3"; FAIL=1; fi; }
 
 for n in triage triage_gate route reproduce; do need "$G" "^\s*$n\s*\[" "node $n"; done
 # This copy runs every stage on subscription CLI agents (ACP) instead of the
 # original model_stylesheet; check that instead of the `.triage` style class.
 need "$G" 'backend="acp"' 'graph backend acp'
 need "$G" 'acp\.command="claude-agent-acp"' 'graph default agent claude-agent-acp'
-need "$G" '^\s*plan\s*\[acp\.command="codex-acp"' 'plan runs on codex-acp'
-need "$G" '^\s*review\s*\[acp\.command="agy acp"' 'review runs on agy acp'
+for n in spec plan; do need "$G" "^\s*$n\s*\[acp\.command=\"codex-acp\"" "$n runs on codex-acp"; done
+for n in review code_reviewer security_auditor test_engineer decision; do need "$G" "^\s*$n\s*\[acp\.command=\"agy acp\"" "$n runs on agy acp"; done
 need "$G" 'setup\s*->\s*triage' 'edge setup -> triage'
 need "$G" 'triage\s*->\s*triage_gate' 'edge triage -> triage_gate'
 for k in A F B K; do need "$G" "triage_gate\s*->\s*route\s*\[label=\"\[$k\]" "gate option [$k] -> route"; done

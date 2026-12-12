@@ -14,7 +14,7 @@ You decide which route this run takes and which build skills apply. A human conf
 - If the goal names a GitHub issue of this repository ("issue #12", "#12", an issue URL), fetch it (`gh` is not installed):
 
   ```bash
-  REPO=$(git remote get-url origin | sed -E 's#^https://github.com/##; s#\.git$##')
+  REPO=$(git remote get-url origin | sed -E 's#^(https?://([^/@]+@)?|ssh://git@|git@)github\.com[:/]##; s#\.git$##')
   curl -sf -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/issues/<number>"
   ```
 
