@@ -1173,10 +1173,11 @@ pub(crate) mod tests {
         }
     }
 
-    /// An ACP stage and a Pebble stage interleaved in one run: folding the
-    /// saved order one item at a time, with the view stored and reloaded
-    /// between items, gives the view a single pass from scratch gives, and
-    /// neither backend's activity reaches the other's stage.
+    /// An ACP stage and a Pebble stage interleaved in one run, through the
+    /// ACP attempt's failure and its retry: folding the saved order one
+    /// item at a time, with the view stored and reloaded between items,
+    /// gives the view a single pass from scratch gives, and neither
+    /// backend's activity reaches the other's stage.
     #[test]
     fn an_incremental_fold_equals_a_full_replay() {
         let acp = (1, 4);
@@ -1196,7 +1197,36 @@ pub(crate) mod tests {
                 "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
             }))),
             acp_event(acp, 1, 3_007, &chunk("s", 6, "agent_message_chunk", "swer")),
+            acp_event(acp, 1, 3_008, &plan(7, &json!([{ "content": "Read" }]))),
+            acp_event(acp, 1, 3_009, &usage_update(8, &json!({
+                "used": 1_500, "size": 200_000,
+                "cost": { "amount": 0.25, "currency": "USD" },
+            }))),
+            step_finished(acp, 1, 3_500, acp_outcome(
+                Status::Failure(FailureInfo::new("the agent exited")),
+                2,
+                &Usage {
+                    tokens: tokens(),
+                    cost:   None,
+                },
+            )),
+            step_started(acp, 2, 4_000),
+            acp_event(acp, 1, 4_001, &chunk("s", 9, "agent_message_chunk", "late")),
+            acp_event(acp, 2, 4_002, &chunk("s", 1, "agent_message_chunk", "again")),
+            acp_event(acp, 2, 4_003, &usage_update(2, &json!({ "used": 10, "size": 200_000 }))),
         ];
+        // Before the retry: the failed attempt's evidence, live figures
+        // settled by its terminal metrics.
+        let mut failed = view_with_stages(&[acp, pebble]);
+        fold_all(&mut failed, &events[..13]);
+        let before = stage(&failed);
+        let reported_acp = before.acp.expect("the failed attempt's evidence");
+        assert_eq!(reported_acp.plan.len(), 1);
+        assert_eq!(reported_acp.turns, Some(2));
+        assert_eq!(reported_acp.context.map(|window| window.used), Some(1_500));
+        assert_eq!(before.usage.tokens, tokens());
+        assert_eq!(before.usage.cost, reported(250_000));
+
         let mut whole = view_with_stages(&[acp, pebble]);
         fold_all(&mut whole, &events);
 
@@ -1219,11 +1249,13 @@ pub(crate) mod tests {
         let acp_stage = stage("build@1");
         let pebble_stage = stage("build/e1@1");
         assert!(acp_stage.agent.is_none());
-        assert_eq!(
-            acp_stage.acp.as_ref().map(|acp| acp.activity.len()),
-            Some(4),
-            "a thought, a tool, and the message either side of its update"
-        );
+        // After the retry: only the second attempt's evidence.
+        let retried = acp_stage.acp.as_ref().expect("the retry's evidence");
+        assert_eq!(retried.message_text().as_deref(), Some("again"));
+        assert!(retried.plan.is_empty());
+        assert_eq!(retried.turns, None);
+        assert_eq!(retried.context.map(|window| window.used), Some(10));
+        assert_eq!(acp_stage.usage, Usage::default());
         assert!(pebble_stage.acp.is_none());
         assert!(pebble_stage.agent.is_some());
     }
