@@ -2,6 +2,23 @@
 source: lib/components/fabro-dot/src/tests.rs
 expression: report
 ---
+.fabro/workflows/agent-skills/workflow.fabro: AgentSkills nodes=24 edges=47
+  goal-inline
+  file:prompt:prompts/triage.md@triage
+  file:prompt:prompts/route.md@route
+  file:prompt:prompts/reproduce.md@reproduce
+  file:prompt:prompts/spec.md@spec
+  file:prompt:prompts/plan.md@plan
+  file:prompt:prompts/interview.md@interview
+  file:prompt:prompts/build.md@build
+  file:prompt:prompts/verify.md@verify
+  file:prompt:prompts/review.md@review
+  file:prompt:prompts/fix.md@fix
+  file:prompt:prompts/persona-code-reviewer.md@code_reviewer
+  file:prompt:prompts/persona-security-auditor.md@security_auditor
+  file:prompt:prompts/persona-test-engineer.md@test_engineer
+  file:prompt:prompts/ship-decision.md@decision
+  file:prompt:prompts/open-pr.md@open_pr
 .fabro/workflows/card-game/workflow.fabro: CardGame nodes=20 edges=31
   goal-inline
   inline@expand_spec

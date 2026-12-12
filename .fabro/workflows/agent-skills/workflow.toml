@@ -1,0 +1,25 @@
+_version = 1
+
+[workflow]
+name = "agent-skills"
+description = "Triage -> (Spec -> Plan) -> Build -> Verify -> Review -> Ship, following addyosmani/agent-skills"
+graph = "workflow.fabro"
+
+# Fabro's own pull request creation is off: its description cannot follow a repository's
+# PR template. The "Open pull request" stage creates the draft PR instead (with both on,
+# a run produced two pull requests). `fabro pr create <run>` still works by hand.
+[run.pull_request]
+enabled = false
+draft = true
+auto_merge = false
+
+# Give stages a GitHub token limited to reading issues of the target repository,
+# so a run can take a GitHub issue as its requirement ("... for issue #12").
+[run.integrations.github.permissions]
+issues = "read"
+# The "Open pull request" stage creates the draft PR with a description that follows the
+# target repository's PR template.
+# GitHub refuses to create a pull request ("not all refs are readable") unless the token
+# can also read the repository contents.
+pull_requests = "write"
+contents = "read"

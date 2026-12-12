@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Structural check for the agent-skills workflow package with triage routing.
+# Usage: check-triage-routing.sh <package-dir>
+# Exits 0 only if every node, edge label and prompt contract the design
+# (2026-12-11-triage-routing-design.md) requires is present and Fabro validates the graph.
+set -u
+P="${1:?package dir}"; G="$P/workflow.fabro"; FAIL=0
+FABRO="${FABRO:-$(command -v fabro 2>/dev/null || echo "$HOME/.fabro/bin/fabro")}"
+
+# need <file> <extended-regex> <description>: one rule; prints MISSING on failure.
+need() { grep -Eq -- "$2" "$1" 2>/dev/null || { echo "MISSING: $3"; FAIL=1; }; }
+# forbid <file> <regex> <description>: the pattern must not occur.
+forbid() { if grep -Eq -- "$2" "$1" 2>/dev/null; then echo "FORBIDDEN: $3"; FAIL=1; fi; }
+
+for n in triage triage_gate route reproduce; do need "$G" "^\s*$n\s*\[" "node $n"; done
+# This copy runs every stage on subscription CLI agents (ACP) instead of the
+# original model_stylesheet; check that instead of the `.triage` style class.
+need "$G" 'backend="acp"' 'graph backend acp'
+need "$G" 'acp\.command="claude-agent-acp"' 'graph default agent claude-agent-acp'
+for n in spec plan; do need "$G" "^\s*$n\s*\[acp\.command=\"codex-acp\"" "$n runs on codex-acp"; done
+for n in review code_reviewer security_auditor test_engineer decision; do need "$G" "^\s*$n\s*\[acp\.command=\"agy acp\"" "$n runs on agy acp"; done
+need "$G" 'setup\s*->\s*triage' 'edge setup -> triage'
+need "$G" 'triage\s*->\s*triage_gate' 'edge triage -> triage_gate'
+for k in A F B K; do need "$G" "triage_gate\s*->\s*route\s*\[label=\"\[$k\]" "gate option [$k] -> route"; done
+need "$G" 'triage_gate\s*->\s*triage\s*\[freeform=true\]' 'gate free text -> triage'
+need "$G" 'route\s*->\s*spec\s*\[label="Feature", weight=10\]' 'edge route -> spec (Feature)'
+need "$G" 'route\s*->\s*reproduce\s*\[label="Bugfix"\]' 'edge route -> reproduce (Bugfix)'
+need "$G" 'route\s*->\s*build\s*\[label="Small"\]' 'edge route -> build (Small)'
+need "$G" 'reproduce\s*->\s*build\s*\[label="Ready"\]' 'edge reproduce -> build (Ready)'
+need "$G" 'reproduce\s*->\s*triage_gate\s*\[label="Unclear", weight=10\]' 'edge reproduce -> triage_gate (Unclear)'
+forbid "$G" 'reproduce\s*->\s*triage\s*\[' 'reproduce must not send the run back into the triage agent'
+need "$P/prompts/triage.md" 'You are not the builder' 'triage.md forbids doing the work'
+need "$P/prompts/route.md" 'Unclear from reproduce:' 'route.md never routes an unclear bug to bugfix again'
+need "$G" 'build\s*->\s*verify\s*\[label="Done", weight=10\]' 'edge build -> verify (Done)'
+need "$G" 'build\s*->\s*spec\s*\[label="Escalate"\]' 'edge build -> spec (Escalate)'
+need "$G" 'review\s*->\s*ship_gate\s*\[label="Approve small"\]' 'edge review -> ship_gate (Approve small)'
+forbid "$G" 'setup\s*->\s*spec' 'setup must no longer lead straight to spec'
+
+# Rules added after the final review (ledger: Final: fixed I1-I5).
+need "$G" 'rm -f tasks/triage\.md' 'setup removes a stale tasks/triage.md'
+need "$G" 'review\s*->\s*ship\s*\[label="Approve", weight=10\]' 'review -> ship is the safe fallback'
+need "$P/prompts/reproduce.md" 'Unclear from reproduce:' 'reproduce.md records why it is Unclear'
+need "$P/prompts/triage.md" 'read it first' 'triage.md reads an existing record before re-classifying'
+need "$P/prompts/review.md" 'the diff itself' 'review.md checks the diff for risk before Approve small'
+need "$P/prompts/route.md" 'never translate' 'route.md pins the JSON label'
+need "$P/prompts/build.md" 'never translate' 'build.md pins the JSON label'
+need "$P/prompts/plan.md" 'Escalated by build:' 'plan.md replaces todo/plan after an escalation'
+
+# Pull request stage (2026-12-11): description follows the target repo's template.
+need "$G" 'ship_gate\s*->\s*open_pr\s*\[label="\[G\]' 'ship gate Go -> open_pr'
+need "$G" 'open_pr\s*->\s*exit' 'edge open_pr -> exit'
+forbid "$G" 'ship_gate\s*->\s*exit' 'ship gate must not skip the pull request stage'
+need "$P/prompts/open-pr.md" 'pull_request_template\.md' 'open-pr.md uses the repository PR template'
+need "$P/prompts/open-pr.md" 'Fabro-Workflow agent-skills, Lauf' 'open-pr.md writes the Fabro skill evidence line'
+need "$P/workflow.toml" 'pull_requests = "write"' 'workflow.toml grants pull request write'
+need "$P/workflow.toml" '^enabled = false' 'Fabro native PR creation is off (the stage creates the PR)'
+need "$P/prompts/open-pr.md" 'rev-list' 'open-pr.md derives the base branch from the run history'
+need "$P/workflow.toml" '^contents = "read"' 'workflow.toml grants contents read (needed to create a PR)'
+
+for f in triage route reproduce; do [ -f "$P/prompts/$f.md" ] || { echo "MISSING: prompts/$f.md"; FAIL=1; }; done
+lbl() { need "$P/prompts/$1.md" "\"preferred_next_label\": \"$2\"" "prompts/$1.md emits $2"; }
+lbl route Feature; lbl route Bugfix; lbl route Small
+lbl reproduce Ready; lbl reproduce Unclear
+lbl build Done; lbl build Escalate
+lbl review 'Approve small'; lbl review Approve; lbl review Fix
+need "$P/prompts/review.md" 'Risk: none' 'review.md ties Approve small to Risk: none'
+need "$P/prompts/build.md" 'do not perform it, leave the task unchecked' 'build.md keeps the hard stop'
+for f in build fix review verify spec; do need "$P/prompts/$f.md" 'tasks/triage\.md' "prompts/$f.md reads tasks/triage.md"; done
+
+"$FABRO" validate "$G" 2>&1 | grep -q 'Validation: OK' || { echo "MISSING: fabro validate OK"; FAIL=1; }
+exit $FAIL
