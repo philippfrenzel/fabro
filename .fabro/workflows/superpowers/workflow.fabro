@@ -1,0 +1,108 @@
+// Development lifecycle following https://github.com/obra/superpowers
+//   BRAINSTORM -> WRITE PLAN -> EXECUTE (TDD) -> VERIFY -> CODE REVIEW -> FINISH BRANCH
+// An alternative to the agent-skills workflow next to it. Lanes:
+//   Design:  brainstorm -> design gate -> write plan -> plan gate -> execute
+//   Small:   brainstorm -> design gate ("build without a plan") -> execute
+//   Bug:     brainstorm -> debug (systematic-debugging, failing test) -> execute
+// All lanes meet at `execute` and go through verify, review and the finish gate.
+// The skills are installed into the sandbox by the `setup` node (pinned commit) and each
+// stage reads the skill files it is told to follow. The run's working files (design,
+// plan, questions, review, ledger) live in `.superpowers/run/`, which `setup` adds to
+// the repository's local git exclude: they guide the run but are never committed.
+digraph Superpowers {
+    // Every agent stage runs on a subscription CLI agent through the ACP backend
+    // (no API key; run with `--environment local`):
+    //   Claude Code (graph default): interview, debug, execute, verify, fix, finish, open_pr
+    //   Codex:                       brainstorm, write_plan
+    //   Antigravity:                 review (a fresh reviewer, as requesting-code-review wants)
+    graph [
+        goal="Deliver the requested change through the superpowers workflow",
+        max_node_visits=15,
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Installs the pinned skills to ~/.superpowers-skills, clears the state of an earlier
+    // run and keeps `.superpowers/` out of git through the local exclude file.
+    setup [label="Install skills", on_failure="exit", script="set -e; PIN=522986dabe61efd8bee711a6ffe30df679cf6195; D=\"${HOME:?HOME must be set}/.superpowers-skills\"; if [ ! -f \"$D/skills/using-superpowers/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/obra/superpowers.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; rm -rf .superpowers/run; mkdir -p .superpowers/run; if git rev-parse --git-dir >/dev/null 2>&1; then X=$(git rev-parse --git-path info/exclude); mkdir -p \"$(dirname \"$X\")\"; grep -qxF '.superpowers/' \"$X\" 2>/dev/null || echo '.superpowers/' >> \"$X\"; fi; ls \"$D/skills\" | wc -l"]
+
+    // BRAINSTORM: understand what is wanted and why, write the design. Bugs leave for
+    // systematic debugging instead.
+    brainstorm [acp.command="codex-acp", label="Brainstorm", class="design", prompt="@prompts/brainstorm.md", max_visits=12]
+    design_gate [shape=hexagon, label="Design: approve, answer the open questions, or send feedback (free text = feedback, brainstorms again)", max_visits=12]
+
+    // INTERVIEW loop over the open questions of the design, one per turn.
+    interview [label="Interview", class="interview", prompt="@prompts/interview.md", max_visits=60]
+    answer [shape=hexagon, label="Your answer to the question above (free text = your own answer)", max_visits=60]
+
+    // WRITE PLAN
+    write_plan [acp.command="codex-acp", label="Write plan", class="design", prompt="@prompts/write-plan.md", max_visits=8]
+    plan_gate [shape=hexagon, label="Approve the plan? (Free text = feedback, the plan is written again)", max_visits=8]
+
+    // BUG lane: root cause first, failing test committed, then execute.
+    debug [label="Systematic debugging", prompt="@prompts/debug.md", max_visits=4]
+
+    // EXECUTE, VERIFY, REVIEW, FIX
+    execute [label="Execute plan (TDD)", class="implementation", prompt="@prompts/execute.md", max_visits=6]
+    verify [label="Verify", prompt="@prompts/verify.md", max_visits=20]
+    review [acp.command="agy acp", label="Code review", prompt="@prompts/review.md", max_visits=12]
+    fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=20]
+
+    // FINISH the development branch
+    finish [label="Finish branch", prompt="@prompts/finish.md", max_visits=6]
+    finish_gate [shape=hexagon, label="How should this branch be finished?", max_visits=6]
+    open_pr [label="Open pull request", prompt="@prompts/open-pr.md", max_visits=3]
+
+    start -> setup -> brainstorm
+
+    // weight=10 marks the safe edge taken if an agent ends without a usable label.
+    brainstorm -> design_gate [label="Design", weight=10]
+    brainstorm -> debug       [label="Bug"]
+
+    design_gate -> write_plan [label="[A] Approve - write the implementation plan"]
+    design_gate -> execute    [label="[S] Approve - small change, build without a plan"]
+    design_gate -> interview  [label="[Q] Answer the open questions one by one"]
+    design_gate -> brainstorm [freeform=true]
+
+    interview -> answer     [label="Ask"]
+    interview -> brainstorm [label="Done"]
+
+    answer -> interview  [label="[A] Option A"]
+    answer -> interview  [label="[B] Option B"]
+    answer -> interview  [label="[C] Option C"]
+    answer -> interview  [label="[D] Option D"]
+    answer -> interview  [label="[S] Skip - keep the default"]
+    answer -> brainstorm [label="[E] End interview - back to brainstorming"]
+    answer -> interview  [freeform=true]
+
+    write_plan -> plan_gate
+    plan_gate -> execute    [label="[A] Approve - execute the plan"]
+    plan_gate -> write_plan [freeform=true]
+
+    // Unclear: the bug did not reproduce or is really missing behaviour; brainstorm
+    // takes it from there with the evidence in .superpowers/run/debug.md.
+    debug -> execute    [label="Ready"]
+    debug -> brainstorm [label="Unclear", weight=10]
+
+    execute -> verify
+
+    verify -> review [label="Pass"]
+    verify -> fix    [label="Fail", weight=10]
+
+    review -> finish [label="Approve"]
+    review -> fix    [label="Fix", weight=10]
+
+    fix -> verify
+
+    finish -> finish_gate
+    finish_gate -> open_pr [label="[P] Push and open a draft pull request"]
+    finish_gate -> exit    [label="[K] Keep the branch as it is, no pull request"]
+    finish_gate -> fix     [label="[F] Fix something first"]
+    finish_gate -> fix     [freeform=true]
+
+    open_pr -> exit
+}

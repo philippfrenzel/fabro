@@ -1,0 +1,21 @@
+_version = 1
+
+[workflow]
+name = "superpowers"
+description = "Brainstorm -> Write plan -> Execute (TDD) -> Verify -> Code review -> Finish branch, following obra/superpowers"
+graph = "workflow.fabro"
+
+# Same publication model as the agent-skills workflow: Fabro's own pull request creation
+# is off, and the "Open pull request" stage creates the draft PR with a description that
+# follows the target repository's PR template. `fabro pr create <run>` still works by hand.
+[run.pull_request]
+enabled = false
+draft = true
+auto_merge = false
+
+# Read issues so a run can take a GitHub issue as its requirement ("... for issue #12");
+# write pull requests (and read contents, which GitHub requires) for the draft PR.
+[run.integrations.github.permissions]
+issues = "read"
+pull_requests = "write"
+contents = "read"
