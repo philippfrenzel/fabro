@@ -198,3 +198,24 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.regex-syntax]
 opt-level = 2
+
+# Petri with the ACP session model recorded (philippfrenzel/petri branch
+# `acp-record-session-model`, Petri `main` at the locked rev plus one commit),
+# so each ACP stage names the model it ran. Drop this section once the change
+# lands upstream and the lockfile moves past it.
+[patch."https://github.com/lithoscomputer/petri.git"]
+petri-attractor-steps = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-driver = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-engine = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-execution = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-executor = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-executor-sandbox = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-frontend = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-frontend-attractor = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-frontend-fabro = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-frontend-native = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-ir = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-runtime = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-steps = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-store = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
+petri-testkit = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-record-session-model" }
