@@ -46,6 +46,36 @@ export interface AcpToolTurn {
   status: AcpToolStatus;
   /** Whether the projection cut a detail; the event stream has the rest. */
   truncated: boolean;
+  /**
+   * Set on a call that ran a subagent (Claude Code's `Agent` tool). The
+   * subagent's own tool calls are here rather than in the stage's turns.
+   */
+  subagent?: AcpSubagent;
+}
+
+/** A subagent the agent launched, with the tool calls it made. */
+export interface AcpSubagent {
+  /** The subagent type the agent asked for, e.g. `general-purpose`. */
+  agentType: string | null;
+  /** The short task description the agent gave the subagent. */
+  description: string | null;
+  /** The subagent's tool calls, in recorded order. */
+  calls: AcpToolTurn[];
+}
+
+/** Claude Code's names for the tool that runs a subagent. */
+const SUBAGENT_TOOL_NAMES = new Set(["Agent", "Task"]);
+
+function isSubagentCall(call: AcpToolCall): boolean {
+  return call.tool_name != null && SUBAGENT_TOOL_NAMES.has(call.tool_name);
+}
+
+function inputString(input: unknown, key: string): string | null {
+  if (input == null || typeof input !== "object" || Array.isArray(input)) {
+    return null;
+  }
+  const value = (input as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
 export type AcpTurn = AcpThoughtTurn | AcpAssistantTurn | AcpToolTurn;
@@ -131,14 +161,42 @@ function turnOf(entry: AcpActivity): AcpTurn | null {
   }
 }
 
-/** The stage's ACP activity as turns, in the order it was recorded. */
+/**
+ * The stage's ACP activity as turns, in the order it was recorded. A call a
+ * subagent made sits in its subagent's turn, not among the stage's turns;
+ * one whose subagent call is not in the activity stays a turn of its own.
+ */
 export function acpStageTurns(
   acp: StageAcpProjection | null | undefined,
 ): AcpTurn[] {
   const turns: AcpTurn[] = [];
+  // Subagent turns by session and call id: an id is unique per session.
+  const subagents = new Map<string, AcpSubagent>();
+  const key = (session: string, call: string) => `${session}\u0000${call}`;
   for (const entry of acp?.activity ?? []) {
     const turn = turnOf(entry);
-    if (turn) turns.push(turn);
+    if (!turn) continue;
+    const call = entry.tool_call;
+    if (turn.kind === "tool" && call) {
+      // A subagent may launch one of its own, which nests the same way.
+      if (isSubagentCall(call)) {
+        const subagent: AcpSubagent = {
+          agentType: inputString(call.raw_input, "subagent_type"),
+          description: inputString(call.raw_input, "description"),
+          calls: [],
+        };
+        turn.subagent = subagent;
+        subagents.set(key(entry.session_id, call.tool_call_id), subagent);
+      }
+      const parent = call.parent_tool_call_id
+        ? subagents.get(key(entry.session_id, call.parent_tool_call_id))
+        : undefined;
+      if (parent) {
+        parent.calls.push(turn);
+        continue;
+      }
+    }
+    turns.push(turn);
   }
   return turns;
 }

@@ -36,6 +36,14 @@ export interface AcpToolCall {
      * The agent\'s category for the tool (`read`, `edit`, `execute`, `search`, ...), as reported.
      */
     'tool_kind'?: string | null;
+    /**
+     * The agent\'s own name for the tool (`Bash`, `Read`, `Agent`, ...), from the update\'s `_meta.claudeCode.toolName`. Claude Code reports it; other agents may not. `Agent` (or the older `Task`) is a call that runs a subagent.
+     */
+    'tool_name'?: string | null;
+    /**
+     * The id of the subagent call that made this call, from the update\'s `_meta.claudeCode.parentToolUseId`; absent on a call of the main agent. The subagent call belongs to the same ACP session.
+     */
+    'parent_tool_call_id'?: string | null;
     'status': AcpToolStatus;
     'raw_input'?: any;
     'raw_output'?: any;

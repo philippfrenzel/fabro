@@ -12,12 +12,22 @@ What you start from depends on the route:
 - **bugfix** — the Reproduce stage has committed a failing test and written `tasks/plan.md` and `tasks/todo.md`. That failing test is your RED step for the first task; make it pass, then work the remaining tasks.
 - **small** — there is no spec and no plan for this run. Derive a short task list from the goal and write it to `tasks/todo.md` (`- [ ] …`, each with its acceptance criterion), replacing a `tasks/todo.md` left over from earlier work; then implement it. Ignore an existing `tasks/plan.md` on this route — it belongs to earlier work; take an issue number for `Refs #<number>` only from the goal. A test may be skipped only where nothing is testable (pure documentation or wording); say why.
 
-For each task, in dependency order:
+For each task you build yourself, in dependency order:
 1. Read the task's acceptance criteria and load the relevant context (existing code, patterns, types).
 2. Write a failing test for the expected behaviour (RED) and confirm it fails.
 3. Implement the minimum code to pass it (GREEN).
 4. Run the full test suite for regressions, then the build.
 5. Commit only the files this task touched plus its status update in `tasks/todo.md` — never `git add -A`. One commit per task.
+
+**Independent tasks run in parallel on subagents.** You have the `Agent` tool (subagent type `general-purpose`). Before the first task, sort the pending tasks into batches:
+
+- A task joins a batch only when it depends on no unfinished task and the files it will create or change are disjoint from those of every other task in the batch. Count shared files as conflicts: `tasks/todo.md`, manifests and lockfiles (`Cargo.toml`, `Cargo.lock`, `package.json`, `bun.lock`, …), generated code, snapshot files, migrations, a shared module's `mod.rs` or `index.ts`. When you cannot tell which files a task touches, it runs alone.
+- A task the high-risk rule below covers never goes to a subagent.
+- A batch has two to four tasks. Everything else runs on its own, by you, in dependency order, exactly as described above.
+
+For a batch, send one message with one `Agent` call per task, so they run at the same time. Each subagent knows nothing of this run, so its prompt must carry: the task's text and acceptance criteria, the files it may touch (and that it must touch no others), the skill files to read (`~/.agent-skills/skills/test-driven-development/SKILL.md` plus the build skills from `tasks/triage.md`), steps 1 to 3 above with the instruction to report the failing test output it saw, and these limits: run only the tests of its own task (never the full suite, another subagent is building at the same time), do not commit, do not stage, do not edit `tasks/todo.md`, do not switch branches or create worktrees, and report the files it changed, the tests it added and anything it could not do. Give each `Agent` call a `description` that names the task.
+
+When the batch is back: read each subagent's report and its changes (`git status` for new files, `git diff -- <its files>`), check that it stayed within its files and that its test really failed before it passed, fix or finish anything it left yourself, then run the full test suite and the build once. Only then commit, one commit per task with only that task's files plus its status update in `tasks/todo.md`. A subagent that touched another task's files or failed makes its task yours to finish on your own; never discard another task's work to repair it.
 
 If a test cannot be made to pass or the build breaks without an obvious fix, follow **debugging-and-error-recovery**. If a task is high-risk or cannot be undone with `git revert` (auth or permission changes, destructive data migrations, payments, deletions, deploys, anything touching secrets), follow **doubt-driven-development**, do not perform it, leave the task unchecked, and report it.
 
@@ -25,7 +35,7 @@ If a test cannot be made to pass or the build breaks without an obvious fix, fol
 
 If `tasks/plan.md` has a `Source issue: #<number>` line, end every commit message with `Refs #<number>` (never `Closes` or `Fixes` — a human decides when the issue is done).
 
-Finish with a summary: the route, the skills you followed, tasks completed, tests added, commits made, and anything skipped or left for the human.
+Finish with a summary: the route, the skills you followed, which tasks ran in parallel batches and which on their own, tasks completed, tests added, commits made, and anything skipped or left for the human.
 
 End your reply with exactly one of these JSON objects. Copy it character for character and never translate it:
 - in every case except an escalation (also when some tasks were skipped and reported): {"preferred_next_label": "Done"}
