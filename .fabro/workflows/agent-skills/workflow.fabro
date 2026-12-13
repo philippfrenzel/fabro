@@ -28,9 +28,9 @@ digraph AgentSkills {
     start [shape=Mdiamond, label="Start"]
     exit  [shape=Msquare, label="Exit"]
 
-    // Also removes a tasks/triage.md left over from an earlier, merged run, so the
-    // triage record of this run can never be a stale one.
-    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md; PIN=57d90c8b288b6d87787e6451f24af6e095ef4488; D=\"${HOME:?HOME must be set}/.agent-skills\"; if [ ! -f \"$D/skills/using-agent-skills/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; ls \"$D/skills\" | wc -l"]
+    // Also removes a tasks/triage.md and tasks/verify.md left over from an earlier, merged run, so the
+    // triage and verify records of this run can never be stale ones.
+    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md tasks/verify.md; PIN=57d90c8b288b6d87787e6451f24af6e095ef4488; D=\"${HOME:?HOME must be set}/.agent-skills\"; if [ ! -f \"$D/skills/using-agent-skills/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; ls \"$D/skills\" | wc -l"]
 
     // TRIAGE: classify the task (route, risk, build skills) and let the human accept or
     // override. `route` records an override in tasks/triage.md and picks the lane, so the
@@ -59,11 +59,17 @@ digraph AgentSkills {
 
     // BUILD
     build [label="Build", class="implementation", prompt="@prompts/build.md", max_visits=4]
-    // VERIFY
-    verify [label="Verify", prompt="@prompts/verify.md", max_visits=6]
+    // VERIFY: Fail means a defect code can fix (goes to fix); Blocked means only open
+    // points no code change can close (a missing tool, a hosted or manual acceptance,
+    // a step under the risk stop) and goes to the human at verify_gate. Verify records
+    // its findings in tasks/verify.md, which fix reads.
+    verify [label="Verify", prompt="@prompts/verify.md", max_visits=10]
+    verify_gate [shape=hexagon, label="Verification is blocked (see tasks/verify.md above): continue anyway, verify again, or send instructions to fix (free text = instructions for fix)", max_visits=8]
     // REVIEW
-    review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=4]
-    fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=4]
+    review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=6]
+    // fix ends with "Nothing to fix" when it found no defect it can change: the run then
+    // goes to the human instead of looping verify -> fix until the budget runs out.
+    fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=8]
 
     // SHIP: parallel specialist personas, then one go/no-go decision
     ship [label="Ship fan-out", shape=component]
@@ -114,15 +120,23 @@ digraph AgentSkills {
     build -> verify [label="Done", weight=10]
     build -> spec   [label="Escalate"]
 
-    verify -> review [label="Pass"]
-    verify -> fix    [label="Fail"]
+    verify -> review      [label="Pass"]
+    verify -> fix         [label="Fail"]
+    verify -> verify_gate [label="Blocked"]
+
+    verify_gate -> review [label="[C] Continue - accept the open points, go to review"]
+    verify_gate -> verify [label="[V] Verify again (after fixing the environment)"]
+    verify_gate -> fix    [label="[F] Fix - send the run to the fix stage"]
+    verify_gate -> exit   [label="[X] Stop the run here, no pull request"]
+    verify_gate -> fix    [freeform=true]
 
     review -> ship [label="Approve", weight=10]
     // Small route without risk: skip the specialists, go straight to the human.
     review -> ship_gate [label="Approve small"]
     review -> fix  [label="Fix"]
 
-    fix -> verify
+    fix -> verify      [label="Fixed", weight=10]
+    fix -> verify_gate [label="Nothing to fix"]
 
     ship -> code_reviewer
     ship -> security_auditor

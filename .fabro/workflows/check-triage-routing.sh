@@ -57,8 +57,19 @@ need "$P/workflow.toml" '^enabled = false' 'Fabro native PR creation is off (the
 need "$P/prompts/open-pr.md" 'rev-list' 'open-pr.md derives the base branch from the run history'
 need "$P/workflow.toml" '^contents = "read"' 'workflow.toml grants contents read (needed to create a PR)'
 
-for f in triage route reproduce; do [ -f "$P/prompts/$f.md" ] || { echo "MISSING: prompts/$f.md"; FAIL=1; }; done
+# Verify/fix livelock (2026-12-13): runs failed with "fix exceeded its firing budget"
+# because verify kept failing on points no code change can close and fix saw nothing to do.
+need "$G" 'verify\s*->\s*verify_gate\s*\[label="Blocked"\]' 'edge verify -> verify_gate (Blocked)'
+need "$G" 'fix\s*->\s*verify\s*\[label="Fixed", weight=10\]' 'edge fix -> verify (Fixed) is the safe fallback'
+need "$G" 'fix\s*->\s*verify_gate\s*\[label="Nothing to fix"\]' 'edge fix -> verify_gate (Nothing to fix)'
+for k in C V F X; do need "$G" "verify_gate\s*->\s*[a-z_]+\s*\[label=\"\[$k\]" "verify gate option [$k]"; done
+need "$P/prompts/verify.md" 'tasks/verify\.md' 'verify.md writes tasks/verify.md'
+need "$P/prompts/fix.md" 'tasks/verify\.md' 'fix.md reads tasks/verify.md'
 lbl() { need "$P/prompts/$1.md" "\"preferred_next_label\": \"$2\"" "prompts/$1.md emits $2"; }
+lbl verify Pass; lbl verify Fail; lbl verify Blocked
+lbl fix Fixed; lbl fix 'Nothing to fix'
+
+for f in triage route reproduce; do [ -f "$P/prompts/$f.md" ] || { echo "MISSING: prompts/$f.md"; FAIL=1; }; done
 lbl route Feature; lbl route Bugfix; lbl route Small
 lbl reproduce Ready; lbl reproduce Unclear
 lbl build Done; lbl build Escalate

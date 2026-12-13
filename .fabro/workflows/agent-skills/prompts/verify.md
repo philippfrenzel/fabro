@@ -10,6 +10,13 @@ Do not change production code in this stage. Run, in this order, whatever the pr
 
 Report the exact commands you ran and their real results. Tests are the proof: if something could not be run, say so plainly and treat it as not verified.
 
-End your reply with exactly one of these JSON objects:
+Sort every check that did not pass, and every criterion that is not covered, into one of two kinds:
+- **Fixable**: a defect a code or test change in this repository can resolve (a failing test caused by the change, a lint or type error, a missing test for a criterion, a broken build).
+- **Blocked**: something no code change in this run can resolve: a tool or toolchain missing on this host, a failure that also happens without this change or comes from the sandbox environment (for example environment variables inherited from the worker), a hosted, manual or third-party acceptance step, or a task under the risk stop in `tasks/triage.md` that needs a human decision.
+
+Write the result to `tasks/verify.md` (overwrite the previous one): the commands with their results, then a `## Fixable` section and a `## Blocked` section, one line per item with the evidence (command, error, file). The fix stage reads this file, so put there everything it needs to reproduce a failure. Repeat the two sections in your reply.
+
+End your reply with exactly one of these JSON objects (keep the label in English, never translate it):
 - everything ran and passed, and every acceptance criterion is covered: {"preferred_next_label": "Pass"}
-- anything failed, could not be run, or a criterion is uncovered: {"preferred_next_label": "Fail"}
+- at least one Fixable item: {"preferred_next_label": "Fail"}
+- no Fixable item, but at least one Blocked item (a human decides at the next gate whether to continue): {"preferred_next_label": "Blocked"}
