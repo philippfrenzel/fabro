@@ -58,7 +58,7 @@ digraph AgentSkills {
     answer [shape=hexagon, label="Your answer to the question above (free text = your own answer)", max_visits=60]
 
     // BUILD
-    build [label="Build", class="implementation", prompt="@prompts/build.md", max_visits=4]
+    build [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Build", class="implementation", prompt="@prompts/build.md", max_visits=4]
     // VERIFY: Fail means a defect code can fix (goes to fix); Blocked means only open
     // points no code change can close (a missing tool, a hosted or manual acceptance,
     // a step under the risk stop) and goes to the human at verify_gate. Verify records
