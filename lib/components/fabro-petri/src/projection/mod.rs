@@ -26,6 +26,7 @@
 //! plus one, which is the same however the records were delivered.
 
 pub(crate) mod acp;
+mod acp_pricing;
 mod coordinator;
 mod engine;
 mod model;

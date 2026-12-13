@@ -1,0 +1,15 @@
+schema_version = 1
+
+# Models the subscription ACP agents run that lithos' built-in catalog does
+# not list yet, priced for the run's usage only (see `acp_pricing.rs`).
+# Drop a row once lithos lists the model.
+
+# Gemini 4 Neon, Antigravity's default model. Google's standard paid tier:
+# $3 input, $15 output, $0.15 cached input per million tokens, flat across
+# the 1M context window (launched 2026-11-18).
+[providers.gemini.models."gemini-4-neon"]
+display_name = "Gemini 4 Neon"
+api_model = "gemini-4-neon"
+limits = { context_tokens = 1048576, max_output_tokens = 65536 }
+pricing = { input_usd_micros_per_million = 3000000, output_usd_micros_per_million = 15000000, cached_input_usd_micros_per_million = 150000 }
+family = "gemini-4"

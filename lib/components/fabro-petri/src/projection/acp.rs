@@ -24,13 +24,13 @@ use fabro_types::{
     StageProjection,
 };
 use lithos_llm::catalog::{ModelId, ProviderId};
-use lithos_llm::types::{Cost, CostSource, ReasoningEffort, Usage};
+use lithos_llm::types::{Cost, CostSource, ReasoningEffort, TokenCounts, Usage};
 use petri_execution::ExecutionId;
 use petri_execution::events::RunEvent;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use super::{FiringKey, RunView};
+use super::{FiringKey, RunView, acp_pricing};
 use crate::acp::{AcpEnvelope, AcpSessionModel, AcpStageMetrics, AcpUpdate, AcpUsageUpdate};
 
 /// The version of the fold that writes a view today. A stored view records
@@ -40,7 +40,9 @@ use crate::acp::{AcpEnvelope, AcpSessionModel, AcpStageMetrics, AcpUpdate, AcpUs
 ///
 /// 1: ACP activity, plan, turns, usage and context are folded.
 /// 2: the model the session runs is folded.
-pub(crate) const FOLD_VERSION: u32 = 2;
+/// 3: a stage whose agent reported tokens but no cost is priced from the
+///    catalog ([`acp_pricing`](super::acp_pricing)).
+pub(crate) const FOLD_VERSION: u32 = 3;
 
 /// The ACP fold's bookkeeping for one firing, kept between items beside the
 /// rest of the fold state. It is not part of the projection the API serves.
@@ -291,14 +293,22 @@ fn apply_live_usage(stage: &mut StageProjection, usage: &AcpUsageUpdate) {
 /// A finished attempt's ACP metrics onto its stage. They are authoritative
 /// over what the live updates left: the turns and the token buckets as
 /// reported, the cost when the metrics carry one, else the last live cost,
+/// else the catalog price of the tokens on the session's model,
 /// and likewise the context window. The usage goes under the model the
 /// session reported (the stage's `model`), and under none when the agent
 /// named none.
 pub(super) fn apply_metrics(stage: &mut StageProjection, metrics: &AcpStageMetrics) {
     if let Some(usage) = metrics.usage {
+        let cost = usage.cost.or(stage.usage.cost).or_else(|| {
+            stage
+                .model
+                .as_ref()
+                .filter(|_| usage.tokens != TokenCounts::default())
+                .and_then(|model| acp_pricing::catalog_cost(model, usage.tokens))
+        });
         stage.usage = Usage {
             tokens: usage.tokens,
-            cost:   usage.cost.or(stage.usage.cost),
+            cost,
         };
         stage.usage_by_model.clear();
     }
@@ -1472,6 +1482,54 @@ pub(crate) mod tests {
         assert_eq!(rollup.by_model[0].model, fable);
         assert_eq!(rollup.by_model[0].stages, 1);
         assert_eq!(rollup.by_model[0].usage, terminal);
+    }
+
+    /// An agent that reports tokens but no cost (Codex, Antigravity) has
+    /// its stage priced from the catalog at the model its session ran; a
+    /// model the catalog does not price leaves the stage without a cost.
+    #[test]
+    fn tokens_without_a_reported_cost_are_priced_from_the_catalog() {
+        let fold = |model: &str| {
+            let mut view = view_with_stages(&[STAGE]);
+            fold_all(&mut view, &[
+                step_started(STAGE, 1, 2_500),
+                acp_event(
+                    STAGE,
+                    1,
+                    2_600,
+                    &session_new(
+                        1,
+                        &json!({
+                            "agentInfo": { "name": "codex-acp" },
+                            "configOptions": [option("model", model), option("thought_level", "medium")],
+                        }),
+                    ),
+                ),
+                step_finished(
+                    STAGE,
+                    1,
+                    3_500,
+                    acp_outcome(Status::Success, 1, &Usage {
+                        tokens: tokens(),
+                        cost:   None,
+                    }),
+                ),
+            ]);
+            stage(&view).usage
+        };
+
+        // GPT-6.2 Sol: 1,200 in at $2, 340 out and reasoning at $10, 5,000
+        // cached at $0.10, 700 cache writes at $2.50 per million.
+        let priced = fold("gpt-6.2-sol");
+        assert_eq!(priced.tokens, tokens());
+        assert_eq!(
+            priced.cost,
+            Some(Cost {
+                usd_micros: 8_050,
+                source:     CostSource::Catalog,
+            })
+        );
+        assert_eq!(fold("gpt-unlisted").cost, None);
     }
 
     /// The effort is part of the model the usage goes under, and named
