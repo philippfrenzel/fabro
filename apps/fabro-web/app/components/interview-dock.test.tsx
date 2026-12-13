@@ -13,6 +13,7 @@ import {
   shouldStackOptions,
 } from "./interview-dock";
 import { displayLabel } from "./interview-label";
+import { Markdown } from "./markdown";
 import { generatedAxios } from "../lib/api-client";
 
 function render(node: React.ReactNode): TestRenderer.ReactTestRenderer {
@@ -298,7 +299,19 @@ describe("InterviewDock", () => {
     );
     const text = textContent(tree.toJSON());
     expect(text).toContain("Context from preceding stage");
-    expect(text).toContain("1. Deploy");
+    expect(text).toContain("Plan:");
+  });
+
+  test("renders the context as Markdown rather than raw text", () => {
+    const context = "## Plan\n\n- **Deploy**\n- Verify";
+    const question = makeQuestion({ context_display: context });
+    const tree = render(
+      <InterviewDock runId="run-1" questions={[question]} />,
+    );
+    const markdown = tree.root.findAllByType(Markdown);
+    expect(markdown).toHaveLength(1);
+    expect(markdown[0]!.props.content).toBe(context);
+    expect(tree.root.findAllByType("pre")).toHaveLength(0);
   });
 
   test("context starts closed so it costs one line, not a standing panel", () => {
@@ -405,6 +418,12 @@ describe("contextPreview", () => {
 
   test("returns an empty string for blank context", () => {
     expect(contextPreview("   \n  ")).toBe("");
+  });
+
+  test("strips Markdown syntax from the preview line", () => {
+    expect(contextPreview("## **Plan** is `ready`")).toBe("Plan is ready");
+    expect(contextPreview("> - [Spec](https://x.y) done")).toBe("Spec done");
+    expect(contextPreview("1. First step")).toBe("First step");
   });
 });
 

@@ -27,6 +27,7 @@ import {
   DOCK_CHOICE_BUTTON_SELECTED,
   DOCK_HEADER_BUTTON,
 } from "./run-dock";
+import { Markdown } from "./markdown";
 import { Spinner } from "./state";
 import {
   ErrorMessage,
@@ -173,20 +174,24 @@ function ContextPanel({ text }: { text: string }) {
           {contextPreview(text)}
         </span>
       </summary>
-      <div className="px-3 pb-2.5 text-sm/6 text-fg-2">
-        <pre className="font-sans whitespace-pre-wrap">{text}</pre>
+      <div className="max-h-96 overflow-y-auto px-3 pb-2.5">
+        <Markdown content={text} />
       </div>
     </details>
   );
 }
 
-/** First line of the context, for the collapsed summary. */
+/**
+ * First line of the context, for the collapsed summary. The context is
+ * usually Markdown, so the line is shown without its syntax: no heading,
+ * quote or list markers, emphasis, code ticks or link targets.
+ */
 export function contextPreview(text: string): string {
   let lineStart = 0;
   while (lineStart < text.length) {
     const newline = text.indexOf("\n", lineStart);
     const lineEnd = newline === -1 ? text.length : newline;
-    const line = text.slice(lineStart, lineEnd).trim();
+    const line = stripInlineMarkdown(text.slice(lineStart, lineEnd));
     if (line) {
       return line.length > 60 ? `${line.slice(0, 60).trimEnd()}…` : line;
     }
@@ -194,6 +199,15 @@ export function contextPreview(text: string): string {
     lineStart = newline + 1;
   }
   return "";
+}
+
+/** One line of Markdown reduced to its readable text. */
+function stripInlineMarkdown(line: string): string {
+  return line
+    .replace(/^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/, "")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|\*|`)(\S(?:.*?\S)?)\1/g, "$2")
+    .trim();
 }
 
 function QuestionBody({
