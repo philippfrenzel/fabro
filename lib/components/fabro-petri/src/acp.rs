@@ -158,16 +158,20 @@ pub fn stage_metrics(custom: &BTreeMap<SmolStr, Value>) -> Option<AcpStageMetric
 /// carry, which keeps what an earlier update reported.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AcpToolPatch {
-    pub tool_call_id: String,
-    pub title:        Option<String>,
-    pub tool_kind:    Option<String>,
-    pub status:       Option<AcpToolStatus>,
-    pub raw_input:    Option<Value>,
-    pub raw_output:   Option<Value>,
+    pub tool_call_id:        String,
+    pub title:               Option<String>,
+    pub tool_kind:           Option<String>,
+    /// `_meta.claudeCode.toolName`.
+    pub tool_name:           Option<String>,
+    /// `_meta.claudeCode.parentToolUseId`.
+    pub parent_tool_call_id: Option<String>,
+    pub status:              Option<AcpToolStatus>,
+    pub raw_input:           Option<Value>,
+    pub raw_output:          Option<Value>,
     /// The update's text and diff content, when it carried a content list.
-    pub content:      Option<Vec<AcpToolContent>>,
+    pub content:             Option<Vec<AcpToolContent>>,
     /// Whether a detail of this update was cut to [`TOOL_DETAIL_LIMIT`].
-    pub truncated:    bool,
+    pub truncated:           bool,
 }
 
 impl AcpToolPatch {
@@ -181,6 +185,12 @@ impl AcpToolPatch {
         }
         if let Some(kind) = &self.tool_kind {
             call.tool_kind = Some(kind.clone());
+        }
+        if let Some(name) = &self.tool_name {
+            call.tool_name = Some(name.clone());
+        }
+        if let Some(parent) = &self.parent_tool_call_id {
+            call.parent_tool_call_id = Some(parent.clone());
         }
         if let Some(status) = self.status {
             call.status = status;
@@ -383,6 +393,15 @@ fn text_chunk(speaker: AcpActivityKind, update: &Value) -> AcpUpdate {
 /// status where it was, like any other unrecognized metadata.
 fn tool_patch(update: &Value) -> Option<AcpToolPatch> {
     let text = |key: &str| update.get(key).and_then(Value::as_str).map(str::to_string);
+    // Claude Code's own metadata: the tool's name, and for a call a
+    // subagent made, the subagent call's id.
+    let claude_code = |key: &str| {
+        update
+            .pointer(&format!("/_meta/claudeCode/{key}"))
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
     let mut truncated = false;
     let mut detail = |key: &str| {
         let value = update.get(key).filter(|value| !value.is_null())?;
@@ -403,6 +422,8 @@ fn tool_patch(update: &Value) -> Option<AcpToolPatch> {
         tool_call_id: text("toolCallId")?,
         title: text("title"),
         tool_kind: text("kind"),
+        tool_name: claude_code("toolName"),
+        parent_tool_call_id: claude_code("parentToolUseId"),
         status: match update.get("status").and_then(Value::as_str) {
             Some("pending") => Some(AcpToolStatus::Pending),
             Some("in_progress") => Some(AcpToolStatus::Running),
@@ -620,18 +641,65 @@ mod tests {
         assert_eq!(
             update,
             AcpUpdate::ToolCall(Box::new(AcpToolPatch {
-                tool_call_id: "t1".to_string(),
-                title:        Some("Run tests".to_string()),
-                tool_kind:    Some("execute".to_string()),
-                status:       Some(AcpToolStatus::Running),
-                raw_input:    Some(json!({ "command": "cargo test" })),
-                raw_output:   None,
-                content:      Some(vec![
+                tool_call_id:        "t1".to_string(),
+                title:               Some("Run tests".to_string()),
+                tool_kind:           Some("execute".to_string()),
+                tool_name:           None,
+                parent_tool_call_id: None,
+                status:              Some(AcpToolStatus::Running),
+                raw_input:           Some(json!({ "command": "cargo test" })),
+                raw_output:          None,
+                content:             Some(vec![
                     AcpToolContent::text("running"),
                     AcpToolContent::diff("a.rs", None, "fn a() {}".to_string()),
                 ]),
-                truncated:    false,
+                truncated:           false,
             }))
+        );
+    }
+
+    /// Claude Code names its tool and, for a call a subagent made, the
+    /// subagent call, under `_meta.claudeCode`; the rest of its metadata
+    /// is not projected.
+    #[test]
+    fn claude_codes_tool_name_and_subagent_parent_decode() {
+        let AcpUpdate::ToolCall(launch) = tool_update(&json!({
+            "_meta": { "claudeCode": { "toolName": "Agent" } },
+            "sessionUpdate": "tool_call", "toolCallId": "toolu_a",
+            "title": "Task", "kind": "think", "status": "pending",
+        })) else {
+            panic!("not a tool update");
+        };
+        assert_eq!(launch.tool_name.as_deref(), Some("Agent"));
+        assert_eq!(launch.parent_tool_call_id, None);
+
+        let AcpUpdate::ToolCall(child) = tool_update(&json!({
+            "_meta": { "claudeCode": {
+                "toolName": "WebFetch",
+                "parentToolUseId": "toolu_a",
+                "toolResponse": { "code": 200 },
+            } },
+            "sessionUpdate": "tool_call_update", "toolCallId": "toolu_b",
+            "status": "completed",
+        })) else {
+            panic!("not a tool update");
+        };
+        assert_eq!(child.tool_name.as_deref(), Some("WebFetch"));
+        assert_eq!(child.parent_tool_call_id.as_deref(), Some("toolu_a"));
+
+        let mut call = AcpToolCall::new("toolu_b", at(1));
+        child.apply_to(&mut call, at(2));
+        let AcpUpdate::ToolCall(bare) = tool_update(&json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "toolu_b", "rawOutput": "ok",
+        })) else {
+            panic!("not a tool update");
+        };
+        bare.apply_to(&mut call, at(3));
+        assert_eq!(call.tool_name.as_deref(), Some("WebFetch"));
+        assert_eq!(
+            call.parent_tool_call_id.as_deref(),
+            Some("toolu_a"),
+            "an update without metadata keeps the parent"
         );
     }
 

@@ -42,7 +42,9 @@ use crate::acp::{AcpEnvelope, AcpSessionModel, AcpStageMetrics, AcpUpdate, AcpUs
 /// 2: the model the session runs is folded.
 /// 3: a stage whose agent reported tokens but no cost is priced from the
 ///    catalog ([`acp_pricing`](super::acp_pricing)).
-pub(crate) const FOLD_VERSION: u32 = 3;
+/// 4: a tool call carries Claude Code's tool name and the subagent call
+///    that made it.
+pub(crate) const FOLD_VERSION: u32 = 4;
 
 /// The ACP fold's bookkeeping for one firing, kept between items beside the
 /// rest of the fold state. It is not part of the projection the API serves.

@@ -140,6 +140,74 @@ describe("acpStageTurns", () => {
   });
 });
 
+function call(
+  session: string,
+  seq: number,
+  id: string,
+  fields: Partial<NonNullable<StageAcpProjection["activity"][number]["tool_call"]>>,
+): StageAcpProjection["activity"][number] {
+  return {
+    kind: "tool_call",
+    session_id: session,
+    seq,
+    at: AT,
+    tool_call: { tool_call_id: id, status: "completed", updated_at: AT, ...fields },
+  };
+}
+
+describe("acpStageTurns subagents", () => {
+  test("a subagent call carries its type, description and the calls it made", () => {
+    const turns = acpStageTurns(
+      acp([
+        call("s", 1, "a1", {
+          title: "Verify licence",
+          tool_name: "Agent",
+          status: "running",
+          raw_input: { description: "Verify licence", subagent_type: "web-fetch", prompt: "…" },
+        }),
+        call("s", 2, "a2", { title: "Check schema", tool_name: "Agent", raw_input: { description: "Check schema" } }),
+        call("s", 3, "c1", { title: "Fetch", tool_name: "WebFetch", parent_tool_call_id: "a1" }),
+        call("s", 4, "c2", { title: "Read a.rs", tool_name: "Read", parent_tool_call_id: "a2" }),
+        call("s", 5, "c3", { title: "Fetch again", tool_name: "WebFetch", parent_tool_call_id: "a1" }),
+        call("s", 6, "m1", { title: "Run tests", tool_name: "Bash" }),
+      ]),
+    );
+
+    expect(turns.map((turn) => turn.kind === "tool" && turn.toolName)).toEqual([
+      "Verify licence",
+      "Check schema",
+      "Run tests",
+    ]);
+    const [first, second, main] = turns;
+    if (first.kind !== "tool" || second.kind !== "tool" || main.kind !== "tool") {
+      throw new Error("expected tool turns");
+    }
+    expect(first.status).toBe("running");
+    expect(first.subagent?.agentType).toBe("web-fetch");
+    expect(first.subagent?.description).toBe("Verify licence");
+    expect(first.subagent?.calls.map((c) => c.toolName)).toEqual(["Fetch", "Fetch again"]);
+    expect(second.subagent?.agentType).toBeNull();
+    expect(second.subagent?.calls.map((c) => c.toolName)).toEqual(["Read a.rs"]);
+    expect(main.subagent).toBeUndefined();
+  });
+
+  test("a call whose subagent is unknown, or in another session, stays a turn", () => {
+    const turns = acpStageTurns(
+      acp([
+        call("s", 1, "a1", { title: "Sub", tool_name: "Task" }),
+        call("other", 1, "c1", { title: "Elsewhere", parent_tool_call_id: "a1" }),
+        call("s", 2, "c2", { title: "Orphan", parent_tool_call_id: "missing" }),
+      ]),
+    );
+
+    expect(turns.map((turn) => turn.kind === "tool" && turn.toolName)).toEqual([
+      "Sub",
+      "Elsewhere",
+      "Orphan",
+    ]);
+  });
+});
+
 describe("hasAcpAssistantText", () => {
   test("is true once a message group carries visible text", () => {
     expect(

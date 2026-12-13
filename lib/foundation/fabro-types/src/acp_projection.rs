@@ -231,27 +231,35 @@ impl AcpToolStatus {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AcpToolCall {
     /// The call's id, unique within its ACP session.
-    pub tool_call_id: String,
+    pub tool_call_id:        String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title:        Option<String>,
+    pub title:               Option<String>,
     /// The agent's category for the tool (`read`, `edit`, `execute`, ...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_kind:    Option<String>,
-    pub status:       AcpToolStatus,
+    pub tool_kind:           Option<String>,
+    /// The agent's own name for the tool (`Bash`, `Agent`, ...), from the
+    /// update's `_meta.claudeCode.toolName`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_name:           Option<String>,
+    /// The subagent call (same session) that made this call, from the
+    /// update's `_meta.claudeCode.parentToolUseId`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_tool_call_id: Option<String>,
+    pub status:              AcpToolStatus,
     /// The reported input, bounded to the projection's per-field limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub raw_input:    Option<serde_json::Value>,
+    pub raw_input:           Option<serde_json::Value>,
     /// The reported output, bounded like `raw_input`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub raw_output:   Option<serde_json::Value>,
+    pub raw_output:          Option<serde_json::Value>,
     /// The text and diff content of the latest update that carried content.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub content:      Vec<AcpToolContent>,
+    pub content:             Vec<AcpToolContent>,
     /// Whether a detail was cut to the per-field limit.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub truncated:    bool,
+    pub truncated:           bool,
     /// When the call's latest update was recorded.
-    pub updated_at:   DateTime<Utc>,
+    pub updated_at:          DateTime<Utc>,
 }
 
 impl AcpToolCall {
@@ -259,15 +267,17 @@ impl AcpToolCall {
     #[must_use]
     pub fn new(tool_call_id: impl Into<String>, at: DateTime<Utc>) -> Self {
         Self {
-            tool_call_id: tool_call_id.into(),
-            title:        None,
-            tool_kind:    None,
-            status:       AcpToolStatus::default(),
-            raw_input:    None,
-            raw_output:   None,
-            content:      Vec::new(),
-            truncated:    false,
-            updated_at:   at,
+            tool_call_id:        tool_call_id.into(),
+            title:               None,
+            tool_kind:           None,
+            tool_name:           None,
+            parent_tool_call_id: None,
+            status:              AcpToolStatus::default(),
+            raw_input:           None,
+            raw_output:          None,
+            content:             Vec::new(),
+            truncated:           false,
+            updated_at:          at,
         }
     }
 }

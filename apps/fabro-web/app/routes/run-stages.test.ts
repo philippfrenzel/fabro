@@ -421,6 +421,23 @@ describe("buildChatItems", () => {
     ]);
   });
 
+  test("a subagent gets its own item and breaks the tool batch", () => {
+    const child = { ...chatTool("Read a.rs"), status: "completed" as const };
+    const subagentTurn = {
+      ...chatTool("Verify licence"),
+      status: "running" as const,
+      subagent: { agentType: "web-fetch", description: "Verify licence", calls: [child] },
+    };
+    const items = buildChatItems([chatTool("shell"), subagentTurn, chatTool("shell")]);
+    expect(items).toEqual([
+      { kind: "tools", ts: TS, count: 1, errored: 0 },
+      { kind: "subagent", turn: subagentTurn, subagent: subagentTurn.subagent },
+      { kind: "tools", ts: TS, count: 1, errored: 0 },
+    ]);
+    expect(turnSummary(subagentTurn)).toBe("web-fetch · Verify licence · 1 tool call");
+    expect(searchableText(subagentTurn)).toContain("Read a.rs");
+  });
+
   test("errored calls stay in the batch and are counted", () => {
     const items = buildChatItems([
       chatTool("shell"),

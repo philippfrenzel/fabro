@@ -44,7 +44,7 @@ import {
   acpStageTurns,
   hasAcpAssistantText,
 } from "../lib/acp-stage";
-import type { AcpThoughtTurn } from "../lib/acp-stage";
+import type { AcpSubagent, AcpThoughtTurn } from "../lib/acp-stage";
 import { stageIdFromPathname, stagePath } from "../lib/stage-routes";
 import { StageContext } from "../components/stage-context";
 import { StageInsightsSidebar } from "../components/stage-insights-sidebar";
@@ -167,6 +167,8 @@ type TurnType =
       status?: AcpToolStatus;
       /** Whether the projection cut one of the call's details. */
       truncated?: boolean;
+      /** Set on an ACP call that ran a subagent, with the calls it made. */
+      subagent?: AcpSubagent;
     }
   | {
       kind: "command";
@@ -534,11 +536,17 @@ type ChatTurn = Exclude<TurnType, ToolTurn | CommandTurn | AcpThoughtTurn>;
 // reports them as a count instead of breaking the group.
 export type ChatItem =
   | { kind: "turn"; turn: ChatTurn; turnIndex: number }
-  | { kind: "tools"; ts: string; count: number; errored: number };
+  | { kind: "tools"; ts: string; count: number; errored: number }
+  // A subagent the agent launched: its own line, never folded into a count.
+  | { kind: "subagent"; turn: ToolTurn; subagent: AcpSubagent };
 
 export function buildChatItems(turns: TurnType[]): ChatItem[] {
   const out: ChatItem[] = [];
   turns.forEach((turn, turnIndex) => {
+    if (turn.kind === "tool" && turn.subagent) {
+      out.push({ kind: "subagent", turn, subagent: turn.subagent });
+      return;
+    }
     if (turn.kind === "tool") {
       const errored = turn.isError ? 1 : 0;
       const last = out[out.length - 1];
@@ -842,8 +850,10 @@ export function buildThreadDnaItems(
           const startMs = Math.max(0, tsMs - anchorMs);
           const durationMs = Math.max(0, turn.durationMs);
           out.push({
-            category: "tool",
-            label: toolDisplayName(turn),
+            category: turn.subagent ? "agent" : "tool",
+            label: turn.subagent
+              ? `subagent: ${toolDisplayName(turn)}`
+              : toolDisplayName(turn),
             startMs,
             durationMs,
             selection,
@@ -975,7 +985,7 @@ function turnLabel(turn: TurnType): string {
     case "thought":
       return "Thought";
     case "tool":
-      return "Tool";
+      return turn.subagent ? "Subagent" : "Tool";
     case "command":
       return "Command";
   }
@@ -997,6 +1007,10 @@ function turnTone(turn: TurnType): string {
     case "thought":
       return "bg-teal-500/15 text-teal-500";
     case "tool":
+      // A subagent is an agent of its own, toned like the stage's agent.
+      return turn.subagent
+        ? "bg-teal-500/15 text-teal-500"
+        : "bg-mint/15 text-mint";
     case "command":
       return "bg-mint/15 text-mint";
   }
@@ -1034,7 +1048,23 @@ const TOOL_NAME_DISPLAY: Record<string, string> = {
  * wrote, shown as written; a Pebble tool's is its identifier, humanized.
  */
 function toolDisplayName(turn: ToolTurn): string {
+  if (turn.subagent) return turn.subagent.description ?? turn.toolName;
   return turn.status ? turn.toolName : humanizeToolName(turn.toolName);
+}
+
+/**
+ * A subagent row's line: its type, its task and how many tool calls it has
+ * made so far.
+ */
+function subagentSummary(turn: ToolTurn, subagent: AcpSubagent): string {
+  const count = subagent.calls.length;
+  return [
+    subagent.agentType,
+    toolDisplayName(turn),
+    count > 0 ? `${count} ${plural(count, "tool call", "tool calls")}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function humanizeToolName(raw: string): string {
@@ -1072,7 +1102,9 @@ export function turnSummary(turn: TurnType): string {
     case "thought":
       return "Agent thought";
     case "tool":
-      return toolDisplayName(turn);
+      return turn.subagent
+        ? oneLine(subagentSummary(turn, turn.subagent))
+        : toolDisplayName(turn);
     case "command":
       return oneLine(turn.script) || (turn.running ? "running…" : "");
   }
@@ -1121,8 +1153,13 @@ export function searchableText(turn: TurnType): string {
     // A collapsed thought is not findable by its text.
     case "thought":
       return turnSummary(turn);
-    case "tool":
-      return `${toolDisplayName(turn)} ${turn.toolName} ${turn.input} ${turn.result}`;
+    case "tool": {
+      const own = `${toolDisplayName(turn)} ${turn.toolName} ${turn.input} ${turn.result}`;
+      if (!turn.subagent) return own;
+      // A subagent is found by what it did, too.
+      const calls = turn.subagent.calls.map(searchableText).join(" ");
+      return `${turn.subagent.agentType ?? ""} ${own} ${calls}`;
+    }
     case "command":
       return turn.script;
   }
@@ -1426,6 +1463,23 @@ export function EventDetails({
               {ACP_TOOL_STATUS_LABEL[turn.status]}
             </DetailField>
           )}
+          {turn.subagent && (
+            <>
+              {turn.subagent.agentType && (
+                <DetailField label="Subagent type" mono>
+                  {turn.subagent.agentType}
+                </DetailField>
+              )}
+              <DetailField
+                label={`Subagent tool calls (${turn.subagent.calls.length})`}
+              >
+                <SubagentCalls
+                  calls={turn.subagent.calls}
+                  runStart={runStart}
+                />
+              </DetailField>
+            </>
+          )}
           {/*
             An ACP agent reports what it chooses to: a call with no input or
             no output yet shows only the details it supplied.
@@ -1705,6 +1759,75 @@ function ToolGroupChildRow({
   );
 }
 
+/**
+ * The tool calls a subagent made, one row each, opening into the call's
+ * details. A call still in flight or failed says so on its row.
+ */
+function SubagentCalls({
+  calls,
+  runStart,
+}: {
+  calls: ToolTurn[];
+  runStart: string | undefined;
+}) {
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  if (calls.length === 0) {
+    return <span className="text-fg-muted">No tool calls reported yet.</span>;
+  }
+  return (
+    <ul className="-mx-1 divide-y divide-line rounded-md border border-line">
+      {calls.map((call, i) => {
+        const expanded = expandedIndex === i;
+        const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
+        const metric =
+          call.durationMs > 0 ? formatDurationMs(call.durationMs) : null;
+        const summary = turnSummary(call);
+        const preview = toolInputPreview(call.input);
+        return (
+          <li key={`subagent-call-${i}`}>
+            <button
+              type="button"
+              onClick={() => setExpandedIndex(expanded ? null : i)}
+              aria-expanded={expanded}
+              className={`grid w-full grid-cols-[1fr_auto_auto] items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-overlay focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-500 ${
+                expanded ? "bg-overlay" : ""
+              }`}
+            >
+              <span className="min-w-0 truncate text-xs text-fg-3">
+                {summary}
+                {preview && preview !== summary && (
+                  <span className="ml-2 font-mono text-[11px] text-fg-muted">
+                    {preview}
+                  </span>
+                )}
+              </span>
+              <span className="inline-flex items-center justify-end gap-1.5 font-mono text-xs tabular-nums text-fg-muted">
+                {call.isError && (
+                  <span className="rounded bg-coral/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-coral">
+                    Error
+                  </span>
+                )}
+                {(call.status === "pending" || call.status === "running") && (
+                  <span className="rounded bg-overlay-strong px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-2">
+                    {ACP_TOOL_STATUS_LABEL[call.status]}
+                  </span>
+                )}
+                {metric}
+              </span>
+              <Chevron className="size-4 text-fg-muted" aria-hidden="true" />
+            </button>
+            {expanded && (
+              <div className="bg-overlay/50 px-3 py-3">
+                <EventDetails turn={call} runStart={runStart} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 // User-side bubble. The stage prompt (and any steer / pair-user message over
 // the preview limit) collapses to a preview with an expand toggle; expanded
 // content renders as markdown.
@@ -1716,6 +1839,44 @@ function ChatUserCard({ content }: { content: string }) {
       textClassName="text-sm wrap-break-word whitespace-pre-wrap text-fg-2"
       renderFull={(text) => <Markdown content={text} />}
     />
+  );
+}
+
+function ChatSubagentLine({
+  turn,
+  subagent,
+}: {
+  turn: ToolTurn;
+  subagent: AcpSubagent;
+}) {
+  const active = turn.status === "pending" || turn.status === "running";
+  const count = subagent.calls.length;
+  return (
+    <div className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-xs">
+      {active ? (
+        <Spinner className="size-3 shrink-0 text-teal-500" />
+      ) : (
+        <span
+          className={`size-2 shrink-0 rounded-full ${turn.isError ? "bg-coral" : "bg-teal-500"}`}
+          aria-hidden="true"
+        />
+      )}
+      <span className="shrink-0 rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-teal-500">
+        Subagent
+      </span>
+      <span className="min-w-0 truncate text-fg-2">
+        {toolDisplayName(turn)}
+      </span>
+      {subagent.agentType && (
+        <span className="shrink-0 font-mono text-[11px] text-fg-muted">
+          {subagent.agentType}
+        </span>
+      )}
+      <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-fg-muted">
+        {count} {plural(count, "tool call", "tool calls")}
+        {turn.isError ? " · failed" : ""}
+      </span>
+    </div>
   );
 }
 
@@ -1763,6 +1924,15 @@ export function StageChatView({
         </p>
       )}
       {items.map((item, i) => {
+        if (item.kind === "subagent") {
+          return (
+            <ChatSubagentLine
+              key={`subagent-${item.turn.ts}-${i}`}
+              turn={item.turn}
+              subagent={item.subagent}
+            />
+          );
+        }
         if (item.kind === "tools") {
           return (
             <ToolCallCount

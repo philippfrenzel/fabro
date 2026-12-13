@@ -88,6 +88,8 @@ fn acp_tool_call_activity_matches_openapi_json_shape() {
             "tool_call_id": "call-1",
             "title": "Run tests",
             "tool_kind": "execute",
+            "tool_name": "Bash",
+            "parent_tool_call_id": "call-0",
             "status": "failed",
             "raw_input": { "command": "cargo test" },
             "raw_output": "exit 1",
@@ -104,6 +106,8 @@ fn acp_tool_call_activity_matches_openapi_json_shape() {
     let call = entry.tool_call.as_ref().unwrap();
     assert_eq!(entry.kind, AcpActivityKind::ToolCall);
     assert_eq!(call.status, AcpToolStatus::Failed);
+    assert_eq!(call.tool_name.as_deref(), Some("Bash"));
+    assert_eq!(call.parent_tool_call_id.as_deref(), Some("call-0"));
     assert_eq!(call.content[1].kind, AcpToolContentKind::Diff);
     assert_eq!(serde_json::to_value(&entry).unwrap(), value);
 }
