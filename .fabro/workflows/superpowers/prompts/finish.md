@@ -17,5 +17,6 @@ Follow the skill **finishing-a-development-branch**, steps 1 and 2 (verify tests
    - the commits (`git log --oneline <base>..HEAD`; the base is the local branch other than `fabro/run/*` that HEAD descends from with the fewest commits in between, else `main`)
    - the test result from step 1, with the command
    - the verdict of `.superpowers/run/review.md` and any finding still open
+   - the ADR outcome (`.superpowers/run/adr.md`) and the documentation changes, with every removed file (`.superpowers/run/docs.md`)
    - uncommitted files, if any
    - then the line `P push and open a draft pull request · K keep the branch, no pull request · F fix something first (free text = what to fix)`

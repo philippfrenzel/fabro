@@ -11,6 +11,7 @@ A human has just approved shipping this change. Your job is mechanical: write th
 - The issue: a `Source issue: #<number>` line in `tasks/plan.md` or the spec, or an issue named in the goal.
 - What changed: `git log --oneline` and `git diff --stat` against the base branch.
 - Evidence: the commands the Verify stage ran and their results are not on disk; take test commands and results from `tasks/review.md`, `tasks/ship/*.md` and `tasks/plan.md` where they are recorded, and run the project's test command once yourself to state a current result. If you cannot run it, say so.
+- Decisions and docs: `tasks/adr.md` (the ADR file and its status, or why none was needed) and `tasks/docs.md` (docs updated, every file removed with its reason). Name the ADR in the Evidence section and list every removed file under Open points: merging the pull request removes it from the base branch too.
 - Open points: findings still open in `tasks/review.md` and `tasks/ship/*.md`, the verdict lines of the specialist reports (quote a "REQUEST CHANGES" or "NO-GO" literally), and anything the Build stage left for the human.
 
 ## 2. Write `tasks/pr-body.md`

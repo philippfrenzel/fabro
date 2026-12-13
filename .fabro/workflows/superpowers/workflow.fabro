@@ -1,10 +1,11 @@
 // Development lifecycle following https://github.com/obra/superpowers
-//   BRAINSTORM -> WRITE PLAN -> EXECUTE (TDD) -> VERIFY -> CODE REVIEW -> FINISH BRANCH
+//   BRAINSTORM -> WRITE PLAN -> EXECUTE (TDD) -> VERIFY -> CODE REVIEW -> ADR -> DOCS -> FINISH BRANCH
 // An alternative to the agent-skills workflow next to it. Lanes:
 //   Design:  brainstorm -> design gate -> write plan -> plan gate -> execute
 //   Small:   brainstorm -> design gate ("build without a plan") -> execute
 //   Bug:     brainstorm -> debug (systematic-debugging, failing test) -> execute
-// All lanes meet at `execute` and go through verify, review and the finish gate.
+// All lanes meet at `execute` and go through verify, review, the ADR check, the docs
+// stage and the finish gate.
 // The skills are installed into the sandbox by the `setup` node (pinned commit) and each
 // stage reads the skill files it is told to follow. The run's working files (design,
 // plan, questions, review, ledger) live in `.superpowers/run/`, which `setup` adds to
@@ -12,7 +13,8 @@
 digraph Superpowers {
     // Every agent stage runs on a subscription CLI agent through the ACP backend
     // (no API key; run with `--environment local`):
-    //   Claude Code (graph default): interview, debug, execute, verify, fix, finish, open_pr
+    //   Claude Code (graph default): interview, debug, execute, verify, fix, adr, docs, finish,
+    //                                open_pr
     //   Codex:                       brainstorm, write_plan
     //   Antigravity:                 review (a fresh reviewer, as requesting-code-review wants)
     graph [
@@ -55,6 +57,14 @@ digraph Superpowers {
     verify_gate [shape=hexagon, label="Verification is blocked (see .superpowers/run/verify.md above): continue anyway, verify again, or send instructions to fix (free text = instructions for fix)", max_visits=8]
     review [acp.command="agy acp", label="Code review", prompt="@prompts/review.md", max_visits=12]
     fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=20]
+
+    // ADR: after an approved review, check the run's diff against the ADR criteria in
+    // prompts/adr.md. Needed writes a Proposed ADR and asks the human at adr_gate.
+    adr [label="ADR check", prompt="@prompts/adr.md", max_visits=12]
+    adr_gate [shape=hexagon, label="ADR: accept the proposed decision record above, or drop it (free text = feedback, the ADR is written again)", max_visits=12]
+    // DOCS: update the docs the change affects, check existing docs and old run artifacts
+    // for validity and remove what is obsolete.
+    docs [label="Documentation", prompt="@prompts/docs.md", max_visits=12]
 
     // FINISH the development branch
     finish [label="Finish branch", prompt="@prompts/finish.md", max_visits=6]
@@ -104,7 +114,16 @@ digraph Superpowers {
     verify_gate -> exit   [label="[X] Stop the run here, no pull request"]
     verify_gate -> fix    [freeform=true]
 
-    review -> finish [label="Approve"]
+    review -> adr    [label="Approve"]
+
+    // weight=10: when the ADR check ends without a usable label, the human decides.
+    adr -> adr_gate [label="Needed", weight=10]
+    adr -> docs     [label="Not needed"]
+    adr_gate -> docs [label="[A] Accept the ADR"]
+    adr_gate -> docs [label="[N] No ADR needed - drop the draft"]
+    adr_gate -> adr  [freeform=true]
+
+    docs -> finish
     review -> fix    [label="Fix", weight=10]
 
     // "Nothing to fix" goes to the human instead of looping verify -> fix.

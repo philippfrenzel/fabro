@@ -14,7 +14,7 @@ Follow the skill **code-review-and-quality**. Review the commits this run added 
 
 Read `tasks/triage.md`: give extra weight to the axes named under `Review focus`, and check that the skills under `Build skills` were really followed (for example tests written first, UI built to the UI skill's standard). On the `small` route a test skipped with a stated reason for pure documentation or wording is not a finding. On the routes `bugfix` and `small` there is no spec for this run: review against `tasks/plan.md` or `tasks/todo.md` and the goal instead.
 
-This is a read-only stage: do not modify code. Categorise each finding as Critical, Required, Optional or Nit, with a file:line reference and a concrete fix recommendation. Write the review to `tasks/review.md` (overwrite the previous one) and repeat it in your reply.
+This is a read-only stage: do not modify code. Categorise each finding as Critical, Required, Optional or Nit, with a file:line reference and a concrete fix recommendation. Write the review to `tasks/review.md` (overwrite the previous one), with `Verdict: <the label you end with>` as its first line (`Fix`, `Approve small` or `Approve`; later stages read it), and repeat it in your reply.
 
 End your reply with exactly one of these JSON objects:
 - at least one Critical or Required finding: {"preferred_next_label": "Fix"}
