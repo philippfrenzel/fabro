@@ -4,6 +4,9 @@ import { GRAPH_MAX_ZOOM_TB, GRAPH_MAX_ZOOM_LR, GRAPH_MIN_ZOOM } from "../lib/gra
 
 type Direction = "LR" | "TB";
 
+/** How the Overview draws the workflow: the Graphviz graph or the metro map. */
+export type OverviewMode = "graph" | "metro";
+
 // +/- button step. Zoom-out uses the reciprocal, keeping it symmetric with zoom-in.
 const ZOOM_STEP_FACTOR = 1.25;
 
@@ -13,7 +16,11 @@ export function GraphToolbar({
   fitToWindow,
   zoom,
   onZoomBy,
+  mode,
+  onModeChange,
 }: {
+  mode: OverviewMode;
+  onModeChange: (mode: OverviewMode) => void;
   direction: Direction;
   setDirection: (d: Direction) => void;
   fitToWindow: () => void;
@@ -37,6 +44,39 @@ export function GraphToolbar({
       <div className={group}>
         <button
           type="button"
+          title="Graph"
+          aria-label="Show as graph"
+          onClick={() => onModeChange("graph")}
+          aria-pressed={mode === "graph"}
+          className={`${btn} ${mode === "graph" ? btnActive : ""}`}
+        >
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5" aria-hidden="true">
+            <rect x="4.5" y="1" width="5" height="3.5" rx="1" />
+            <rect x="1" y="9.5" width="5" height="3.5" rx="1" />
+            <rect x="8" y="9.5" width="5" height="3.5" rx="1" />
+            <path d="M7 4.5v2.5M3.5 9.5V7h7v2.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          title="Metro map"
+          aria-label="Show as metro map"
+          onClick={() => onModeChange("metro")}
+          aria-pressed={mode === "metro"}
+          className={`${btn} ${mode === "metro" ? btnActive : ""}`}
+        >
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
+            <path d="M1.5 7h11M4.5 7l3-3.5h5" />
+            <circle cx="1.75" cy="7" r="1.25" fill="currentColor" />
+            <circle cx="7.5" cy="7" r="1.5" fill="currentColor" />
+            <circle cx="12.25" cy="7" r="1.25" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+      {mode === "graph" && (
+      <div className={group}>
+        <button
+          type="button"
           title="Left to right"
           onClick={() => setDirection("LR")}
           aria-pressed={direction === "LR"}
@@ -54,6 +94,7 @@ export function GraphToolbar({
           <ArrowDownIcon className="size-3.5" aria-hidden="true" />
         </button>
       </div>
+      )}
       <div className={group}>
         <button
           type="button"
