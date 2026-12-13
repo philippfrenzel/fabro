@@ -21,7 +21,7 @@
 use std::sync::LazyLock;
 
 use fabro_types::ModelRef;
-use lithos_llm::catalog::{Catalog, Pricing};
+use lithos_llm::catalog::{Catalog, CatalogBuilder, Pricing};
 use lithos_llm::types::{Cost, CostSource, TokenCounts};
 use tracing::warn;
 
@@ -32,7 +32,7 @@ static CATALOG: LazyLock<Option<Catalog>> = LazyLock::new(|| {
     let catalog = Catalog::builder()
         .with_builtin()
         .toml_layer("acp models", ACP_MODELS)
-        .and_then(|builder| builder.build());
+        .and_then(CatalogBuilder::build);
     catalog
         .inspect_err(|error| warn!(%error, "ACP pricing catalog failed to build"))
         .ok()
@@ -70,8 +70,14 @@ fn base_rate_cost(pricing: &Pricing, tokens: TokenCounts) -> Option<Cost> {
     let total = bucket(tokens.input, pricing.input_usd_micros_per_million)?
         + bucket(tokens.output, pricing.output_usd_micros_per_million)?
         + bucket(tokens.reasoning, pricing.output_usd_micros_per_million)?
-        + bucket(tokens.cache_read, pricing.cached_input_usd_micros_per_million)?
-        + bucket(short_cache_write, pricing.cache_write_usd_micros_per_million)?
+        + bucket(
+            tokens.cache_read,
+            pricing.cached_input_usd_micros_per_million,
+        )?
+        + bucket(
+            short_cache_write,
+            pricing.cache_write_usd_micros_per_million,
+        )?
         + bucket(tokens.long_cache_write, long_cache_write_rate)?;
     let usd_micros = u64::try_from((total + 500_000) / 1_000_000).ok()?;
     Some(Cost {
