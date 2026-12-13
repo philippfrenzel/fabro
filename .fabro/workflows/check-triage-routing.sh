@@ -33,12 +33,12 @@ need "$P/prompts/triage.md" 'You are not the builder' 'triage.md forbids doing t
 need "$P/prompts/route.md" 'Unclear from reproduce:' 'route.md never routes an unclear bug to bugfix again'
 need "$G" 'build\s*->\s*verify\s*\[label="Done", weight=10\]' 'edge build -> verify (Done)'
 need "$G" 'build\s*->\s*spec\s*\[label="Escalate"\]' 'edge build -> spec (Escalate)'
-need "$G" 'review\s*->\s*ship_gate\s*\[label="Approve small"\]' 'edge review -> ship_gate (Approve small)'
+need "$G" 'review\s*->\s*adr\s*\[label="Approve small"\]' 'edge review -> adr (Approve small)'
 forbid "$G" 'setup\s*->\s*spec' 'setup must no longer lead straight to spec'
 
 # Rules added after the final review (ledger: Final: fixed I1-I5).
 need "$G" 'rm -f tasks/triage\.md' 'setup removes a stale tasks/triage.md'
-need "$G" 'review\s*->\s*ship\s*\[label="Approve", weight=10\]' 'review -> ship is the safe fallback'
+need "$G" 'review\s*->\s*adr\s*\[label="Approve", weight=10\]' 'review -> adr is the safe fallback'
 need "$P/prompts/reproduce.md" 'Unclear from reproduce:' 'reproduce.md records why it is Unclear'
 need "$P/prompts/triage.md" 'read it first' 'triage.md reads an existing record before re-classifying'
 need "$P/prompts/review.md" 'the diff itself' 'review.md checks the diff for risk before Approve small'
@@ -68,6 +68,20 @@ need "$P/prompts/fix.md" 'tasks/verify\.md' 'fix.md reads tasks/verify.md'
 lbl() { need "$P/prompts/$1.md" "\"preferred_next_label\": \"$2\"" "prompts/$1.md emits $2"; }
 lbl verify Pass; lbl verify Fail; lbl verify Blocked
 lbl fix Fixed; lbl fix 'Nothing to fix'
+
+# ADR gate and documentation stage (2026-12-13): approved reviews pass the ADR check and
+# the docs stage before shipping; docs carries the small-route shortcut on.
+need "$G" 'adr\s*->\s*adr_gate\s*\[label="Needed", weight=10\]' 'edge adr -> adr_gate (Needed) is the safe fallback'
+need "$G" 'adr\s*->\s*docs\s*\[label="Not needed"\]' 'edge adr -> docs (Not needed)'
+for k in A N; do need "$G" "adr_gate\s*->\s*docs\s*\[label=\"\[$k\]" "ADR gate option [$k] -> docs"; done
+need "$G" 'adr_gate\s*->\s*adr\s*\[freeform=true\]' 'ADR gate free text -> adr'
+need "$G" 'docs\s*->\s*ship\s*\[label="Ship", weight=10\]' 'docs -> ship is the safe fallback'
+need "$G" 'docs\s*->\s*ship_gate\s*\[label="Ship small"\]' 'edge docs -> ship_gate (Ship small)'
+forbid "$G" 'review\s*->\s*(ship|ship_gate)\s*\[' 'review must not skip the ADR check and the docs stage'
+lbl adr Needed; lbl adr 'Not needed'; lbl docs Ship; lbl docs 'Ship small'
+need "$P/prompts/review.md" 'Verdict: <the label' 'review.md writes the verdict line docs reads'
+need "$P/prompts/docs.md" 'Never remove: ADRs' 'docs.md never deletes ADRs'
+need "$P/prompts/docs.md" "this run's own working files" 'docs.md keeps the run artifacts later stages read'
 
 for f in triage route reproduce; do [ -f "$P/prompts/$f.md" ] || { echo "MISSING: prompts/$f.md"; FAIL=1; }; done
 lbl route Feature; lbl route Bugfix; lbl route Small

@@ -11,6 +11,7 @@ A human has just chosen, at the finish gate, to push this branch and open a pull
 - The issue: a `Source issue: #<number>` line in `.superpowers/run/plan.md`, or an issue named in the goal.
 - What changed: `git log --oneline` and `git diff --stat` against the base branch.
 - Evidence: `.superpowers/run/finish.md` holds the last test run; `.superpowers/run/ledger.md` the per-task RED/GREEN record. Run the project's test command once yourself to state a current result. If you cannot run it, say so.
+- Decisions and docs: `.superpowers/run/adr.md` (the ADR file and its status, or why none was needed) and `.superpowers/run/docs.md` (docs updated, every file removed with its reason). Name the ADR in the Evidence section and list every removed file under Open points: merging the pull request removes it from the base branch too.
 - Open points: findings still open in `.superpowers/run/review.md`, pushbacks and rulings in the ledger, and tasks the Execute stage left open.
 
 ## 2. Write `.superpowers/run/pr-body.md`
