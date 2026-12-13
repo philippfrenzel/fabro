@@ -3,13 +3,38 @@ schema_version = 1
 # Models the subscription ACP agents run that lithos' built-in catalog does
 # not list yet, priced for the run's usage only (see `acp_pricing.rs`).
 # Drop a row once lithos lists the model.
+#
+# Rates from OpenRouter's model list (standard tier, not `:batch`), read
+# 2026-12-13; refresh them with:
+#   curl -s https://openrouter.ai/api/v1/models \
+#     | jq '.data[] | select(.id | startswith("google/gemini-4-")) | {id, pricing}'
+# `prompt`, `completion`, `input_cache_read` and `input_cache_write` are US
+# dollars per token; the rows hold micro-dollars per million tokens.
 
-# Gemini 4 Neon, Antigravity's default model. Google's standard paid tier:
-# $3 input, $15 output, $0.15 cached input per million tokens, flat across
-# the 1M context window (launched 2026-11-18).
 [providers.gemini.models."gemini-4-neon"]
 display_name = "Gemini 4 Neon"
 api_model = "gemini-4-neon"
-limits = { context_tokens = 1048576, max_output_tokens = 65536 }
-pricing = { input_usd_micros_per_million = 3000000, output_usd_micros_per_million = 15000000, cached_input_usd_micros_per_million = 150000 }
+limits = { context_tokens = 1048576, max_output_tokens = 943718 }
+pricing = { input_usd_micros_per_million = 3000000, output_usd_micros_per_million = 15000000, cached_input_usd_micros_per_million = 150000, cache_write_usd_micros_per_million = 83333 }
+family = "gemini-4"
+
+[providers.gemini.models."gemini-4-carbon"]
+display_name = "Gemini 4 Carbon"
+api_model = "gemini-4-carbon"
+limits = { context_tokens = 1048576, max_output_tokens = 943718 }
+pricing = { input_usd_micros_per_million = 4000000, output_usd_micros_per_million = 20000000, cached_input_usd_micros_per_million = 200000, cache_write_usd_micros_per_million = 375000 }
+family = "gemini-4"
+
+[providers.gemini.models."gemini-4-hydrogen"]
+display_name = "Gemini 4 Hydrogen"
+api_model = "gemini-4-hydrogen"
+limits = { context_tokens = 1048576, max_output_tokens = 943718 }
+pricing = { input_usd_micros_per_million = 1500000, output_usd_micros_per_million = 7500000, cached_input_usd_micros_per_million = 75000, cache_write_usd_micros_per_million = 83333 }
+family = "gemini-4"
+
+[providers.gemini.models."gemini-4-argon"]
+display_name = "Gemini 4 Argon"
+api_model = "gemini-4-argon"
+limits = { context_tokens = 1048576, max_output_tokens = 943718 }
+pricing = { input_usd_micros_per_million = 4000000, output_usd_micros_per_million = 20000000, cached_input_usd_micros_per_million = 200000, cache_write_usd_micros_per_million = 375000 }
 family = "gemini-4"

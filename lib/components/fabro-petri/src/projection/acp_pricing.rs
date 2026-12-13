@@ -14,7 +14,9 @@
 //! price leaves the stage without a cost rather than with a wrong one.
 //!
 //! The catalog is lithos' built-in one plus `acp_models.toml`: the models
-//! the subscription agents run that the built-in catalog does not list yet.
+//! the subscription agents run that the built-in catalog does not list yet
+//! (Antigravity's Gemini 4 line), at the rates OpenRouter's model list
+//! publishes.
 //! It is fixed at build time, so a view folds the same wherever it is
 //! folded.
 
@@ -122,6 +124,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cost.usd_micros, 3_000_000 + 15_000_000 + 150_000);
+    }
+
+    #[test]
+    fn every_gemini_4_model_antigravity_offers_is_priced() {
+        for name in ["neon", "carbon", "hydrogen", "argon"] {
+            let id = format!("gemini-4-{name}[high]");
+            assert!(
+                catalog_cost(&model("google", &id), tokens(1, 1, 1, 1)).is_some(),
+                "{id} has no price"
+            );
+        }
     }
 
     #[test]
