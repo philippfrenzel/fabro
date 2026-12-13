@@ -48,7 +48,11 @@ digraph Superpowers {
 
     // EXECUTE, VERIFY, REVIEW, FIX
     execute [label="Execute plan (TDD)", class="implementation", prompt="@prompts/execute.md", max_visits=6]
+    // Fail means a defect code can fix (goes to fix); Blocked means only open points no
+    // code change can close (a missing tool, a hosted or manual acceptance) and goes to the
+    // human at verify_gate. Verify records its findings in .superpowers/run/verify.md.
     verify [label="Verify", prompt="@prompts/verify.md", max_visits=20]
+    verify_gate [shape=hexagon, label="Verification is blocked (see .superpowers/run/verify.md above): continue anyway, verify again, or send instructions to fix (free text = instructions for fix)", max_visits=8]
     review [acp.command="agy acp", label="Code review", prompt="@prompts/review.md", max_visits=12]
     fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=20]
 
@@ -90,13 +94,22 @@ digraph Superpowers {
 
     execute -> verify
 
-    verify -> review [label="Pass"]
-    verify -> fix    [label="Fail", weight=10]
+    verify -> review      [label="Pass"]
+    verify -> fix         [label="Fail", weight=10]
+    verify -> verify_gate [label="Blocked"]
+
+    verify_gate -> review [label="[C] Continue - accept the open points, go to code review"]
+    verify_gate -> verify [label="[V] Verify again (after fixing the environment)"]
+    verify_gate -> fix    [label="[F] Fix - send the run to the fix stage"]
+    verify_gate -> exit   [label="[X] Stop the run here, no pull request"]
+    verify_gate -> fix    [freeform=true]
 
     review -> finish [label="Approve"]
     review -> fix    [label="Fix", weight=10]
 
-    fix -> verify
+    // "Nothing to fix" goes to the human instead of looping verify -> fix.
+    fix -> verify      [label="Fixed", weight=10]
+    fix -> verify_gate [label="Nothing to fix"]
 
     finish -> finish_gate
     finish_gate -> open_pr [label="[P] Push and open a draft pull request"]
