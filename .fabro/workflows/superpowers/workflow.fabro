@@ -47,7 +47,7 @@ digraph Superpowers {
     debug [label="Systematic debugging", prompt="@prompts/debug.md", max_visits=4]
 
     // EXECUTE, VERIFY, REVIEW, FIX
-    execute [label="Execute plan (TDD)", class="implementation", prompt="@prompts/execute.md", max_visits=6]
+    execute [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Execute plan (TDD)", class="implementation", prompt="@prompts/execute.md", max_visits=6]
     // Fail means a defect code can fix (goes to fix); Blocked means only open points no
     // code change can close (a missing tool, a hosted or manual acceptance) and goes to the
     // human at verify_gate. Verify records its findings in .superpowers/run/verify.md.
