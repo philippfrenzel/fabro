@@ -10,7 +10,9 @@ import { StageSidebar } from "../components/stage-sidebar";
 import { clampZoom, wheelZoomFactor, zoomAtPoint } from "../lib/graph-viewport";
 import { useElementEvent } from "../hooks/effects";
 import { useRememberedGraphView } from "../hooks/use-remembered-graph-view";
-import { GraphToolbar } from "../components/graph-toolbar";
+import { GraphToolbar, type OverviewMode } from "../components/graph-toolbar";
+import { MetroMap, MetroTrainCaption } from "../components/metro-map";
+import { findTrain, layoutMetro, parseGraphvizSvg } from "../lib/metro-map";
 import { EmptyState, ErrorState } from "../components/state";
 import {
   mapRunStagesToSidebarStages,
@@ -37,6 +39,24 @@ function parseSourceDirection(source: string | undefined): Direction | undefined
 // Kept at module scope for a stable identity, since the effect resubscribes when its
 // options object changes.
 const WHEEL_LISTENER_OPTS: AddEventListenerOptions = { passive: false };
+
+const OVERVIEW_MODE_STORAGE_KEY = "fabro:overview-mode:v1";
+
+function loadOverviewMode(): OverviewMode {
+  try {
+    return window.localStorage.getItem(OVERVIEW_MODE_STORAGE_KEY) === "metro" ? "metro" : "graph";
+  } catch {
+    return "graph";
+  }
+}
+
+function saveOverviewMode(mode: OverviewMode) {
+  try {
+    window.localStorage.setItem(OVERVIEW_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Storage may be unavailable (private mode); the choice then lasts for this visit.
+  }
+}
 
 export default function RunOverview() {
   const { id } = useParams();
@@ -70,8 +90,27 @@ export default function RunOverview() {
   const navigate = useNavigate();
   const [viewTB, setViewTB] = useRememberedGraphView(id ? `${id}-TB` : undefined);
   const [viewLR, setViewLR] = useRememberedGraphView(id ? `${id}-LR` : undefined);
-  const view = activeDirection === "LR" ? viewLR : viewTB;
-  const setView = activeDirection === "LR" ? setViewLR : setViewTB;
+  const [viewMetro, setViewMetro] = useRememberedGraphView(id ? `${id}-metro` : undefined);
+  const [mode, setModeState] = useState<OverviewMode>(loadOverviewMode);
+  const setMode = useCallback((next: OverviewMode) => {
+    setModeState(next);
+    saveOverviewMode(next);
+  }, []);
+  const isMetro = mode === "metro";
+  // The metro map is always drawn left to right, so it zooms within the LR limits.
+  const zoomDirection = isMetro ? "LR" : activeDirection;
+  const view = isMetro ? viewMetro : activeDirection === "LR" ? viewLR : viewTB;
+  const setView = isMetro ? setViewMetro : activeDirection === "LR" ? setViewLR : setViewTB;
+  const metroSvgRef = useRef<SVGSVGElement | null>(null);
+  const metroGraph = useMemo(() => (graphSvg ? parseGraphvizSvg(graphSvg) : null), [graphSvg]);
+  const metroLayout = useMemo(
+    () => (metroGraph ? layoutMetro(metroGraph, activeDirection) : null),
+    [metroGraph, activeDirection],
+  );
+  const train = useMemo(
+    () => (metroGraph && !terminalOutcome ? findTrain(metroGraph.edges, stages) : null),
+    [metroGraph, stages, terminalOutcome],
+  );
   const dragState = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number } | null>(null);
   const [hoveredNode, setHoveredNode] = useState<RunGraphNodeHover | null>(null);
 
@@ -92,7 +131,7 @@ export default function RunOverview() {
   });
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.target instanceof Element && e.target.closest("button, .node")) return;
+    if (e.target instanceof Element && e.target.closest("button, .node, .metro-station")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragState.current = { startX: e.clientX, startY: e.clientY, startPanX: view.pan.x, startPanY: view.pan.y };
   }, [view.pan]);
@@ -122,17 +161,17 @@ export default function RunOverview() {
     if (e.ctrlKey || e.metaKey) {
       const r = el.getBoundingClientRect();
       const cursor = { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) };
-      setView((v) => zoomAtPoint(v, wheelZoomFactor(e.deltaY), cursor, activeDirection));
+      setView((v) => zoomAtPoint(v, wheelZoomFactor(e.deltaY), cursor, zoomDirection));
     } else {
       setView((v) => ({ ...v, pan: { x: v.pan.x - e.deltaX, y: v.pan.y - e.deltaY } }));
     }
-  }, [activeDirection, setView]);
+  }, [zoomDirection, setView]);
   // The container only exists once the graph has loaded, so gate the listener on
   // graphSvg. The effect then re-runs and binds once the container is on the page.
   useElementEvent(containerRef, "wheel", onWheel, WHEEL_LISTENER_OPTS, Boolean(graphSvg));
 
   const fitToWindow = useCallback(() => {
-    const svg = svgRef.current;
+    const svg = isMetro ? metroSvgRef.current : svgRef.current;
     const container = containerRef.current;
     if (!svg || !container) return;
 
@@ -143,8 +182,8 @@ export default function RunOverview() {
     const containerH = container.clientHeight - padPx;
 
     const fitPct = Math.min(containerW / svgW, containerH / svgH) * 100;
-    setView({ zoom: clampZoom(fitPct, activeDirection), pan: { x: 0, y: 0 } });
-  }, [activeDirection, setView]);
+    setView({ zoom: clampZoom(fitPct, zoomDirection), pan: { x: 0, y: 0 } });
+  }, [isMetro, zoomDirection, setView]);
 
   return (
     <div className="flex min-h-0 flex-1 gap-6">
@@ -160,12 +199,15 @@ export default function RunOverview() {
           <div className="flex-1" />
         ) : graphSvg ? (
           <div className="graph-svg relative flex min-h-0 flex-1 flex-col rounded-md border border-line bg-panel-alt">
+            {isMetro && metroLayout && <MetroTrainCaption train={train} layout={metroLayout} />}
             <GraphToolbar
+              mode={mode}
+              onModeChange={setMode}
               direction={activeDirection}
               setDirection={setDirection}
               fitToWindow={fitToWindow}
               zoom={view.zoom}
-              onZoomBy={(factor) => setView((v) => zoomAtPoint(v, factor, undefined, activeDirection))}
+              onZoomBy={(factor) => setView((v) => zoomAtPoint(v, factor, undefined, zoomDirection))}
             />
 
             <div
@@ -177,11 +219,28 @@ export default function RunOverview() {
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
             >
+              {/* The Graphviz graph stays mounted while the metro map shows, so its annotations survive a switch back. */}
               <div
                 ref={innerRef}
-                className="flex h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block"
+                className={`${isMetro ? "hidden" : "flex"} h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block`}
                 style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom / 100})`, transformOrigin: "center center" }}
               />
+              {isMetro && metroLayout && (
+                <div
+                  className="flex h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block"
+                  style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom / 100})`, transformOrigin: "center center" }}
+                >
+                  <MetroMap
+                    layout={metroLayout}
+                    stages={stages}
+                    train={train}
+                    terminalOutcome={terminalOutcome}
+                    onStageClick={openStage}
+                    onHoverChange={setHoveredNode}
+                    svgRef={metroSvgRef}
+                  />
+                </div>
+              )}
             </div>
           </div>
         ) : graphQuery.error ? (
