@@ -29,6 +29,7 @@ import * as RunSandbox from "./routes/run-sandbox";
 import * as RunTerminal from "./routes/run-terminal";
 import * as RunUsage from "./routes/run-usage";
 import * as Insights from "./routes/insights";
+import * as InsightsCosts from "./routes/insights-costs";
 import * as InsightsEditor from "./routes/insights-editor";
 import * as InsightsNew from "./routes/insights-new";
 import * as Settings from "./routes/settings";
@@ -139,6 +140,7 @@ export const routes: RouteObject[] = [
               route("usage", RunUsage),
             ],
           }),
+          route("insights/costs", InsightsCosts),
           route("insights", Insights, {
             children: [
               indexRoute(InsightsEditor),

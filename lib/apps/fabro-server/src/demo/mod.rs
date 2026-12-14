@@ -1038,6 +1038,22 @@ pub(crate) async fn get_aggregate_usage(
     (StatusCode::OK, Json(usage::aggregate())).into_response()
 }
 
+/// Demo mode has no finished runs to learn from: an empty cost-insights
+/// view, which the web UI shows as its empty state.
+pub(crate) async fn get_cost_insights(
+    _auth: RequiredUser,
+    State(_state): State<Arc<AppState>>,
+) -> Response {
+    (
+        StatusCode::OK,
+        Json(fabro_api::types::CostInsights {
+            runs_considered: 0,
+            groups:          Vec::new(),
+        }),
+    )
+        .into_response()
+}
+
 // ── Data modules ───────────────────────────────────────────────────────
 
 use chrono::{DateTime, Utc};

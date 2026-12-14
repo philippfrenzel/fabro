@@ -160,6 +160,7 @@ pub(super) fn demo_routes() -> Router<Arc<AppState>> {
         )
         .route("/insights/execute", post(demo::execute_query_stub))
         .route("/insights/history", get(demo::list_query_history))
+        .route("/insights/costs", get(demo::get_cost_insights))
         .route(
             "/secrets",
             get(demo::list_secrets)

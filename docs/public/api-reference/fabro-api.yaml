@@ -5451,6 +5451,38 @@ paths:
               schema:
                 $ref: "#/components/schemas/PaginatedHistoryEntryList"
 
+  /api/v1/insights/costs:
+    get:
+      operationId: retrieveCostInsights
+      tags: [Insights]
+      summary: Retrieve Cost Insights
+      description: >-
+        Token and cost statistics of finished runs, grouped by workflow and
+        run size (the `RunSize` bucket of the run's cost), with a per-stage
+        breakdown. A group's figures forecast what a new run of that
+        workflow expected to be of that size will cost.
+      parameters:
+        - name: workflow
+          in: query
+          required: false
+          description: Only runs of the workflow with this slug.
+          schema:
+            type: string
+        - name: include_failed
+          in: query
+          required: false
+          description: Also count failed and dead runs. By default only succeeded runs are counted.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Cost insights
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostInsights"
+
   # ── Usage ────────────────────────────────────────────────────────────
 
   /api/v1/usage:
@@ -15742,6 +15774,124 @@ components:
           example: 3600
 
     # ── Insights Schemas ─────────────────────────────────────────────────
+
+    CostInsights:
+      description: Token and cost statistics of finished runs, grouped by workflow and size.
+      type: object
+      required: [runs_considered, groups]
+      properties:
+        runs_considered:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: Finished runs that went into the groups.
+        groups:
+          type: array
+          description: One group per workflow and size, ordered by workflow, then size from XS to XL.
+          items:
+            $ref: "#/components/schemas/CostInsightGroup"
+
+    CostInsightGroup:
+      description: Statistics of the finished runs of one workflow and size.
+      type: object
+      required: [workflow_name, runs, priced_runs, mean_tokens, stages]
+      properties:
+        workflow_slug:
+          type: ["string", "null"]
+        workflow_name:
+          type: string
+        size:
+          type: ["string", "null"]
+          description: The runs' size bucket (`RunSize`).
+          example: M
+        runs:
+          type: integer
+          format: uint64
+          minimum: 0
+        priced_runs:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: Runs whose every token-using stage had a cost; only these go into `cost`.
+        cost:
+          oneOf:
+            - $ref: "#/components/schemas/CostStatistics"
+            - type: "null"
+        mean_tokens:
+          $ref: "#/components/schemas/TokenCounts"
+          description: Tokens per run, averaged over the group's runs.
+        median_wall_time_ms:
+          type: ["integer", "null"]
+          format: uint64
+          minimum: 0
+          description: Median run clock duration.
+        stages:
+          type: array
+          description: The stages the group's runs used tokens in, in the order they first ran.
+          items:
+            $ref: "#/components/schemas/CostInsightStage"
+
+    CostInsightStage:
+      description: One workflow node's usage across a group's runs.
+      type: object
+      required: [node_id, runs, mean_visits, mean_tokens, models]
+      properties:
+        node_id:
+          type: string
+        runs:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: Runs of the group that visited this node.
+        mean_visits:
+          type: number
+          format: double
+          description: Visits per run that visited this node.
+        mean_tokens:
+          $ref: "#/components/schemas/TokenCounts"
+          description: Tokens per run that visited this node, summed over its visits.
+        cost:
+          oneOf:
+            - $ref: "#/components/schemas/CostStatistics"
+            - type: "null"
+          description: Cost per run that visited this node, over the runs where this node was priced.
+        models:
+          type: array
+          description: The models this node ran, as `provider:model`.
+          items:
+            type: string
+
+    CostStatistics:
+      description: Distribution of a cost over runs, in USD micros.
+      type: object
+      required: [count, mean_usd_micros, median_usd_micros, p80_usd_micros, min_usd_micros, max_usd_micros]
+      properties:
+        count:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: Number of priced runs the figures are taken over.
+        mean_usd_micros:
+          type: integer
+          format: uint64
+          minimum: 0
+        median_usd_micros:
+          type: integer
+          format: uint64
+          minimum: 0
+        p80_usd_micros:
+          type: integer
+          format: uint64
+          minimum: 0
+          description: 80th percentile (nearest rank); a cautious budget for a new run.
+        min_usd_micros:
+          type: integer
+          format: uint64
+          minimum: 0
+        max_usd_micros:
+          type: integer
+          format: uint64
+          minimum: 0
 
     SavedQuery:
       description: A saved SQL query for the insights editor.

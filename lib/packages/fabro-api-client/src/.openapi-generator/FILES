@@ -119,7 +119,11 @@ models/context-window-count-method.ts
 models/context-window-snapshot.ts
 models/context-window-staleness.ts
 models/context-window-warning.ts
+models/cost-insight-group.ts
+models/cost-insight-stage.ts
+models/cost-insights.ts
 models/cost-source.ts
+models/cost-statistics.ts
 models/cost.ts
 models/create-automation-request.ts
 models/create-completion-request.ts

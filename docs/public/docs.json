@@ -232,6 +232,7 @@
               "GET /api/v1/runs/{id}/artifacts",
               "GET /api/v1/runs/{id}/artifacts/download",
               "GET /api/v1/runs/{id}/usage",
+              "GET /api/v1/insights/costs",
               {
                 "group": "Run Internals",
                 "icon": "microchip",
