@@ -326,6 +326,12 @@ An intermediate push failure logs a warning; later checkpoints and final publica
 
 When pull request creation is enabled and the run changed files, Fabro then checks that GitHub reports the run branch at the exact final commit and opens the pull request. A failed final push, publication preparation, branch check, or PR creation marks the run as failed with `publish_failed`; the terminal run event is emitted only after this step finishes.
 
+### Pull requests opened outside Fabro
+
+A workflow stage may open the pull request itself, or you may push the run branch and open it by hand after the run. The server finds such pull requests on its own: every two minutes it asks GitHub, for each run of the last 30 days that has a github.com origin and no linked pull request, for a pull request (open or closed) whose head is the run branch, `fabro/run/<run-id>`. When it finds one, it links it to the run, and the run list's **PR** column and the run header show it. A run that has none yet is asked again after 5 minutes, then after twice as long each time, up to every 6 hours, so a pull request opened later is still picked up.
+
+This needs the GitHub integration (App or token mode) with read access to the repository's pull requests; in App mode the App must be installed on the repository. A pull request on another branch name is not found this way; link it with `fabro pr link <run> <url>`. After `fabro pr unlink`, the server does not link that run again.
+
 ## Troubleshooting
 
 ### "GitHub App is not installed for \{owner\}"

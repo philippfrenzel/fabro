@@ -166,6 +166,7 @@ use crate::{
 mod automation_scheduler;
 mod handler;
 pub(crate) mod petri_runs;
+mod pull_request_discovery;
 mod pull_request_supervisor;
 pub(crate) mod resource_sampler;
 pub(crate) mod run_records;
@@ -180,6 +181,7 @@ pub(in crate::server) use handler::graph::{
 };
 #[cfg(test)]
 pub(in crate::server) use handler::system::validate_github_slug;
+pub(crate) use pull_request_discovery::spawn_pull_request_discovery;
 pub(crate) use pull_request_supervisor::spawn_pull_request_creation_supervisor;
 use session_runtime::SessionRuntimeManager;
 
