@@ -50,6 +50,8 @@ import type {
 import { formatTokenCount } from "../lib/format";
 import { AcpPlanList, countCompletedPlanEntries } from "./acp-plan";
 import { AcpUsageRows, acpReportedUsage } from "./acp-usage";
+import { AcpMcpRows, AcpSkillsRows, AcpToolsRows } from "./acp-tool-usage";
+import { acpToolUsage } from "../lib/acp-tool-usage";
 
 const COLLAPSED_STORAGE_KEY = "fabro:stage-insights-sidebar-collapsed";
 const SECTION_STORAGE_PREFIX = "fabro:stage-insights-section:";
@@ -107,6 +109,9 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
   // What an ACP agent (Claude Code, Codex, Antigravity) reported about itself.
   const acpPlan = stage?.acp?.plan ?? [];
   const acpUsage = acpReportedUsage(stage);
+  // An ACP agent reports no tool catalog, MCP server list or skill list:
+  // its Tools, MCPs and Skills are what its tool calls used.
+  const acpTools = agent ? null : acpToolUsage(stage?.acp);
 
   const todoStats = countTodoStats(todos);
   const activatedSkillNames = new Set(skills.activated.map((s) => s.name));
@@ -213,41 +218,82 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
           <SubagentsSection subagents={subagents} />
         </CollapsibleSection>
 
-        <CollapsibleSection
-          sectionKey="skills"
-          title="Skills"
-          icon={CheckBadgeIcon}
-          collapsed={collapsed}
-          count={`${skills.activated.length}/${skills.available.length}`}
-          empty={skills.available.length === 0}
-          hideCountWhenCollapsed
-        >
-          <SkillsSection activated={skills.activated} available={skills.available} activatedNames={activatedSkillNames} />
-        </CollapsibleSection>
+        {acpTools ? (
+          <>
+            <CollapsibleSection
+              sectionKey="skills"
+              title="Skills"
+              icon={CheckBadgeIcon}
+              collapsed={collapsed}
+              count={acpTools.skills.length}
+              empty={false}
+              hideCountWhenCollapsed={acpTools.skills.length === 0}
+            >
+              <AcpSkillsRows skills={acpTools.skills} />
+            </CollapsibleSection>
 
-        <CollapsibleSection
-          sectionKey="mcps"
-          title="MCPs"
-          icon={ServerStackIcon}
-          collapsed={collapsed}
-          count={`${mcpServers.filter((s) => s.invoked).length}/${mcpServers.length}`}
-          empty={mcpServers.length === 0}
-          hideCountWhenCollapsed
-        >
-          <McpSection servers={mcpServers} />
-        </CollapsibleSection>
+            <CollapsibleSection
+              sectionKey="mcps"
+              title="MCPs"
+              icon={ServerStackIcon}
+              collapsed={collapsed}
+              count={acpTools.mcpCalls}
+              empty={false}
+              hideCountWhenCollapsed={acpTools.mcpCalls === 0}
+            >
+              <AcpMcpRows servers={acpTools.mcpServers} />
+            </CollapsibleSection>
 
-        <CollapsibleSection
-          sectionKey="tools"
-          title="Tools"
-          icon={WrenchScrewdriverIcon}
-          collapsed={collapsed}
-          count={`${invokedToolCount}/${agentTools.length}`}
-          empty={agentTools.length === 0}
-          hideCountWhenCollapsed
-        >
-          <AgentToolsSection tools={agentTools} />
-        </CollapsibleSection>
+            <CollapsibleSection
+              sectionKey="tools"
+              title="Tools"
+              icon={WrenchScrewdriverIcon}
+              collapsed={collapsed}
+              count={acpTools.totalCalls - acpTools.mcpCalls}
+              empty={false}
+            >
+              <AcpToolsRows tools={acpTools.tools} />
+            </CollapsibleSection>
+          </>
+        ) : (
+          <>
+            <CollapsibleSection
+              sectionKey="skills"
+              title="Skills"
+              icon={CheckBadgeIcon}
+              collapsed={collapsed}
+              count={`${skills.activated.length}/${skills.available.length}`}
+              empty={skills.available.length === 0}
+              hideCountWhenCollapsed
+            >
+              <SkillsSection activated={skills.activated} available={skills.available} activatedNames={activatedSkillNames} />
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              sectionKey="mcps"
+              title="MCPs"
+              icon={ServerStackIcon}
+              collapsed={collapsed}
+              count={`${mcpServers.filter((s) => s.invoked).length}/${mcpServers.length}`}
+              empty={mcpServers.length === 0}
+              hideCountWhenCollapsed
+            >
+              <McpSection servers={mcpServers} />
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              sectionKey="tools"
+              title="Tools"
+              icon={WrenchScrewdriverIcon}
+              collapsed={collapsed}
+              count={`${invokedToolCount}/${agentTools.length}`}
+              empty={agentTools.length === 0}
+              hideCountWhenCollapsed
+            >
+              <AgentToolsSection tools={agentTools} />
+            </CollapsibleSection>
+          </>
+        )}
       </div>
     </aside>
   );

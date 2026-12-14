@@ -527,6 +527,35 @@ describe("StageInsightsSidebar", () => {
     expect(dom).not.toContain("unavailable");
   });
 
+  test("shows an ACP agent's tools, MCP servers and skills from its tool calls", () => {
+    const at = "2026-12-14T08:00:00Z";
+    const call = (seq: number, tool_call: Record<string, unknown>) => ({
+      kind: "tool_call" as const,
+      session_id: "s",
+      seq,
+      at,
+      tool_call: { tool_call_id: `t${seq}`, status: "completed" as const, updated_at: at, ...tool_call },
+    });
+    const dom = render(
+      makeStage({
+        acp: {
+          activity: [
+            call(1, { tool_kind: "execute", raw_input: { command: "cat ~/.superpowers-skills/skills/writing-plans/SKILL.md" } }),
+            call(2, { tool_kind: "execute", raw_input: { command: "git log" }, status: "failed" }),
+            call(3, { tool_kind: "execute", raw_input: { server: "serena", tool: "initial_instructions" } }),
+          ],
+        },
+      }),
+      null,
+    );
+    expect(dom).toContain("writing-plans");
+    expect(dom).toContain("serena");
+    expect(dom).toContain("initial_instructions");
+    expect(dom).toContain("execute");
+    expect(dom).toContain("1 failed");
+    expect(dom).toContain("2 calls, 1 failed");
+  });
+
   test("renders empty-friendly content when stage projection is missing", () => {
     const dom = render(undefined, null);
     // sidebar still renders even with no data
