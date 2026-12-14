@@ -99,6 +99,8 @@ export const queryKeys = {
   insights: {
     queries: () => ["insights", "queries"] as const,
     history: () => ["insights", "history"] as const,
+    costs: (workflow: string | null, includeFailed: boolean) =>
+      ["insights", "costs", workflow ?? "", includeFailed] as const,
   },
   settings: {
     server: () => ["settings", "server"] as const,

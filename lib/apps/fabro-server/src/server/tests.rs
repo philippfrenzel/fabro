@@ -9564,6 +9564,23 @@ async fn get_aggregate_usage_returns_zeros_initially() {
 }
 
 #[tokio::test]
+async fn get_cost_insights_is_empty_without_finished_runs() {
+    let state = test_app_state();
+    let app = crate::test_support::build_test_router(Arc::clone(&state));
+
+    let req = Request::builder()
+        .method("GET")
+        .uri(api("/insights/costs?include_failed=true"))
+        .body(Body::empty())
+        .unwrap();
+
+    let response = app.oneshot(req).await.unwrap();
+    let body = response_json!(response, StatusCode::OK).await;
+    assert_eq!(body["runs_considered"].as_u64().unwrap(), 0);
+    assert!(body["groups"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn get_aggregate_usage_returns_provider_model_speed_identity() {
     let state = test_app_state();
     {

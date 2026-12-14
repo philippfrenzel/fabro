@@ -22,6 +22,8 @@ import { DUMMY_BASE_URL, assertParamExists, setApiKeyToObject, setBasicAuthToObj
 // @ts-ignore
 import { BASE_PATH, COLLECTION_FORMATS, type RequestArgs, BaseAPI, RequiredError, operationServerMap } from '../base';
 // @ts-ignore
+import type { CostInsights } from '../models';
+// @ts-ignore
 import type { ErrorResponse } from '../models';
 // @ts-ignore
 import type { ExecuteQueryRequest } from '../models';
@@ -255,6 +257,52 @@ export const InsightsApiAxiosParamCreator = function (configuration?: Configurat
             };
         },
         /**
+         * Token and cost statistics of finished runs, grouped by workflow and run size (the `RunSize` bucket of the run\'s cost), with a per-stage breakdown. A group\'s figures forecast what a new run of that workflow expected to be of that size will cost.
+         * @summary Retrieve Cost Insights
+         * @param {string} [workflow] Only runs of the workflow with this slug.
+         * @param {boolean} [includeFailed] Also count failed and dead runs. By default only succeeded runs are counted.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        retrieveCostInsights: async (workflow?: string, includeFailed?: boolean, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/v1/insights/costs`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication SessionCookie required
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (workflow !== undefined) {
+                localVarQueryParameter['workflow'] = workflow;
+            }
+
+            if (includeFailed !== undefined) {
+                localVarQueryParameter['include_failed'] = includeFailed;
+            }
+
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Returns a single saved query by ID.
          * @summary Retrieve Saved Query
          * @param {string} id Unique identifier of a saved query.
@@ -416,6 +464,20 @@ export const InsightsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Token and cost statistics of finished runs, grouped by workflow and run size (the `RunSize` bucket of the run\'s cost), with a per-stage breakdown. A group\'s figures forecast what a new run of that workflow expected to be of that size will cost.
+         * @summary Retrieve Cost Insights
+         * @param {string} [workflow] Only runs of the workflow with this slug.
+         * @param {boolean} [includeFailed] Also count failed and dead runs. By default only succeeded runs are counted.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async retrieveCostInsights(workflow?: string, includeFailed?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CostInsights>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.retrieveCostInsights(workflow, includeFailed, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['InsightsApi.retrieveCostInsights']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Returns a single saved query by ID.
          * @summary Retrieve Saved Query
          * @param {string} id Unique identifier of a saved query.
@@ -504,6 +566,17 @@ export const InsightsApiFactory = function (configuration?: Configuration, baseP
             return localVarFp.listSavedQueries(pageLimit, pageOffset, options).then((request) => request(axios, basePath));
         },
         /**
+         * Token and cost statistics of finished runs, grouped by workflow and run size (the `RunSize` bucket of the run\'s cost), with a per-stage breakdown. A group\'s figures forecast what a new run of that workflow expected to be of that size will cost.
+         * @summary Retrieve Cost Insights
+         * @param {string} [workflow] Only runs of the workflow with this slug.
+         * @param {boolean} [includeFailed] Also count failed and dead runs. By default only succeeded runs are counted.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        retrieveCostInsights(workflow?: string, includeFailed?: boolean, options?: RawAxiosRequestConfig): AxiosPromise<CostInsights> {
+            return localVarFp.retrieveCostInsights(workflow, includeFailed, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Returns a single saved query by ID.
          * @summary Retrieve Saved Query
          * @param {string} id Unique identifier of a saved query.
@@ -586,6 +659,18 @@ export class InsightsApi extends BaseAPI {
      */
     public listSavedQueries(pageLimit?: number, pageOffset?: number, options?: RawAxiosRequestConfig) {
         return InsightsApiFp(this.configuration).listSavedQueries(pageLimit, pageOffset, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Token and cost statistics of finished runs, grouped by workflow and run size (the `RunSize` bucket of the run\'s cost), with a per-stage breakdown. A group\'s figures forecast what a new run of that workflow expected to be of that size will cost.
+     * @summary Retrieve Cost Insights
+     * @param {string} [workflow] Only runs of the workflow with this slug.
+     * @param {boolean} [includeFailed] Also count failed and dead runs. By default only succeeded runs are counted.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public retrieveCostInsights(workflow?: string, includeFailed?: boolean, options?: RawAxiosRequestConfig) {
+        return InsightsApiFp(this.configuration).retrieveCostInsights(workflow, includeFailed, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

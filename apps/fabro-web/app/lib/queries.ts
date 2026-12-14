@@ -527,6 +527,16 @@ export function useInsightsHistory() {
   );
 }
 
+export function useCostInsights(workflow: string | null, includeFailed: boolean) {
+  return useSWR(
+    queryKeys.insights.costs(workflow, includeFailed),
+    () =>
+      apiData(() =>
+        insightsApi.retrieveCostInsights(workflow ?? undefined, includeFailed),
+      ),
+  );
+}
+
 export function useServerSettings() {
   return useSWR<ServerSettings>(
     queryKeys.settings.server(),

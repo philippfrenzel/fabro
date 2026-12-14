@@ -9,15 +9,69 @@ use fabro_types::{
 };
 
 use super::super::{
-    AppState, IntoResponse, Json, ListResponse, PaginationParams, Path, Query, RequiredUser,
-    Response, Router, RunId, RunStage, RunUsage, RunUsageStage, RunUsageTotals, State, StatusCode,
-    UsageByModel, UsageStageRef, get, parse_run_id_path,
+    ApiError, AppState, IntoResponse, Json, ListResponse, PaginationParams, Path, Query,
+    RequiredUser, Response, Router, RunId, RunStage, RunStatusKind, RunUsage, RunUsageStage,
+    RunUsageTotals, State, StatusCode, UsageByModel, UsageStageRef, get, parse_run_id_path, warn,
 };
+use crate::cost_insights;
 
 pub(super) fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/runs/{id}/stages", get(list_run_stages))
         .route("/runs/{id}/usage", get(get_run_usage))
+        .route("/insights/costs", get(get_cost_insights))
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+struct CostInsightsQuery {
+    workflow:       Option<String>,
+    #[serde(default)]
+    include_failed: bool,
+}
+
+/// Token and cost statistics of finished runs by workflow and size; see
+/// [`cost_insights`].
+async fn get_cost_insights(
+    _auth: RequiredUser,
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<CostInsightsQuery>,
+) -> Response {
+    let runs = match state.stores.run_summaries.list_all(Utc::now()).await {
+        Ok(runs) => runs,
+        Err(err) => {
+            return ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string())
+                .into_response();
+        }
+    };
+    let mut samples = Vec::new();
+    for run in runs {
+        let counted = match run.lifecycle.status.kind() {
+            RunStatusKind::Succeeded => true,
+            RunStatusKind::Failed | RunStatusKind::Dead => query.include_failed,
+            _ => false,
+        };
+        let workflow_matches = query
+            .workflow
+            .as_deref()
+            .is_none_or(|slug| run.workflow.slug.as_deref() == Some(slug));
+        if !counted || !workflow_matches {
+            continue;
+        }
+        let projection = match state.load_run_projection(&run.id).await {
+            Ok(projection) => projection,
+            Err(err) => {
+                warn!(run_id = %run.id, error = ?err, "Skipping run in cost insights: projection unavailable");
+                continue;
+            }
+        };
+        let rollup = usage_rollup_from_projection(&projection);
+        samples.push(cost_insights::RunCostSample::from_run(
+            &run,
+            &projection,
+            &rollup,
+        ));
+    }
+    (StatusCode::OK, Json(cost_insights::aggregate(&samples))).into_response()
 }
 
 fn run_stage_from_projection(

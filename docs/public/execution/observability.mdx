@@ -146,3 +146,11 @@ Post-run analysis surfaces include:
 | `fabro dump --output <DIR> <RUN>` | Exported `events.jsonl` plus reconstructed JSON and node files |
 
 See [stages](/api-reference/run-internals/list-run-stages) and [turns](/api-reference/run-internals/list-stage-turns) for higher-level analysis views built on top of this event stream.
+
+## Cost insights
+
+The web UI's **Insights** page shows what finished runs cost, per workflow and size, with each stage's tokens, visits, models and share of the run's cost. The size is the one the runs list shows: XS up to $20, S up to $50, M up to $100, L up to $200, XL above.
+
+Use it to forecast a new run before you start it: pick the workflow and the size you expect, and the page shows the expected cost (the median of earlier runs of that size) and a cautious budget (their 80th percentile). When a size has no runs yet, the forecast pools the workflow's runs of every size.
+
+Only succeeded runs count by default; turn on **Include failed runs** to add failed ones. Stages of subscription agents (Codex, Antigravity) are priced at the model catalog's list rates, so their cost is what the same tokens would cost through the API. The data behind the page comes from `GET /api/v1/insights/costs`.
