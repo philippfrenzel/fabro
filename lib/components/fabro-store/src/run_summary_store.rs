@@ -328,6 +328,40 @@ impl RunSummaryStore {
         .collect()
     }
 
+    /// Runs that may have a pull request on GitHub that Fabro does not know
+    /// about yet: created at or after `since_ms`, not archived, with a
+    /// github.com origin, no stored pull request, and no `unlinked` record (a
+    /// person who unlinked a pull request should not see it come back).
+    /// Newest first, at most `limit`. The discovery sweep reads each
+    /// candidate's projection to confirm before it looks anything up.
+    pub async fn list_pull_request_discovery_candidate_run_ids(
+        &self,
+        since_ms: i64,
+        limit: i64,
+    ) -> Result<Vec<RunId>> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT runs.id FROM runs \
+             WHERE runs.created_at_ms >= ? \
+               AND runs.archived_at_ms IS NULL \
+               AND json_extract(runs.summary_json, '$.pull_request') IS NULL \
+               AND json_extract(runs.summary_json, '$.repository.origin_url') LIKE '%github.com%' \
+               AND NOT EXISTS ( \
+                 SELECT 1 FROM platform_records AS unlinked \
+                 WHERE unlinked.run_id = runs.id \
+                   AND unlinked.kind = 'pull_request.unlinked' \
+               ) \
+             ORDER BY runs.created_at_ms DESC \
+             LIMIT ?",
+        )
+        .bind(since_ms)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(parse_stored_run_id)
+        .collect()
+    }
+
     /// Identity fields for every stored run, for selector resolution without
     /// decoding full summaries.
     pub async fn list_identities(&self) -> Result<Vec<RunSummaryIdentity>> {
@@ -644,8 +678,8 @@ mod tests {
 
     use chrono::{DateTime, Utc};
     use fabro_types::{
-        AutomationRef, BlockedReason, Conclusion, DiffSummary, FailureReason, PendingReason,
-        PetriAdmission, PullRequestCreationId, RunDiff, RunGraph, RunId, RunProjection, RunSize,
+        AutomationRef, BlockedReason, Conclusion, DiffSummary, DirtyStatus, FailureReason,
+        GitContext, PendingReason, PetriAdmission, PullRequestCreationId, PullRequestLink, RunDiff, RunGraph, RunId, RunProjection, RunSize,
         RunSpec, RunStatus, RunStatusKind, RunTiming, StageOutcome, SuccessReason,
         WorkflowSettings, test_support,
     };
@@ -659,7 +693,7 @@ mod tests {
         RunSummaryVisibility,
     };
     use crate::platform_records::{
-        PlatformRecord, PullRequestCreatedRecord, PullRequestFailedRecord,
+        PlatformRecord, PullRequestCreatedRecord, PullRequestFailedRecord, PullRequestLinkedRecord,
         PullRequestRequestedRecord,
     };
     use crate::test_support as store_test_support;
@@ -1047,6 +1081,97 @@ mod tests {
         let mut expected = vec![pending_id, failed_id, renewed_id];
         expected.sort();
         assert_eq!(candidates, expected);
+    }
+
+    #[tokio::test]
+    async fn pull_request_discovery_candidates_are_recent_github_runs_without_a_pull_request() {
+        let (_directory, store) = store().await;
+        let created_at = dt("2026-12-14T12:00:00Z");
+        let at = |offset: u64, random: u128| {
+            let id = run_id(created_at.timestamp_millis().cast_unsigned() + offset, random);
+            (id, id.created_at())
+        };
+        let github = |projected: &mut RunProjection| {
+            projected.spec.git = Some(GitContext {
+                origin_url: "https://github.com/acme/widgets.git".to_string(),
+                branch:     "main".to_string(),
+                sha:        None,
+                dirty:      DirtyStatus::Clean,
+            });
+        };
+
+        let (candidate_id, candidate_at) = at(10, 1);
+        let mut candidate = projection(candidate_id, "candidate", candidate_at);
+        github(&mut candidate);
+        write(&store, &candidate).await;
+
+        let (newer_id, newer_at) = at(20, 2);
+        let mut newer = projection(newer_id, "newer", newer_at);
+        github(&mut newer);
+        write(&store, &newer).await;
+
+        let (linked_id, linked_at) = at(30, 3);
+        let mut linked = projection(linked_id, "linked", linked_at);
+        github(&mut linked);
+        linked.pull_request = Some(PullRequestLink {
+            owner:  "acme".to_string(),
+            repo:   "widgets".to_string(),
+            number: 7,
+        });
+        write(&store, &linked).await;
+
+        let (unlinked_id, unlinked_at) = at(40, 4);
+        let mut unlinked = projection(unlinked_id, "unlinked", unlinked_at);
+        github(&mut unlinked);
+        write(&store, &unlinked).await;
+        store
+            .platform_records()
+            .append(
+                &unlinked_id,
+                &PlatformRecord::PullRequestUnlinked(PullRequestLinkedRecord::from_link(
+                    &PullRequestLink {
+                        owner:  "acme".to_string(),
+                        repo:   "widgets".to_string(),
+                        number: 8,
+                    },
+                )),
+                None,
+            )
+            .await
+            .unwrap();
+
+        let (archived_id, archived_at) = at(50, 5);
+        let mut archived = projection(archived_id, "archived", archived_at);
+        github(&mut archived);
+        archived.archived_at = Some(archived_at);
+        write(&store, &archived).await;
+
+        let (local_id, local_at) = at(60, 6);
+        write(&store, &projection(local_id, "no origin", local_at)).await;
+
+        let (old_id, old_at) = (
+            run_id(created_at.timestamp_millis().cast_unsigned() - 1, 7),
+            created_at - chrono::Duration::milliseconds(1),
+        );
+        let mut old = projection(old_id, "too old", old_at);
+        github(&mut old);
+        write(&store, &old).await;
+
+        let since_ms = created_at.timestamp_millis();
+        assert_eq!(
+            store
+                .list_pull_request_discovery_candidate_run_ids(since_ms, 10)
+                .await
+                .unwrap(),
+            vec![newer_id, candidate_id]
+        );
+        assert_eq!(
+            store
+                .list_pull_request_discovery_candidate_run_ids(since_ms, 1)
+                .await
+                .unwrap(),
+            vec![newer_id]
+        );
     }
 
     #[tokio::test]

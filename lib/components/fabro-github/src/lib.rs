@@ -12,6 +12,7 @@ use tokio::process::Command;
 use crate::token_source::SecretString;
 
 pub mod access;
+pub mod branch_pull_request;
 pub mod identity;
 pub mod token_source;
 
@@ -21,6 +22,7 @@ pub mod test_support;
 pub(crate) mod tests_mock;
 
 pub use access::GitHubRepositoryAccess;
+pub use branch_pull_request::{BranchPullRequest, find_pull_request_for_branch};
 pub use identity::GitHubAccountIdentity;
 
 pub const GITHUB_API_BASE_URL: &str = "https://api.github.com";
