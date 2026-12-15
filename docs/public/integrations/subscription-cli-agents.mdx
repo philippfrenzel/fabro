@@ -75,7 +75,26 @@ Pass extra CLI flags in the command, for example `acp.command="agy acp --sandbox
 
 ## What changes on the ACP backend
 
-ACP stages ignore Fabro's `model`, `provider`, `reasoning_effort`, `max_tokens` and `speed` attributes; Fabro rejects them on an ACP node. Choose the model in the CLI's own settings instead. Sub-agents, provider failover and Fabro's built-in tools are not available on these stages, and restricted `permissions` cannot be enforced. See the [backend comparison](/core-concepts/agents#comparison).
+ACP stages ignore Fabro's `model`, `provider`, `reasoning_effort`, `max_tokens` and `speed` attributes; Fabro rejects them on an ACP node. Without anything else, a stage runs the model the CLI's own settings choose. Sub-agents, provider failover and Fabro's built-in tools are not available on these stages, and restricted `permissions` cannot be enforced. See the [backend comparison](/core-concepts/agents#comparison).
+
+## Pin a stage's model
+
+`acp.model` sets the model an ACP stage runs, whatever the CLI's own settings say:
+
+```dot
+graph [backend="acp", acp.command="claude-agent-acp", acp.model="claude-opus-5-5"]
+
+plan   [acp.command="codex-acp", acp.model="gpt-6.2-sol"]
+build  [acp.model="claude-fable-5-2"]
+review [acp.command="agy acp"]
+```
+
+- A node's own `acp.model` wins. The graph's applies only to nodes that run the graph's agent, so in the example `build` runs Fable, every other Claude Code stage runs Opus, `plan` runs the Codex model it names, and `review` runs Antigravity's own default.
+- Fabro switches the session right after it starts, through the agent's model option (ACP `session/set_config_option`). A value or display name the agent lists is used as is. Anything else is passed on for the agent to resolve. Claude Code's adapter, for example, lists aliases such as `fable` and `opus` and maps a full id such as `claude-fable-5-2` onto them.
+- If the agent offers no model choice, or refuses the model, the stage fails with `acp_model_unavailable` before it does any work, and is not retried. The error lists the models the agent offers. A pinned stage never falls back to the CLI's default.
+- The run's usage shows the model the session ran after the switch.
+
+For Claude Code, `ANTHROPIC_MODEL` in `acp.config`'s `env` also pins the model, but it fails only when Claude Code itself rejects the model.
 
 ## Terms of use
 
