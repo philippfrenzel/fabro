@@ -1,0 +1,131 @@
+// Milestone delivery after the "Get Shit Done" method of https://github.com/open-gsd/gsd-pi
+//   DISCUSS -> ROADMAP -> [ PLAN SLICE -> EXECUTE TASK* -> COMPLETE SLICE ]* -> VALIDATE -> UAT -> CLOSE -> SHIP
+// The method, transferred to a Fabro graph (no gsd-pi code or tooling is used):
+//   - Discuss captures the context (scope, architecture, error states, quality bar) and
+//     the questions only a human can answer; the human confirms it at the context gate.
+//   - The roadmap cuts the milestone into vertical, demoable slices, riskiest first.
+//   - Each slice is planned into small tasks with must-haves and verify commands, then
+//     every task runs in a FRESH context: the `execute_task -> execute_task` edge is a
+//     `loop_restart`, so the next task starts with an empty context and learns what was
+//     done only from the files in `.gsd-run/` and from git.
+//   - Complete slice verifies the slice, writes its summary and UAT script; the next
+//     planning pass reassesses the roadmap before it plans the next slice.
+//   - When every slice is done, an independent validation checks requirements coverage,
+//     cross-slice integration and acceptance criteria; gaps become remediation slices.
+//   - A human runs the UAT, the milestone is closed (docs, decisions), then shipped.
+// All state lives in `.gsd-run/`, which `setup` adds to the repository's local git
+// exclude: it guides the run but is never committed.
+digraph GSD {
+    // Every agent stage runs on a subscription CLI agent through the ACP backend
+    // (no API key; run with `--environment local`):
+    //   Claude Code (graph default): interview, execute_task, complete_slice,
+    //                                complete_milestone, open_pr
+    //   Codex:                       discuss, roadmap, plan_slice
+    //   Antigravity:                 validate (an independent reviewer)
+    graph [
+        goal="Deliver the requested milestone through the GSD workflow",
+        max_node_visits=40,
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Clears the state of an earlier run and keeps `.gsd-run/` out of git through the
+    // local exclude file.
+    setup [label="Prepare run state", on_failure="exit", script="set -e; rm -rf .gsd-run; mkdir -p .gsd-run/slices; if git rev-parse --git-dir >/dev/null 2>&1; then X=$(git rev-parse --git-path info/exclude); mkdir -p \"$(dirname \"$X\")\"; grep -qxF '.gsd-run/' \"$X\" 2>/dev/null || echo '.gsd-run/' >> \"$X\"; fi; ls -d .gsd-run"]
+
+    // DISCUSS: capture what is wanted, in four layers, and the open questions.
+    discuss [acp.command="codex-acp", label="Discuss", class="planning", prompt="@prompts/discuss.md", max_visits=12]
+    context_gate [shape=hexagon, label="Context: approve, answer the open questions, or send corrections (free text = corrections, discusses again)", max_visits=12]
+
+    // INTERVIEW loop over the open questions, one per turn.
+    interview [label="Interview", class="interview", prompt="@prompts/interview.md", max_visits=60]
+    answer [shape=hexagon, label="Your answer to the question above (free text = your own answer)", max_visits=60]
+
+    // ROADMAP: demoable vertical slices, riskiest first.
+    roadmap [acp.command="codex-acp", label="Roadmap", class="planning", prompt="@prompts/roadmap.md", max_visits=8]
+    roadmap_gate [shape=hexagon, label="Approve the roadmap? (Free text = feedback, the roadmap is written again)", max_visits=8]
+
+    // SLICE LOOP. plan_slice first reassesses the roadmap against what the finished slices
+    // really built, then plans the next open slice, or reports that none is left.
+    plan_slice [acp.command="codex-acp", label="Plan slice", class="planning", prompt="@prompts/plan-slice.md", max_visits=30]
+    // One task per visit, in a fresh context (loop_restart on the self-loop).
+    execute_task [acp.model="claude-opus-5-5", label="Execute task", class="implementation", prompt="@prompts/execute-task.md", max_visits=80]
+    complete_slice [label="Complete slice", prompt="@prompts/complete-slice.md", max_visits=30]
+    verify_gate [shape=hexagon, label="Slice verification is blocked (see .gsd-run/verify.md above): continue anyway, verify again, or send instructions (free text = a fix task for the slice)", max_visits=8]
+
+    // VALIDATE the milestone with a reviewer that has not seen the work.
+    validate [acp.command="agy acp", label="Validate milestone", prompt="@prompts/validate.md", max_visits=6]
+    // UAT by the human, from the UAT scripts the slices wrote.
+    uat_gate [shape=hexagon, label="User acceptance: run the UAT scripts above and accept, or describe what failed (free text = UAT findings, become a remediation slice)", max_visits=6]
+
+    // CLOSE the milestone: docs, decisions, summary, final test run.
+    complete_milestone [label="Complete milestone", prompt="@prompts/complete-milestone.md", max_visits=6]
+    ship_gate [shape=hexagon, label="How should this branch be finished?", max_visits=6]
+    open_pr [label="Open pull request", prompt="@prompts/open-pr.md", max_visits=3]
+
+    start -> setup -> discuss
+
+    discuss -> context_gate
+
+    context_gate -> roadmap   [label="[A] Approve - write the roadmap"]
+    context_gate -> interview [label="[Q] Answer the open questions one by one"]
+    context_gate -> discuss   [freeform=true]
+
+    interview -> answer  [label="Ask"]
+    interview -> discuss [label="Done"]
+
+    answer -> interview [label="[A] Option A"]
+    answer -> interview [label="[B] Option B"]
+    answer -> interview [label="[C] Option C"]
+    answer -> interview [label="[D] Option D"]
+    answer -> interview [label="[S] Skip - keep the default"]
+    answer -> discuss   [label="[E] End interview - back to the discussion"]
+    answer -> interview [freeform=true]
+
+    roadmap -> roadmap_gate
+    roadmap_gate -> plan_slice [label="[A] Approve - plan the first slice"]
+    roadmap_gate -> roadmap    [freeform=true]
+
+    // weight=10 marks the safe edge taken if an agent ends without a usable label.
+    plan_slice -> execute_task [label="Planned", weight=10]
+    plan_slice -> validate     [label="Milestone done"]
+
+    // Next task: start over in a fresh, empty context (GSD's "fresh session per unit").
+    execute_task -> execute_task   [label="Next task", loop_restart=true]
+    execute_task -> complete_slice [label="Slice done", weight=10]
+    // A blocker that invalidates the slice plan: replan the slice.
+    execute_task -> plan_slice     [label="Replan"]
+
+    complete_slice -> plan_slice   [label="Pass", weight=10]
+    complete_slice -> execute_task [label="Reopen"]
+    complete_slice -> plan_slice   [label="Replan"]
+    complete_slice -> verify_gate  [label="Blocked"]
+
+    verify_gate -> plan_slice     [label="[C] Continue - accept the open points, next slice"]
+    verify_gate -> complete_slice [label="[V] Verify again (after fixing the environment)"]
+    verify_gate -> exit           [label="[X] Stop the run here, no pull request"]
+    verify_gate -> complete_slice [freeform=true]
+
+    // Remediate: validation found gaps and appended remediation slices to the roadmap.
+    validate -> uat_gate   [label="Pass", weight=10]
+    validate -> plan_slice [label="Remediate"]
+
+    uat_gate -> complete_milestone [label="[A] Accept - close the milestone"]
+    uat_gate -> exit               [label="[X] Stop the run here, no pull request"]
+    uat_gate -> complete_milestone [freeform=true]
+
+    // complete_milestone turns free-text UAT findings into a remediation slice and sends
+    // the run back to planning instead of closing.
+    complete_milestone -> ship_gate  [label="Closed", weight=10]
+    complete_milestone -> plan_slice [label="Remediate"]
+
+    ship_gate -> open_pr    [label="[P] Push and open a draft pull request"]
+    ship_gate -> exit       [label="[K] Keep the branch as it is, no pull request"]
+    ship_gate -> complete_milestone [freeform=true]
+
+    open_pr -> exit
+}
