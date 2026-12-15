@@ -18,6 +18,7 @@ pub mod types {
         Automation, AutomationDraft as CreateAutomationRequest,
         AutomationReplace as ReplaceAutomationRequest, AutomationTrigger,
     };
+    pub use fabro_config::project::WorkflowSource as WorkflowCatalogSource;
     pub use fabro_environment::Environment;
     pub use fabro_types::settings::run::{
         McpHttpProtocol, RunIntegrationsGithubSettings, RunIntegrationsSettings, RunModelControls,

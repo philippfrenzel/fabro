@@ -2,6 +2,7 @@
 //! read, written by a Petri run's projector from its projection, beside
 //! the platform records and the projection tables over the same pool.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
@@ -99,6 +100,8 @@ impl Default for RunSummaryVisibility {
 pub struct RunSummaryListQuery {
     pub parent_id:     Option<RunId>,
     pub automation_id: Option<String>,
+    /// Only runs of the workflow with this slug.
+    pub workflow_slug: Option<String>,
     pub visibility:    RunSummaryVisibility,
     pub sort:          RunSummarySort,
     pub direction:     RunSummarySortDirection,
@@ -111,6 +114,7 @@ impl Default for RunSummaryListQuery {
         Self {
             parent_id:     None,
             automation_id: None,
+            workflow_slug: None,
             visibility:    RunSummaryVisibility::default(),
             sort:          RunSummarySort::default(),
             direction:     RunSummarySortDirection::default(),
@@ -362,6 +366,29 @@ impl RunSummaryStore {
         .collect()
     }
 
+    /// When each workflow last ran: the newest creation time of a run per
+    /// workflow slug, over every stored run, archived ones included.
+    pub async fn last_run_by_workflow(&self) -> Result<HashMap<String, DateTime<Utc>>> {
+        let rows = sqlx::query(
+            r"
+SELECT workflow_slug, MAX(created_at_ms) AS last_created_at_ms
+FROM runs
+WHERE workflow_slug IS NOT NULL
+GROUP BY workflow_slug",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut last_runs = HashMap::with_capacity(rows.len());
+        for row in &rows {
+            let slug: String = row.try_get("workflow_slug")?;
+            let created_at_ms: i64 = row.try_get("last_created_at_ms")?;
+            if let Some(created_at) = DateTime::<Utc>::from_timestamp_millis(created_at_ms) {
+                last_runs.insert(slug, created_at);
+            }
+        }
+        Ok(last_runs)
+    }
+
     /// Identity fields for every stored run, for selector resolution without
     /// decoding full summaries.
     pub async fn list_identities(&self) -> Result<Vec<RunSummaryIdentity>> {
@@ -529,6 +556,11 @@ fn push_filters(builder: &mut QueryBuilder<Sqlite>, query: &RunSummaryListQuery)
         builder
             .push(" AND automation_id = ")
             .push_bind(automation_id.clone());
+    }
+    if let Some(workflow_slug) = &query.workflow_slug {
+        builder
+            .push(" AND workflow_slug = ")
+            .push_bind(workflow_slug.clone());
     }
 
     match &query.visibility {
@@ -870,6 +902,49 @@ mod tests {
             .unwrap();
         assert_eq!(archived.data.len(), 1);
         assert_eq!(archived.data[0].id, archived_id);
+    }
+
+    #[tokio::test]
+    async fn list_filters_by_workflow_slug_and_reports_last_run_per_workflow() {
+        let (_directory, store) = store().await;
+        let created_at = dt("2026-07-11T12:00:00Z");
+        let later = created_at + chrono::Duration::minutes(5);
+        let first_id = run_id(created_at.timestamp_millis().cast_unsigned(), 1);
+        let second_id = run_id(later.timestamp_millis().cast_unsigned(), 2);
+        let other_id = run_id(created_at.timestamp_millis().cast_unsigned(), 3);
+        let unnamed_id = run_id(created_at.timestamp_millis().cast_unsigned(), 4);
+
+        let mut first = projection(first_id, "first", created_at);
+        first.spec.workflow_slug = Some("agent-skills".to_string());
+        let mut second = projection(second_id, "second", later);
+        second.spec.workflow_slug = Some("agent-skills".to_string());
+        let mut other = projection(other_id, "other", created_at);
+        other.spec.workflow_slug = Some("gsd".to_string());
+        let mut unnamed = projection(unnamed_id, "unnamed", created_at);
+        unnamed.spec.workflow_slug = None;
+        for projected in [first, second, other, unnamed] {
+            write(&store, &projected).await;
+        }
+
+        let page = store
+            .list(
+                &RunSummaryListQuery {
+                    workflow_slug: Some("agent-skills".to_string()),
+                    ..RunSummaryListQuery::default()
+                },
+                later,
+            )
+            .await
+            .unwrap();
+        assert_eq!(page.total, 2);
+        let mut ids: Vec<_> = page.data.iter().map(|run| run.id).collect();
+        ids.sort();
+        assert_eq!(ids, vec![first_id, second_id]);
+
+        let last_runs = store.last_run_by_workflow().await.unwrap();
+        assert_eq!(last_runs.len(), 2);
+        assert_eq!(last_runs["agent-skills"], later);
+        assert_eq!(last_runs["gsd"], created_at);
     }
 
     #[tokio::test]

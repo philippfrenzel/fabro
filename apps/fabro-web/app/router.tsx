@@ -15,6 +15,8 @@ import * as AutomationsNew from "./routes/automations-new";
 import * as AutomationsEdit from "./routes/automations-edit";
 import * as AutomationDetail from "./routes/automation-detail";
 import * as Runs from "./routes/runs";
+import * as Workflows from "./routes/workflows";
+import * as WorkflowDetail from "./routes/workflow-detail";
 import * as RunDetail from "./routes/run-detail";
 import * as RunOverview from "./routes/run-overview";
 import * as RunStages from "./routes/run-stages";
@@ -123,6 +125,8 @@ export const routes: RouteObject[] = [
           route("automations/:id", AutomationDetail),
           // Backwards-compatible singular automation route used by older links.
           route("automation/:id", AutomationDetail),
+          route("workflows", Workflows),
+          route("workflows/:name", WorkflowDetail),
           route("runs", Runs),
           route("runs/:id", RunDetail, {
             children: [

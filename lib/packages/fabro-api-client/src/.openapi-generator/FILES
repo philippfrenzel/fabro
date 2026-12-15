@@ -595,6 +595,7 @@ models/variable-list-response.ts
 models/variable.ts
 models/vnc-preview-response.ts
 models/webhook-strategy.ts
+models/workflow-catalog-source.ts
 models/workflow-detail-response.ts
 models/workflow-diagnostic.ts
 models/workflow-last-run-summary.ts

@@ -565,6 +565,7 @@ export * from './variable';
 export * from './variable-list-response';
 export * from './vnc-preview-response';
 export * from './webhook-strategy';
+export * from './workflow-catalog-source';
 export * from './workflow-detail-response';
 export * from './workflow-diagnostic';
 export * from './workflow-last-run-summary';

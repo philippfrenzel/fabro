@@ -2,7 +2,7 @@
 source: lib/components/fabro-dot/src/tests.rs
 expression: report
 ---
-.fabro/workflows/agent-skills/workflow.fabro: AgentSkills nodes=24 edges=47
+.fabro/workflows/agent-skills/workflow.fabro: AgentSkills nodes=28 edges=61
   goal-inline
   file:prompt:prompts/triage.md@triage
   file:prompt:prompts/route.md@route
@@ -14,6 +14,8 @@ expression: report
   file:prompt:prompts/verify.md@verify
   file:prompt:prompts/review.md@review
   file:prompt:prompts/fix.md@fix
+  file:prompt:prompts/adr.md@adr
+  file:prompt:prompts/docs.md@docs
   file:prompt:prompts/persona-code-reviewer.md@code_reviewer
   file:prompt:prompts/persona-security-auditor.md@security_auditor
   file:prompt:prompts/persona-test-engineer.md@test_engineer
@@ -54,6 +56,17 @@ expression: report
   file:prompt:prompts/continue.md@work
   file:prompt:prompts/audit.md@audit
   inline@fixup
+.fabro/workflows/gsd/workflow.fabro: GSD nodes=18 edges=42
+  goal-inline
+  file:prompt:prompts/discuss.md@discuss
+  file:prompt:prompts/interview.md@interview
+  file:prompt:prompts/roadmap.md@roadmap
+  file:prompt:prompts/plan-slice.md@plan_slice
+  file:prompt:prompts/execute-task.md@execute_task
+  file:prompt:prompts/complete-slice.md@complete_slice
+  file:prompt:prompts/validate.md@validate
+  file:prompt:prompts/complete-milestone.md@complete_milestone
+  file:prompt:prompts/open-pr.md@open_pr
 .fabro/workflows/hello/workflow.fabro: Hello nodes=3 edges=2
   goal-inline
   inline@greet
@@ -109,6 +122,20 @@ expression: report
   inline@plan
   inline@implement
   inline@review
+.fabro/workflows/superpowers/workflow.fabro: Superpowers nodes=21 edges=47
+  goal-inline
+  file:prompt:prompts/brainstorm.md@brainstorm
+  file:prompt:prompts/interview.md@interview
+  file:prompt:prompts/write-plan.md@write_plan
+  file:prompt:prompts/debug.md@debug
+  file:prompt:prompts/execute.md@execute
+  file:prompt:prompts/verify.md@verify
+  file:prompt:prompts/review.md@review
+  file:prompt:prompts/fix.md@fix
+  file:prompt:prompts/adr.md@adr
+  file:prompt:prompts/docs.md@docs
+  file:prompt:prompts/finish.md@finish
+  file:prompt:prompts/open-pr.md@open_pr
 test/dot-compatibility/acp-agent-chain.fabro: AcpAgentChain nodes=4 edges=3
   goal-inline
 test/dot-compatibility/human-default-choice.fabro: HumanDefaultChoice nodes=5 edges=5
