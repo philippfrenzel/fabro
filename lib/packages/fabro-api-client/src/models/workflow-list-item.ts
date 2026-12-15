@@ -15,6 +15,9 @@
 
 // May contain unused imports in some cases
 // @ts-ignore
+import type { WorkflowCatalogSource } from './workflow-catalog-source';
+// May contain unused imports in some cases
+// @ts-ignore
 import type { WorkflowLastRunSummary } from './workflow-last-run-summary';
 // May contain unused imports in some cases
 // @ts-ignore
@@ -27,6 +30,11 @@ export interface WorkflowListItem {
     'name': string;
     'slug': string;
     'filename': string;
+    /**
+     * The workflow\'s `[workflow] description`, or its `[run] goal`.
+     */
+    'description'?: string | null;
+    'source'?: WorkflowCatalogSource;
     'last_run'?: WorkflowLastRunSummary | null;
     'schedule'?: WorkflowScheduleSummary | null;
 }

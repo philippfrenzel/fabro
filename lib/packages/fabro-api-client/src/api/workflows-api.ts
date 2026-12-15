@@ -85,7 +85,7 @@ export const WorkflowsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
-         * Returns workflow definitions available to the browser workflow pages. Real-mode servers may return 501 until workflow cataloging is implemented.
+         * Returns the workflows this server can offer: every directory with a `workflow.toml` under the server\'s project `.fabro/workflows/` (found from the server\'s working directory) and under the user\'s `~/.fabro/workflows/`, including workflows that have never run. A project workflow hides a user workflow of the same name.
          * @summary List workflows
          * @param {number} [pageLimit] Maximum number of items to return per page.
          * @param {number} [pageOffset] Number of items to skip before returning results.
@@ -170,6 +170,46 @@ export const WorkflowsApiAxiosParamCreator = function (configuration?: Configura
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * Renders a catalogued workflow\'s graph file as SVG.
+         * @summary Render workflow graph
+         * @param {string} name Workflow slug.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        retrieveWorkflowGraph: async (name: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'name' is not null or undefined
+            assertParamExists('retrieveWorkflowGraph', 'name', name)
+            const localVarPath = `/api/v1/workflows/{name}/graph`
+                .replace(`{${"name"}}`, encodeURIComponent(String(name)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication SessionCookie required
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Accept'] = 'image/svg+xml,application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -195,7 +235,7 @@ export const WorkflowsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * Returns workflow definitions available to the browser workflow pages. Real-mode servers may return 501 until workflow cataloging is implemented.
+         * Returns the workflows this server can offer: every directory with a `workflow.toml` under the server\'s project `.fabro/workflows/` (found from the server\'s working directory) and under the user\'s `~/.fabro/workflows/`, including workflows that have never run. A project workflow hides a user workflow of the same name.
          * @summary List workflows
          * @param {number} [pageLimit] Maximum number of items to return per page.
          * @param {number} [pageOffset] Number of items to skip before returning results.
@@ -221,6 +261,19 @@ export const WorkflowsApiFp = function(configuration?: Configuration) {
             const localVarOperationServerBasePath = operationServerMap['WorkflowsApi.retrieveWorkflow']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * Renders a catalogued workflow\'s graph file as SVG.
+         * @summary Render workflow graph
+         * @param {string} name Workflow slug.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async retrieveWorkflowGraph(name: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.retrieveWorkflowGraph(name, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['WorkflowsApi.retrieveWorkflowGraph']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -243,7 +296,7 @@ export const WorkflowsApiFactory = function (configuration?: Configuration, base
             return localVarFp.listWorkflowRuns(name, pageLimit, pageOffset, options).then((request) => request(axios, basePath));
         },
         /**
-         * Returns workflow definitions available to the browser workflow pages. Real-mode servers may return 501 until workflow cataloging is implemented.
+         * Returns the workflows this server can offer: every directory with a `workflow.toml` under the server\'s project `.fabro/workflows/` (found from the server\'s working directory) and under the user\'s `~/.fabro/workflows/`, including workflows that have never run. A project workflow hides a user workflow of the same name.
          * @summary List workflows
          * @param {number} [pageLimit] Maximum number of items to return per page.
          * @param {number} [pageOffset] Number of items to skip before returning results.
@@ -262,6 +315,16 @@ export const WorkflowsApiFactory = function (configuration?: Configuration, base
          */
         retrieveWorkflow(name: string, options?: RawAxiosRequestConfig): AxiosPromise<WorkflowDetailResponse> {
             return localVarFp.retrieveWorkflow(name, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Renders a catalogued workflow\'s graph file as SVG.
+         * @summary Render workflow graph
+         * @param {string} name Workflow slug.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        retrieveWorkflowGraph(name: string, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.retrieveWorkflowGraph(name, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -284,7 +347,7 @@ export class WorkflowsApi extends BaseAPI {
     }
 
     /**
-     * Returns workflow definitions available to the browser workflow pages. Real-mode servers may return 501 until workflow cataloging is implemented.
+     * Returns the workflows this server can offer: every directory with a `workflow.toml` under the server\'s project `.fabro/workflows/` (found from the server\'s working directory) and under the user\'s `~/.fabro/workflows/`, including workflows that have never run. A project workflow hides a user workflow of the same name.
      * @summary List workflows
      * @param {number} [pageLimit] Maximum number of items to return per page.
      * @param {number} [pageOffset] Number of items to skip before returning results.
@@ -304,5 +367,16 @@ export class WorkflowsApi extends BaseAPI {
      */
     public retrieveWorkflow(name: string, options?: RawAxiosRequestConfig) {
         return WorkflowsApiFp(this.configuration).retrieveWorkflow(name, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Renders a catalogued workflow\'s graph file as SVG.
+     * @summary Render workflow graph
+     * @param {string} name Workflow slug.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public retrieveWorkflowGraph(name: string, options?: RawAxiosRequestConfig) {
+        return WorkflowsApiFp(this.configuration).retrieveWorkflowGraph(name, options).then((request) => request(this.axios, this.basePath));
     }
 }

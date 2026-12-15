@@ -13,7 +13,7 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use fabro_types::settings::RunNamespace;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, WorkflowSettingsBuilder, run};
 
@@ -266,7 +266,7 @@ pub struct WorkflowInfo {
 }
 
 /// Where a workflow was discovered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkflowSource {
     Project,

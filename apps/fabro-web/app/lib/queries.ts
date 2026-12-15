@@ -491,8 +491,7 @@ export function useMcpServer(id: string | undefined) {
 export function useWorkflows() {
   return useSWR<PaginatedWorkflowListResponse | null>(
     queryKeys.workflows.list(),
-    () => apiNullableData(() => workflowsApi.listWorkflows()),
-    immutableOptions,
+    () => apiNullableData(() => workflowsApi.listWorkflows(100)),
   );
 }
 
@@ -500,14 +499,20 @@ export function useWorkflow(name: string | undefined) {
   return useSWR<WorkflowDetailResponse | null>(
     name ? queryKeys.workflows.detail(name) : null,
     () => apiNullableData(() => workflowsApi.retrieveWorkflow(name!)),
-    immutableOptions,
   );
 }
 
 export function useWorkflowRuns(name: string | undefined) {
   return useSWR<PaginatedRunList | null>(
     name ? queryKeys.workflows.runs(name) : null,
-    () => apiNullableData(() => workflowsApi.listWorkflowRuns(name!)),
+    () => apiNullableData(() => workflowsApi.listWorkflowRuns(name!, 20)),
+  );
+}
+
+export function useWorkflowGraph(name: string | undefined) {
+  return useSWR<string | null>(
+    name ? queryKeys.workflows.graph(name) : null,
+    () => apiNullableData(() => workflowsApi.retrieveWorkflowGraph(name!)),
   );
 }
 

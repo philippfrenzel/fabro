@@ -808,6 +808,13 @@ fn main() {
             &[],
         ),
         ("AutomationRef", "fabro_types::AutomationRef", &[]),
+        // Where a catalogued workflow was found: the same project/user split
+        // `fabro workflow list` reports.
+        (
+            "WorkflowCatalogSource",
+            "fabro_config::project::WorkflowSource",
+            &[],
+        ),
         (
             "AutomationTrigger",
             "fabro_automation::AutomationTrigger",

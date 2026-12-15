@@ -5194,7 +5194,12 @@ paths:
       operationId: listWorkflows
       tags: [Workflows]
       summary: List workflows
-      description: Returns workflow definitions available to the browser workflow pages. Real-mode servers may return 501 until workflow cataloging is implemented.
+      description: |
+        Returns the workflows this server can offer: every directory with a
+        `workflow.toml` under the server's project `.fabro/workflows/` (found
+        from the server's working directory) and under the user's
+        `~/.fabro/workflows/`, including workflows that have never run. A
+        project workflow hides a user workflow of the same name.
       parameters:
         - $ref: "#/components/parameters/PageLimit"
         - $ref: "#/components/parameters/PageOffset"
@@ -5205,15 +5210,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaginatedWorkflowListResponse"
-        "501":
-          description: Workflow cataloging is not implemented in real mode
-          headers:
-            x-request-id:
-              $ref: "#/components/headers/XRequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
 
   /api/v1/workflows/{name}:
     get:
@@ -5237,15 +5233,6 @@ paths:
                 $ref: "#/components/schemas/WorkflowDetailResponse"
         "404":
           description: Workflow not found
-          headers:
-            x-request-id:
-              $ref: "#/components/headers/XRequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: Workflow cataloging is not implemented in real mode
           headers:
             x-request-id:
               $ref: "#/components/headers/XRequestId"
@@ -5285,8 +5272,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: Workflow cataloging is not implemented in real mode
+
+  /api/v1/workflows/{name}/graph:
+    get:
+      operationId: retrieveWorkflowGraph
+      tags: [Workflows]
+      summary: Render workflow graph
+      description: Renders a catalogued workflow's graph file as SVG.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Workflow slug.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Rendered graph image
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        "400":
+          description: The graph could not be rendered
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workflow not found
           headers:
             x-request-id:
               $ref: "#/components/headers/XRequestId"
@@ -8537,6 +8554,11 @@ components:
           type: ["string", "null"]
           format: date-time
 
+    WorkflowCatalogSource:
+      description: Where a catalogued workflow was found.
+      type: string
+      enum: [project, user]
+
     WorkflowListItem:
       description: Workflow summary shown in workflow list pages.
       type: object
@@ -8551,6 +8573,11 @@ components:
           type: string
         filename:
           type: string
+        description:
+          type: ["string", "null"]
+          description: The workflow's `[workflow] description`, or its `[run] goal`.
+        source:
+          $ref: "#/components/schemas/WorkflowCatalogSource"
         last_run:
           oneOf:
             - $ref: "#/components/schemas/WorkflowLastRunSummary"
@@ -8592,6 +8619,8 @@ components:
           type: string
         filename:
           type: string
+        source:
+          $ref: "#/components/schemas/WorkflowCatalogSource"
         settings:
           $ref: "#/components/schemas/WorkflowSettings"
         graph:

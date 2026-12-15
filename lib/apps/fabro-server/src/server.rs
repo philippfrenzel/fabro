@@ -159,6 +159,7 @@ use crate::worker_control::{
 };
 use crate::worker_runtime::{LocalWorkerRuntime, WorkerLaunchSpec, WorkerRef, WorkerRuntime};
 use crate::worker_token::{WorkerScopeSet, WorkerTokenKeys, issue_worker_token_with_scopes};
+use crate::workflow_catalog::WorkflowCatalog;
 use crate::{
     canonical_host, demo, diagnostics, run_manifest, security_headers, static_files, web_auth,
 };
@@ -1131,6 +1132,8 @@ pub struct AppState {
     automation_repo_cache: Arc<GitRepoCache>,
     #[cfg(any(test, feature = "test-support"))]
     automation_materializer_override: Option<Arc<dyn AutomationRunMaterializer>>,
+    /// Where the workflow pages find workflows on disk.
+    workflow_catalog: RwLock<Arc<WorkflowCatalog>>,
     worker_tokens: WorkerTokenKeys,
     started_at: Instant,
     resource_sampler: resource_sampler::ResourceSampler,
@@ -1258,6 +1261,26 @@ impl AppState {
 impl AppState {
     pub(crate) fn automation_store(&self) -> &AutomationStore {
         &self.stores.automations
+    }
+
+    /// The workflow catalog the workflow pages list.
+    pub(crate) fn workflow_catalog(&self) -> Arc<WorkflowCatalog> {
+        Arc::clone(
+            &self
+                .workflow_catalog
+                .read()
+                .expect("workflow catalog lock poisoned"),
+        )
+    }
+
+    /// Point the workflow pages at `catalog` instead of the process's own
+    /// working directory and home.
+    #[cfg(test)]
+    pub(crate) fn replace_workflow_catalog(&self, catalog: WorkflowCatalog) {
+        *self
+            .workflow_catalog
+            .write()
+            .expect("workflow catalog lock poisoned") = Arc::new(catalog);
     }
 
     pub(crate) fn environment_store(&self) -> &EnvironmentStore {
@@ -2708,6 +2731,7 @@ pub(crate) fn build_app_state(config: AppStateConfig) -> anyhow::Result<Arc<AppS
         automation_repo_cache,
         #[cfg(any(test, feature = "test-support"))]
         automation_materializer_override,
+        workflow_catalog: RwLock::new(Arc::new(WorkflowCatalog::from_process_environment())),
         worker_tokens,
         started_at: Instant::now(),
         resource_sampler: resource_sampler::ResourceSampler::new(),

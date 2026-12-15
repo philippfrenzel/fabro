@@ -15,6 +15,9 @@
 
 // May contain unused imports in some cases
 // @ts-ignore
+import type { WorkflowCatalogSource } from './workflow-catalog-source';
+// May contain unused imports in some cases
+// @ts-ignore
 import type { WorkflowSettings } from './workflow-settings';
 
 /**
@@ -25,6 +28,7 @@ export interface WorkflowDetailResponse {
     'slug': string;
     'description': string;
     'filename': string;
+    'source'?: WorkflowCatalogSource;
     'settings': WorkflowSettings;
     'graph': string;
 }

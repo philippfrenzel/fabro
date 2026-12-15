@@ -32,6 +32,7 @@ mod usage;
 mod variables;
 mod worker_control;
 mod workflow_versions;
+mod workflows;
 
 pub(super) use system::{health, openapi_spec};
 
@@ -180,6 +181,7 @@ pub(super) fn demo_routes() -> Router<Arc<AppState>> {
         .route("/workflows", get(demo::list_workflows))
         .route("/workflows/{name}", get(demo::get_workflow))
         .route("/workflows/{name}/runs", get(demo::list_workflow_runs))
+        .route("/workflows/{name}/graph", get(demo::get_workflow_graph))
         .merge(runs::manifest_routes())
         .merge(graph::manifest_routes())
         .merge(models::routes())
@@ -190,9 +192,6 @@ pub(super) fn demo_routes() -> Router<Arc<AppState>> {
 pub(super) fn real_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/runs/{id}/stages/{stageId}/turns", get(not_implemented))
-        .route("/workflows", get(not_implemented))
-        .route("/workflows/{name}", get(not_implemented))
-        .route("/workflows/{name}/runs", get(not_implemented))
         .route(
             "/insights/queries",
             get(not_implemented).post(not_implemented),
@@ -228,6 +227,7 @@ pub(super) fn real_routes() -> Router<Arc<AppState>> {
         .merge(variables::routes())
         .merge(worker_control::routes())
         .merge(workflow_versions::routes())
+        .merge(workflows::routes())
         .merge(sessions::routes())
         .merge(system::routes())
         .merge(completions::routes())

@@ -766,6 +766,20 @@ pub(crate) async fn get_workflow(
     }
 }
 
+pub(crate) async fn get_workflow_graph(
+    _auth: RequiredUser,
+    State(_state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Response {
+    match workflows::detail(&name) {
+        Some(workflow) => {
+            let dot = workflow["graph"].as_str().unwrap_or_default().to_string();
+            crate::server::render_graph_bytes(&dot).await
+        }
+        None => ApiError::not_found("Workflow not found.").into_response(),
+    }
+}
+
 pub(crate) async fn list_workflow_runs(
     _auth: RequiredUser,
     State(_state): State<Arc<AppState>>,
@@ -2085,6 +2099,8 @@ mod workflows {
                     "name": workflow["name"],
                     "slug": workflow["slug"],
                     "filename": workflow["filename"],
+                    "description": workflow["description"],
+                    "source": "project",
                     "last_run": workflow["last_run"],
                     "schedule": workflow["schedule"],
                 })
@@ -2102,6 +2118,7 @@ mod workflows {
                     "slug": workflow["slug"],
                     "description": workflow["description"],
                     "filename": workflow["filename"],
+                    "source": "project",
                     "settings": workflow["settings"],
                     "graph": workflow["graph"],
                 })
