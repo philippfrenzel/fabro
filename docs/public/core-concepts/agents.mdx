@@ -52,6 +52,8 @@ implement [
 
 Fabro does not install ACP agents, Node.js, npm, or `npx` at runtime. Commands must already be available in the sandbox image, repository, or setup steps. You can use `npx ...@latest` as an explicit `acp.command` if that is the behavior you want, but Fabro will treat it like any other user-supplied command.
 
+`acp.model` pins the model the agent runs the stage on; an agent that cannot run it fails the stage instead of falling back to its own default. See [Pin a stage's model](/integrations/subscription-cli-agents#pin-a-stages-model).
+
 The legacy `acp_command` attribute is rejected; use `acp.command` for shell commands or `acp.config` for JSON stdio configs. ACP is supported with local, Docker, and Daytona sandboxes.
 
 To run Claude Code, Codex, Antigravity or Gemini CLI on your existing subscription, see [Subscription CLI agents](/integrations/subscription-cli-agents).
