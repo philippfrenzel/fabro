@@ -11,7 +11,7 @@ use axum::routing::get;
 use chrono::{DateTime, Utc};
 use fabro_api::types::{
     PaginatedWorkflowListResponse, PaginationMeta, WorkflowDetailResponse, WorkflowLastRunSummary,
-    WorkflowListItem,
+    WorkflowListItem, WorkflowStageList,
 };
 use fabro_config::WorkflowSettingsBuilder;
 use fabro_store::{RunSummaryListQuery, RunSummaryVisibility};
@@ -26,6 +26,7 @@ use super::runs::run_summary_page_response;
 use crate::error::ApiError;
 use crate::principal_middleware::{RequiredRunManagementActor, RequiredUser};
 use crate::workflow_catalog::{CatalogEntry, WorkflowCatalog};
+use crate::workflow_stages::workflow_stages;
 
 pub(super) fn routes() -> Router<Arc<AppState>> {
     Router::new()
@@ -33,6 +34,7 @@ pub(super) fn routes() -> Router<Arc<AppState>> {
         .route("/workflows/{name}", get(get_workflow))
         .route("/workflows/{name}/runs", get(list_workflow_runs))
         .route("/workflows/{name}/graph", get(get_workflow_graph))
+        .route("/workflows/{name}/stages", get(list_workflow_stages))
 }
 
 async fn list_workflows(
@@ -150,6 +152,42 @@ async fn get_workflow_graph(
             format!("Workflow graph {} could not be read: {err}", entry.filename),
         )
         .into_response(),
+    }
+}
+
+async fn list_workflow_stages(
+    _auth: RequiredUser,
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Response {
+    let entry = match find_entry(&state, name).await {
+        Ok(entry) => entry,
+        Err(response) => return response,
+    };
+    let dot = match tokio::fs::read_to_string(&entry.graph_path).await {
+        Ok(dot) => dot,
+        Err(err) => {
+            return ApiError::new(
+                StatusCode::NOT_FOUND,
+                format!("Workflow graph {} could not be read: {err}", entry.filename),
+            )
+            .into_response();
+        }
+    };
+    let stages = tokio::task::spawn_blocking(move || {
+        let workflow_dir = entry
+            .toml_path
+            .parent()
+            .map_or_else(|| entry.graph_path.clone(), Into::into);
+        workflow_stages(&dot, &entry.graph_path, &workflow_dir)
+    })
+    .await;
+    match stages {
+        Ok(Ok(data)) => (StatusCode::OK, Json(WorkflowStageList { data })).into_response(),
+        Ok(Err(err)) => ApiError::new(StatusCode::BAD_REQUEST, err.to_string()).into_response(),
+        Err(err) => {
+            ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()
+        }
     }
 }
 
@@ -359,6 +397,22 @@ mod tests {
 
         get_json(&app, "/workflows/missing", StatusCode::NOT_FOUND).await;
         get_json(&app, "/workflows/missing/runs", StatusCode::NOT_FOUND).await;
+    }
+
+    #[tokio::test]
+    async fn lists_the_stages_of_a_workflow() {
+        let (_tmp, catalog) = catalog_fixture();
+        let state = test_app_state();
+        state.replace_workflow_catalog(catalog);
+        let app = build_test_router(Arc::clone(&state));
+
+        let body = get_json(&app, "/workflows/hello/stages", StatusCode::OK).await;
+
+        assert!(
+            body["data"].as_array().unwrap().is_empty(),
+            "start and exit are not stages"
+        );
+        get_json(&app, "/workflows/missing/stages", StatusCode::NOT_FOUND).await;
     }
 
     #[tokio::test]

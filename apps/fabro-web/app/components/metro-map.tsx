@@ -93,23 +93,27 @@ export function MetroMap({
   onStageClick,
   onHoverChange,
   svgRef,
+  plan = false,
 }: {
   layout: MetroLayout;
   stages: Stage[];
   train: MetroTrain | null;
   terminalOutcome: "succeeded" | "failed" | "dead" | null;
-  onStageClick: (stageId: string) => void;
-  onHoverChange: (hover: RunGraphNodeHover | null) => void;
-  svgRef: Ref<SVGSVGElement>;
+  onStageClick?: (stageId: string) => void;
+  onHoverChange?: (hover: RunGraphNodeHover | null) => void;
+  svgRef?: Ref<SVGSVGElement>;
+  /** Draw the network itself, outside any run: every line in full colour. */
+  plan?: boolean;
 }) {
   const nodeState = useMemo(() => aggregateGraphNodeStatus(stages), [stages]);
   const stageById = useMemo(() => new Map(stages.map((s) => [s.id, s])), [stages]);
   const visited = useMemo(() => {
+    if (plan) return new Set(layout.stations.keys());
     const ids = new Set(nodeState.keys());
     if (terminalOutcome) ids.add("exit");
     if (ids.size > 0) ids.add("start");
     return ids;
-  }, [nodeState, terminalOutcome]);
+  }, [plan, layout.stations, nodeState, terminalOutcome]);
   const { tracks, loops, pathByEdge, width, height } = useTracks(layout, visited);
 
   const interchanges = useMemo(() => {
@@ -174,13 +178,13 @@ export function MetroMap({
             key={station.id}
             className="metro-station"
             style={{ cursor: state ? "pointer" : "default" }}
-            onClick={state ? () => onStageClick(state.latestStageId) : undefined}
+            onClick={state && onStageClick ? () => onStageClick(state.latestStageId) : undefined}
             onMouseEnter={
               stage
-                ? (e) => onHoverChange({ stage, rect: e.currentTarget.getBoundingClientRect() })
+                ? (e) => onHoverChange?.({ stage, rect: e.currentTarget.getBoundingClientRect() })
                 : undefined
             }
-            onMouseLeave={stage ? () => onHoverChange(null) : undefined}
+            onMouseLeave={stage ? () => onHoverChange?.(null) : undefined}
           >
             <title>{station.label}</title>
             {tone === "running" && (

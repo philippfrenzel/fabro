@@ -11005,6 +11005,20 @@ async fn demo_workflows_return_list_detail_and_runs() {
             .is_some_and(|graph| graph.contains("digraph"))
     );
 
+    let stages_req = Request::builder()
+        .method("GET")
+        .uri(api("/workflows/implement/stages"))
+        .header("X-Fabro-Demo", "1")
+        .body(Body::empty())
+        .unwrap();
+    let stages_response = app.clone().oneshot(stages_req).await.unwrap();
+    let stages_body = response_json!(stages_response, StatusCode::OK).await;
+    let stages = stages_body["data"]
+        .as_array()
+        .expect("workflow stages data should be an array");
+    assert!(!stages.is_empty(), "demo workflow should list its stages");
+    assert!(stages.iter().all(|stage| stage["id"].is_string()));
+
     let runs_req = Request::builder()
         .method("GET")
         .uri(api("/workflows/implement/runs"))

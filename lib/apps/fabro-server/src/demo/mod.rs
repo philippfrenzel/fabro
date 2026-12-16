@@ -780,6 +780,23 @@ pub(crate) async fn get_workflow_graph(
     }
 }
 
+pub(crate) async fn list_workflow_stages(
+    _auth: RequiredUser,
+    State(_state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Response {
+    let Some(workflow) = workflows::detail(&name) else {
+        return ApiError::not_found("Workflow not found.").into_response();
+    };
+    let dot = workflow["graph"].as_str().unwrap_or_default();
+    // Demo workflows have no files on disk, so only inline prompts show.
+    let graph_path = std::path::Path::new("demo/workflow.fabro");
+    match crate::workflow_stages::workflow_stages(dot, graph_path, graph_path) {
+        Ok(data) => (StatusCode::OK, Json(json!({ "data": data }))).into_response(),
+        Err(err) => ApiError::new(StatusCode::BAD_REQUEST, err.to_string()).into_response(),
+    }
+}
+
 pub(crate) async fn list_workflow_runs(
     _auth: RequiredUser,
     State(_state): State<Arc<AppState>>,

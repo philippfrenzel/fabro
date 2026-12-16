@@ -575,5 +575,7 @@ export * from './workflow-ref';
 export * from './workflow-reference';
 export * from './workflow-schedule-summary';
 export * from './workflow-settings';
+export * from './workflow-stage';
+export * from './workflow-stage-list';
 export * from './workflow-version';
 export * from './write-blob-response';

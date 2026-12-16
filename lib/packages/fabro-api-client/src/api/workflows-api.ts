@@ -29,6 +29,8 @@ import type { PaginatedRunList } from '../models';
 import type { PaginatedWorkflowListResponse } from '../models';
 // @ts-ignore
 import type { WorkflowDetailResponse } from '../models';
+// @ts-ignore
+import type { WorkflowStageList } from '../models';
 /**
  * WorkflowsApi - axios parameter creator
  */
@@ -72,6 +74,46 @@ export const WorkflowsApiAxiosParamCreator = function (configuration?: Configura
             if (pageOffset !== undefined) {
                 localVarQueryParameter['page[offset]'] = pageOffset;
             }
+
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Lists the stages of a catalogued workflow\'s graph with the agent each stage runs on and the prompt it is given, so the prompts, skills and personas a workflow uses can be read without opening its files. File prompts (`prompt=\"@prompts/x.md\"`) are read from the workflow\'s own directory; a reference that leaves that directory is listed without its content.
+         * @summary List workflow stages
+         * @param {string} name Workflow slug.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listWorkflowStages: async (name: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'name' is not null or undefined
+            assertParamExists('listWorkflowStages', 'name', name)
+            const localVarPath = `/api/v1/workflows/{name}/stages`
+                .replace(`{${"name"}}`, encodeURIComponent(String(name)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication SessionCookie required
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
             localVarHeaderParameter['Accept'] = 'application/json';
 
@@ -235,6 +277,19 @@ export const WorkflowsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Lists the stages of a catalogued workflow\'s graph with the agent each stage runs on and the prompt it is given, so the prompts, skills and personas a workflow uses can be read without opening its files. File prompts (`prompt=\"@prompts/x.md\"`) are read from the workflow\'s own directory; a reference that leaves that directory is listed without its content.
+         * @summary List workflow stages
+         * @param {string} name Workflow slug.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async listWorkflowStages(name: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<WorkflowStageList>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.listWorkflowStages(name, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['WorkflowsApi.listWorkflowStages']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Returns the workflows this server can offer: every directory with a `workflow.toml` under the server\'s project `.fabro/workflows/` (found from the server\'s working directory) and under the user\'s `~/.fabro/workflows/`, including workflows that have never run. A project workflow hides a user workflow of the same name.
          * @summary List workflows
          * @param {number} [pageLimit] Maximum number of items to return per page.
@@ -296,6 +351,16 @@ export const WorkflowsApiFactory = function (configuration?: Configuration, base
             return localVarFp.listWorkflowRuns(name, pageLimit, pageOffset, options).then((request) => request(axios, basePath));
         },
         /**
+         * Lists the stages of a catalogued workflow\'s graph with the agent each stage runs on and the prompt it is given, so the prompts, skills and personas a workflow uses can be read without opening its files. File prompts (`prompt=\"@prompts/x.md\"`) are read from the workflow\'s own directory; a reference that leaves that directory is listed without its content.
+         * @summary List workflow stages
+         * @param {string} name Workflow slug.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listWorkflowStages(name: string, options?: RawAxiosRequestConfig): AxiosPromise<WorkflowStageList> {
+            return localVarFp.listWorkflowStages(name, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Returns the workflows this server can offer: every directory with a `workflow.toml` under the server\'s project `.fabro/workflows/` (found from the server\'s working directory) and under the user\'s `~/.fabro/workflows/`, including workflows that have never run. A project workflow hides a user workflow of the same name.
          * @summary List workflows
          * @param {number} [pageLimit] Maximum number of items to return per page.
@@ -344,6 +409,17 @@ export class WorkflowsApi extends BaseAPI {
      */
     public listWorkflowRuns(name: string, pageLimit?: number, pageOffset?: number, options?: RawAxiosRequestConfig) {
         return WorkflowsApiFp(this.configuration).listWorkflowRuns(name, pageLimit, pageOffset, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Lists the stages of a catalogued workflow\'s graph with the agent each stage runs on and the prompt it is given, so the prompts, skills and personas a workflow uses can be read without opening its files. File prompts (`prompt=\"@prompts/x.md\"`) are read from the workflow\'s own directory; a reference that leaves that directory is listed without its content.
+     * @summary List workflow stages
+     * @param {string} name Workflow slug.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public listWorkflowStages(name: string, options?: RawAxiosRequestConfig) {
+        return WorkflowsApiFp(this.configuration).listWorkflowStages(name, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

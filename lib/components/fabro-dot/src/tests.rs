@@ -145,6 +145,34 @@ fn node_defaults_reach_every_node_declared_under_them() {
 }
 
 #[test]
+fn exposes_nodes_and_string_attributes_in_declaration_order() {
+    let graph = parse(
+        r#"digraph Nodes {
+            graph [backend="acp", acp.command="claude-agent-acp"]
+            node [class="stage"]
+            plan [label="Plan", acp.command="codex-acp", max_visits=4]
+            build
+        }"#,
+    );
+
+    assert_eq!(graph.graph_attr("backend"), Some("acp"));
+    assert_eq!(graph.graph_attr("acp.command"), Some("claude-agent-acp"));
+    let nodes: Vec<_> = graph.nodes().collect();
+    assert_eq!(nodes.len(), 2);
+    assert_eq!(nodes[0].id(), "plan");
+    assert_eq!(nodes[0].attr("label"), Some("Plan"));
+    assert_eq!(nodes[0].attr("acp.command"), Some("codex-acp"));
+    assert_eq!(
+        nodes[0].attr("max_visits"),
+        None,
+        "non-string attributes are not strings"
+    );
+    assert_eq!(nodes[1].id(), "build");
+    assert_eq!(nodes[1].attr("class"), Some("stage"));
+    assert_eq!(nodes[1].attr("label"), None);
+}
+
+#[test]
 fn imported_graphs_do_not_emit_model_stylesheet() {
     let graph = parse(
         r#"digraph Imported {
