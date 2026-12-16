@@ -24,7 +24,10 @@ digraph GSD {
     //   Antigravity:                 validate (an independent reviewer)
     graph [
         goal="Deliver the requested milestone through the GSD workflow",
-        max_node_visits=40,
+        // Petri caps each looped node at the smaller of its own `max_visits` and this graph
+        // value, so this must stay at least as high as the largest node budget below;
+        // otherwise a long milestone ends with "exceeded its firing budget" mid-slice.
+        max_node_visits=150,
         backend="acp",
         acp.command="claude-agent-acp"
     ]
@@ -53,7 +56,7 @@ digraph GSD {
     // really built, then plans the next open slice, or reports that none is left.
     plan_slice [acp.command="codex-acp", label="Plan slice", class="planning", prompt="@prompts/plan-slice.md", max_visits=30]
     // One task per visit, in a fresh context (loop_restart on the self-loop).
-    execute_task [acp.model="claude-opus-5-5", label="Execute task", class="implementation", prompt="@prompts/execute-task.md", max_visits=80]
+    execute_task [acp.model="claude-opus-5-5", label="Execute task", class="implementation", prompt="@prompts/execute-task.md", max_visits=150]
     complete_slice [label="Complete slice", prompt="@prompts/complete-slice.md", max_visits=30]
     verify_gate [shape=hexagon, label="Slice verification is blocked (see .gsd-run/verify.md above): continue anyway, verify again, or send instructions (free text = a fix task for the slice)", max_visits=8]
 
