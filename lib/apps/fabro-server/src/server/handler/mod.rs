@@ -182,6 +182,7 @@ pub(super) fn demo_routes() -> Router<Arc<AppState>> {
         .route("/workflows/{name}", get(demo::get_workflow))
         .route("/workflows/{name}/runs", get(demo::list_workflow_runs))
         .route("/workflows/{name}/graph", get(demo::get_workflow_graph))
+        .route("/workflows/{name}/stages", get(demo::list_workflow_stages))
         .merge(runs::manifest_routes())
         .merge(graph::manifest_routes())
         .merge(models::routes())

@@ -1,6 +1,7 @@
 /**
  * One workflow from the server's workflow catalog: its description, how to
- * start it, its graph and its recent runs.
+ * start it, its graph or metro map, its stages with the prompts and skills
+ * they use, and its recent runs.
  */
 import { Link } from "react-router";
 import { ChevronLeftIcon } from "@heroicons/react/20/solid";
@@ -9,8 +10,10 @@ import type { Run } from "@qltysh/fabro-api-client";
 import { Badge } from "../components/settings-panel";
 import { EmptyState, ErrorState, LoadingState } from "../components/state";
 import { CopyButton } from "../components/ui";
+import { WorkflowPlan } from "../components/workflow-plan";
+import { WorkflowStages } from "../components/workflow-stages";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
-import { useWorkflow, useWorkflowGraph, useWorkflowRuns } from "../lib/queries";
+import { useWorkflow, useWorkflowRuns } from "../lib/queries";
 
 export function meta({}: any) {
   return [{ title: "Workflow — Fabro" }];
@@ -68,10 +71,9 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
         </dl>
       </div>
 
-      <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-fg">Graph</h2>
-        <WorkflowGraph name={workflow.slug} source={workflow.graph} />
-      </section>
+      <WorkflowPlan name={workflow.slug} source={workflow.graph} />
+
+      <WorkflowStages name={workflow.slug} />
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-fg">Recent runs</h2>
@@ -91,29 +93,6 @@ function BackLink() {
       Workflows
     </Link>
   );
-}
-
-function WorkflowGraph({ name, source }: { name: string; source: string }) {
-  const graphQuery = useWorkflowGraph(name);
-  if (graphQuery.data) {
-    return (
-      <div
-        className="overflow-auto rounded-md border border-line bg-panel p-4 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
-        // The SVG comes from the server's own Graphviz render, as on the run page.
-        dangerouslySetInnerHTML={{ __html: graphQuery.data }}
-      />
-    );
-  }
-  if (graphQuery.error) {
-    return source ? (
-      <pre className="max-h-96 overflow-auto rounded-md border border-line bg-panel p-4 font-mono text-xs text-fg-2">
-        {source}
-      </pre>
-    ) : (
-      <ErrorState title="Couldn't render the graph" />
-    );
-  }
-  return <LoadingState label="Rendering graph…" />;
 }
 
 function WorkflowRuns({ name }: { name: string }) {

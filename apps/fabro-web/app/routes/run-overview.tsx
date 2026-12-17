@@ -15,6 +15,12 @@ import { MetroMap, MetroTrainCaption } from "../components/metro-map";
 import { findTrain, layoutMetro, parseGraphvizSvg } from "../lib/metro-map";
 import { EmptyState, ErrorState } from "../components/state";
 import {
+  loadOverviewMode,
+  parseSourceDirection,
+  saveOverviewMode,
+  type Direction,
+} from "../lib/overview-mode";
+import {
   mapRunStagesToSidebarStages,
 } from "../lib/stage-sidebar";
 import {
@@ -24,39 +30,10 @@ import {
 
 export const handle = { wide: true, fullHeight: true };
 
-type Direction = "LR" | "TB";
-
-// Mirrors fabro-graphviz's RANKDIR_RE (lib/components/fabro-graphviz/src/render.rs) —
-// keep the accepted `rankdir=` syntax in sync with that regex.
-const RANKDIR_RE = /rankdir\s*=\s*(\w+)/;
-
-function parseSourceDirection(source: string | undefined): Direction | undefined {
-  const value = source?.match(RANKDIR_RE)?.[1];
-  return value === "LR" || value === "TB" ? value : undefined;
-}
-
 // Non-passive so the wheel handler can call preventDefault on the browser's own ⌘-zoom.
 // Kept at module scope for a stable identity, since the effect resubscribes when its
 // options object changes.
 const WHEEL_LISTENER_OPTS: AddEventListenerOptions = { passive: false };
-
-const OVERVIEW_MODE_STORAGE_KEY = "fabro:overview-mode:v1";
-
-function loadOverviewMode(): OverviewMode {
-  try {
-    return window.localStorage.getItem(OVERVIEW_MODE_STORAGE_KEY) === "metro" ? "metro" : "graph";
-  } catch {
-    return "graph";
-  }
-}
-
-function saveOverviewMode(mode: OverviewMode) {
-  try {
-    window.localStorage.setItem(OVERVIEW_MODE_STORAGE_KEY, mode);
-  } catch {
-    // Storage may be unavailable (private mode); the choice then lasts for this visit.
-  }
-}
 
 export default function RunOverview() {
   const { id } = useParams();

@@ -184,6 +184,17 @@ impl WorkflowGraph {
         self.workflow.edges.len()
     }
 
+    /// Every node in declaration order, with node defaults applied.
+    pub fn nodes(&self) -> impl Iterator<Item = GraphNode<'_>> {
+        self.workflow.nodes.iter().map(|decl| GraphNode { decl })
+    }
+
+    /// A graph attribute, when it is a string.
+    #[must_use]
+    pub fn graph_attr(&self, key: &str) -> Option<&str> {
+        self.graph_str(key)
+    }
+
     fn graph_str(&self, key: &str) -> Option<&str> {
         self.workflow
             .attrs
@@ -237,6 +248,29 @@ impl WorkflowGraph {
             node_references(node, &mut found)?;
         }
         Ok(found)
+    }
+}
+
+/// One node of a parsed workflow graph, read-only.
+#[derive(Clone, Copy, Debug)]
+pub struct GraphNode<'graph> {
+    decl: &'graph NodeDecl,
+}
+
+impl<'graph> GraphNode<'graph> {
+    /// The node id as written in the graph.
+    #[must_use]
+    pub fn id(&self) -> &'graph str {
+        &self.decl.id
+    }
+
+    /// A node attribute, when it is a string.
+    #[must_use]
+    pub fn attr(&self, key: &str) -> Option<&'graph str> {
+        self.decl
+            .attrs
+            .get(key)
+            .and_then(|attr| attr.value.as_str())
     }
 }
 

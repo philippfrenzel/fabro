@@ -5312,6 +5312,51 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/workflows/{name}/stages:
+    get:
+      operationId: listWorkflowStages
+      tags: [Workflows]
+      summary: List workflow stages
+      description: >-
+        Lists the stages of a catalogued workflow's graph with the agent each
+        stage runs on and the prompt it is given, so the prompts, skills and
+        personas a workflow uses can be read without opening its files. File
+        prompts (`prompt="@prompts/x.md"`) are read from the workflow's own
+        directory; a reference that leaves that directory is listed without
+        its content.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Workflow slug.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The workflow's stages in declaration order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowStageList"
+        "400":
+          description: The graph could not be parsed
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workflow not found
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ── Insights ──────────────────────────────────────────────────────────
 
   /api/v1/insights/queries:
@@ -8625,6 +8670,55 @@ components:
           $ref: "#/components/schemas/WorkflowSettings"
         graph:
           type: string
+
+    WorkflowStageList:
+      description: The stages of a workflow graph, in declaration order.
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowStage"
+
+    WorkflowStage:
+      description: >-
+        One node of a workflow graph (start and exit excluded) with what it
+        runs: its agent, its prompt or its script.
+      type: object
+      required:
+        - id
+        - label
+      properties:
+        id:
+          type: string
+          description: Node id in the graph.
+        label:
+          type: string
+          description: The node's label, else its id.
+        shape:
+          type: string
+          description: Graphviz shape; `hexagon` marks a human gate.
+        class:
+          type: string
+        agent:
+          type: string
+          description: >-
+            The ACP agent command the stage runs on (the node's
+            `acp.command`, else the graph's when the graph uses the ACP
+            backend), else the node's `model`.
+        prompt_file:
+          type: string
+          description: The prompt file as referenced, without the `@` prefix.
+        prompt:
+          type: string
+          description: >-
+            The prompt text: the referenced file's content, or the inline
+            prompt. Absent when the stage has none or the file cannot be read.
+        script:
+          type: string
+          description: The shell script of a command stage.
 
     PaginatedModelList:
       description: Paginated list of models.

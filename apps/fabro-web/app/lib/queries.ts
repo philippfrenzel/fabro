@@ -516,6 +516,13 @@ export function useWorkflowGraph(name: string | undefined) {
   );
 }
 
+export function useWorkflowStages(name: string | undefined) {
+  return useSWR(
+    name ? queryKeys.workflows.stages(name) : null,
+    () => apiData(() => workflowsApi.listWorkflowStages(name!)),
+  );
+}
+
 export function useInsightsQueries() {
   return useSWR(
     queryKeys.insights.queries(),
