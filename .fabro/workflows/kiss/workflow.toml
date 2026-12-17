@@ -1,0 +1,18 @@
+_version = 1
+
+[workflow]
+name = "kiss"
+description = "Analyse -> Plan -> Implement -> Verify -> Review -> PR + merge, without human gates"
+graph = "workflow.fabro"
+
+# The "Ship" stage pushes the branch, opens the pull request, merges it and closes the
+# issue itself (local runs get no GITHUB_TOKEN, so it uses the host's git and gh login).
+[run.pull_request]
+enabled = false
+draft = false
+auto_merge = false
+
+[run.integrations.github.permissions]
+issues = "write"
+pull_requests = "write"
+contents = "write"

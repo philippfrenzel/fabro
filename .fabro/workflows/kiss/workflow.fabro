@@ -1,0 +1,48 @@
+// KISS: a short development loop that runs from goal to merged pull request with no
+// human gate.
+//   Analyse -> Plan -> Implement -> Verify (<-> Fix) -> Review (-> Fix) -> Ship
+// Stages hand over through files in `.kiss/` (analysis.md, plan.md, verify.md,
+// review.md). `setup` keeps `.kiss/` and agent tool folders out of Git, so the run's
+// notes never land in the pull request. Open questions are not asked: the analysis
+// takes the most reasonable default and records it as an assumption, and the pull
+// request lists the assumptions for the human who reads it later.
+digraph Kiss {
+    graph [
+        goal="Deliver the requested change and merge it",
+        // Petri budgets a node with min(node max_visits, graph max_node_visits): keep this
+        // at least the largest node budget below.
+        max_node_visits=8,
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    setup [label="Setup", on_failure="exit", script="set -e; mkdir -p .kiss; rm -f .kiss/*.md; X=\"$(git rev-parse --git-common-dir)/info/exclude\"; mkdir -p \"$(dirname \"$X\")\"; touch \"$X\"; for p in .kiss/ .agents/ .codex/ .superpowers/; do grep -qxF \"$p\" \"$X\" || echo \"$p\" >> \"$X\"; done; git status --short | head -20"]
+
+    analyse [acp.command="codex-acp", label="Analyse", prompt="@prompts/analyse.md", max_visits=2]
+    plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=2]
+    implement [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Implement", prompt="@prompts/implement.md", max_visits=2]
+    verify [label="Verify", prompt="@prompts/verify.md", max_visits=8]
+    fix [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Fix", prompt="@prompts/fix.md", max_visits=7]
+    // Models: Codex analyses and plans, Claude Code (Opus) implements and fixes, Antigravity
+    // reviews, so the review is not the implementer grading itself.
+    review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=3]
+    ship [label="PR + merge", prompt="@prompts/ship.md", max_visits=2]
+
+    start -> setup -> analyse -> plan -> implement -> verify
+
+    // weight=10 marks the edge taken if an agent ends without a usable label.
+    verify -> review [label="Pass", weight=10]
+    verify -> fix    [label="Fail"]
+    fix -> verify    [label="Fixed", weight=10]
+    // Nothing a code change can fix: go on and let the review and the PR record it.
+    fix -> review    [label="Nothing to fix"]
+
+    review -> ship [label="Approve", weight=10]
+    review -> fix  [label="Fix"]
+
+    ship -> exit
+}

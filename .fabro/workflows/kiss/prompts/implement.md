@@ -1,0 +1,14 @@
+# Stage: IMPLEMENT — build the plan
+
+Goal of this run: {{ goal }}
+
+Read `.kiss/analysis.md` and `.kiss/plan.md`, then carry out the plan step by step.
+
+- Work test first: write the failing test, make it pass, then tidy up. Run the relevant tests after each step.
+- Follow the repository's conventions (language and spelling of texts, structure, naming, the example named in the analysis).
+- Commit after each completed step with a clear message in the repository's commit style. Stage files by name; never `git add -A` or `git add .`. Never commit `.kiss/`, `.agents/`, `.codex/`, `.superpowers/`, or build output.
+- If the analysis names an issue, end each commit message with `Refs #<number>`.
+- Do nothing that cannot be undone with `git revert`: no production deploys, no data deletion outside test fixtures, no messages to real people, no paid services.
+- If a step turns out wrong, adapt the plan (update `.kiss/plan.md`) instead of forcing it.
+
+Before you finish, run the fast checks from the analysis (unit tests, lint, type check) once. Reply with what you built, step by step, with the commits.
