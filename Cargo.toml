@@ -199,24 +199,26 @@ opt-level = 2
 [profile.dev.package.regex-syntax]
 opt-level = 2
 
-# Petri with the ACP session model recorded and pinnable (philippfrenzel/petri
-# branch `acp-set-session-model`: Petri `main` at the locked rev plus the
-# `acp-record-session-model` commit, so each ACP stage names the model it ran,
-# and `acp.model`, so a workflow pins the model an ACP stage runs). Drop this
+# Petri with the ACP session model recorded and pinnable, and an idle watchdog
+# for ACP turns (philippfrenzel/petri branch `acp-idle-timeout`: Petri `main`
+# at the locked rev plus the `acp-record-session-model` commit, so each ACP
+# stage names the model it ran, `acp.model`, so a workflow pins the model an
+# ACP stage runs, and `acp.idle_timeout`, so a turn the agent finished but
+# never closes does not hang its stage). Drop this
 # section once the changes land upstream and the lockfile moves past them.
 [patch."https://github.com/lithoscomputer/petri.git"]
-petri-attractor-steps = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-driver = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-engine = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-execution = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-executor = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-executor-sandbox = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-frontend = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-frontend-attractor = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-frontend-fabro = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-frontend-native = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-ir = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-runtime = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-steps = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-store = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
-petri-testkit = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-set-session-model" }
+petri-attractor-steps = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-driver = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-engine = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-execution = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-executor = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-executor-sandbox = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-frontend = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-frontend-attractor = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-frontend-fabro = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-frontend-native = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-ir = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-runtime = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-steps = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-store = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
+petri-testkit = { git = "https://github.com/philippfrenzel/petri.git", branch = "acp-idle-timeout" }
