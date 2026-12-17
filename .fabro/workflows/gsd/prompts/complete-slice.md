@@ -28,6 +28,15 @@ Match the depth to the slice: a simple slice needs a short check, a slice across
 - Check every must-have and the demo line against a passing test or an observed result. For user-visible web changes, exercise the real flow if a browser or HTTP client is available, and say how.
 - Check that every task of the plan is `[x]`, and that each task summary's claims match the commits (`git log`, `git show --stat`). A summary is a claim, not evidence.
 
+### How to run the checks
+
+These rules keep the stage to minutes instead of hours. They apply wherever this prompt says to run the full test suite, build, linter and type check.
+- **Fast checks run in full**: unit and integration tests, the build, the linter and the type check.
+- **Slow suites run scoped**: browser and end-to-end tests (Playwright, Cypress, Selenium), visual or WebGL tests, and any suite that took more than about 10 minutes before. Run only the specs that cover what this run changed and the specs that cover an acceptance criterion. Run the whole slow suite only when the spec or plan explicitly asks for it, or when the change touches something every spec uses (shared fixtures, test config, the app shell). List the specs you left out and why.
+- **Time budget**: plan for about 30 minutes of command time in this stage. Use limited parallelism on slow suites (for example `--workers 2`), because other agents share this host. If a command would run past the budget, stop it and narrow it; record what stays unverified as Blocked instead of waiting.
+- **Known failures are not rerun**: if the previous report (`.gsd-run/verify.md`) lists failures that also fail on the base commit, do not run them again to confirm; list them under Blocked as pre-existing, with a pointer to that report. To show that a new failure is pre-existing, run only the failing tests on the base commit, never the whole suite.
+- **Never end your turn while a check is still running.** Run every command in the foreground and wait for its result (raise the tool's timeout if needed). Do not start a check in the background and reply in the meantime: the stage ends with your reply, and a reply without the verdict is lost.
+
 Sort every check that did not pass into one of these kinds:
 - **Task regression**: a defect a code change in this repository can resolve, caused by a task of this slice (a failing test, a lint or type error, a missing test for a must-have, an unchecked task).
 - **Plan problem**: the plan itself cannot deliver the goal (a must-have no task covers, a wrong contract, a failure that existed before this slice's tasks ran and must be handled in the plan).

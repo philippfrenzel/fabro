@@ -25,6 +25,15 @@ If `VALIDATION.md` already exists, this is a remediation round: check first that
 
 Do the three reviews below as separate, deliberate passes (in parallel on subagents if you have a subagent tool). Each ends with its own verdict: PASS, NEEDS-ATTENTION (evidence missing or inconclusive) or FAIL (an observed failure or a missing must-have).
 
+### How to run the checks
+
+These rules keep the stage to minutes instead of hours. They apply wherever this prompt says to run the full test suite, build, linter and type check.
+- **Fast checks run in full**: unit and integration tests, the build, the linter and the type check.
+- **Slow suites run scoped**: browser and end-to-end tests (Playwright, Cypress, Selenium), visual or WebGL tests, and any suite that took more than about 10 minutes before. Run only the specs that cover what this run changed and the specs that cover an acceptance criterion. Run the whole slow suite only when the spec or plan explicitly asks for it, or when the change touches something every spec uses (shared fixtures, test config, the app shell). List the specs you left out and why.
+- **Time budget**: plan for about 30 minutes of command time in this stage. Use limited parallelism on slow suites (for example `--workers 2`), because other agents share this host. If a command would run past the budget, stop it and narrow it; record what stays unverified as Blocked instead of waiting.
+- **Known failures are not rerun**: if the previous report (the slices' last `.gsd-run/verify.md`) lists failures that also fail on the base commit, do not run them again to confirm; list them under Blocked as pre-existing, with a pointer to that report. To show that a new failure is pre-existing, run only the failing tests on the base commit, never the whole suite.
+- **Never end your turn while a check is still running.** Run every command in the foreground and wait for its result (raise the tool's timeout if needed). Do not start a check in the background and reply in the meantime: the stage ends with your reply, and a reply without the verdict is lost.
+
 **A — Requirements coverage.** For every requirement in `CONTEXT.md`: COVERED, PARTIAL or MISSING, with the evidence (test, commit, observed result). A `must` requirement that is MISSING is a FAIL.
 
 **B — Cross-slice integration.** For every boundary in the roadmap's boundary map: did the producing slice really produce it, and does the consuming slice really use it, in the code? If the map says there are no boundaries, say so and pass; do not invent boundaries.

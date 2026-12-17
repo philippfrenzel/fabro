@@ -8,6 +8,15 @@ Follow the verification parts of **test-driven-development** (and **browser-test
 
 Do not change production code in this stage. Run, in this order, whatever the project provides: the full test suite, the build, the linter and the type check. Use the commands recorded in the spec; if the spec names none, find them in the project's manifest and scripts. Then check each acceptance criterion against a passing test or an observed result. `tasks/triage.md` names the route of this run: on the `feature` route the criteria are in the spec; on `bugfix` they are in `tasks/plan.md` (including: the test added by the Reproduce stage now passes); on `small` they are in `tasks/todo.md`.
 
+## How to run the checks
+
+These rules keep the stage to minutes instead of hours. They apply wherever this prompt says to run the full test suite, build, linter and type check.
+- **Fast checks run in full**: unit and integration tests, the build, the linter and the type check.
+- **Slow suites run scoped**: browser and end-to-end tests (Playwright, Cypress, Selenium), visual or WebGL tests, and any suite that took more than about 10 minutes before. Run only the specs that cover what this run changed and the specs that cover an acceptance criterion. Run the whole slow suite only when the spec or plan explicitly asks for it, or when the change touches something every spec uses (shared fixtures, test config, the app shell). List the specs you left out and why.
+- **Time budget**: plan for about 30 minutes of command time in this stage. Use limited parallelism on slow suites (for example `--workers 2`), because other agents share this host. If a command would run past the budget, stop it and narrow it; record what stays unverified as Blocked instead of waiting.
+- **Known failures are not rerun**: if the previous report (`tasks/verify.md`) lists failures that also fail on the base commit, do not run them again to confirm; list them under Blocked as pre-existing, with a pointer to that report. To show that a new failure is pre-existing, run only the failing tests on the base commit, never the whole suite.
+- **Never end your turn while a check is still running.** Run every command in the foreground and wait for its result (raise the tool's timeout if needed). Do not start a check in the background and reply in the meantime: the stage ends with your reply, and a reply without the verdict is lost.
+
 Report the exact commands you ran and their real results. Tests are the proof: if something could not be run, say so plainly and treat it as not verified.
 
 Sort every check that did not pass, and every criterion that is not covered, into one of two kinds:
