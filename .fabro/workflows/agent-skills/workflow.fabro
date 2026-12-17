@@ -19,7 +19,9 @@ digraph AgentSkills {
     //   Antigravity:                 review, the three ship specialists, decision
     graph [
         goal="Deliver the requested change through the agent-skills lifecycle",
-        max_node_visits=6,
+        // Petri budgets a node with min(node max_visits, graph max_node_visits): keep this
+        // at least the largest node budget (interview/answer 60), or the interview loop dies early.
+        max_node_visits=60,
         backend="acp",
         acp.command="claude-agent-acp"
     ]
