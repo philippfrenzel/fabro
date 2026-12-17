@@ -96,6 +96,21 @@ review [acp.command="agy acp"]
 
 For Claude Code, `ANTHROPIC_MODEL` in `acp.config`'s `env` also pins the model, but it fails only when Claude Code itself rejects the model.
 
+## Quiet turns end on their own
+
+An ACP agent can finish its answer and still never tell Fabro the turn is over. Claude Code's adapter, for example, keeps the turn open while background subagents run, and waits forever if it loses track of one. To keep such a stage from looking busy for hours, Fabro ends a turn when the agent has sent nothing for `acp.idle_timeout` (default `10m`) while no tool call is running:
+
+```dot
+graph [backend="acp", acp.command="claude-agent-acp", acp.idle_timeout="15m"]
+
+e2e [acp.idle_timeout="0s"]
+```
+
+- If the agent already sent its answer, Fabro cancels the turn and the stage completes with that answer. An agent that ignores the cancellation is stopped.
+- If there is no answer yet, the stage fails and is retried like any failed agent turn.
+- A running tool call, such as a long build or test run, pauses the timer. So does a sleeping machine.
+- A node's own `acp.idle_timeout` wins over the graph's. `0s` turns the timer off.
+
 ## Terms of use
 
 Each vendor's terms govern how its subscription may be used. A Claude subscription login is meant for your own individual use: sign in through Anthropic's own flow on a machine you run, and don't share one login across other people's runs. See [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). OpenAI and Google set comparable terms for their plans.
