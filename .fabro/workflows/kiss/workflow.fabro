@@ -24,11 +24,11 @@ digraph Kiss {
 
     analyse [acp.command="codex-acp", label="Analyse", prompt="@prompts/analyse.md", max_visits=2]
     plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=2]
-    implement [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Implement", prompt="@prompts/implement.md", max_visits=2]
+    implement [acp.command="agy acp", label="Implement", prompt="@prompts/implement.md", max_visits=2]
     verify [label="Verify", prompt="@prompts/verify.md", max_visits=8]
-    fix [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Fix", prompt="@prompts/fix.md", max_visits=7]
-    // Models: Codex analyses and plans, Claude Code (Opus) implements and fixes, Antigravity
-    // reviews, so the review is not the implementer grading itself.
+    fix [acp.command="agy acp", label="Fix", prompt="@prompts/fix.md", max_visits=7]
+    // Models: Codex analyses and plans, Antigravity implements, fixes and reviews; Claude
+    // Code (graph default) verifies and ships.
     review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=3]
     ship [label="PR + merge", prompt="@prompts/ship.md", max_visits=2]
 
