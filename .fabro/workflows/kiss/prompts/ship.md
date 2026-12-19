@@ -4,6 +4,8 @@ Goal of this run: {{ goal }}
 
 The human who started this run asked for the change to be merged without a further gate. Your job: bring the branch up to date, open the pull request, merge it, and close the issue. Do not change the feature itself here beyond resolving merge conflicts.
 
+**Never end your turn while a command is still running.** Run every check in the foreground and wait for its result (raise the tool's timeout if needed). Do not start tests in the background and reply in the meantime: this stage ends with your reply, and a reply before the merge leaves the change unmerged.
+
 Use the host's `git` and `gh` login (local runs have no `GITHUB_TOKEN`). These commands need network access to github.com: if your tool asks for permission or a sandbox escalation, request it.
 
 ## 1. Facts
