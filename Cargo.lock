@@ -1822,7 +1822,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1936,7 +1936,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1992,7 +1992,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-api"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "chrono",
  "fabro-automation",
@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-auth"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-automation"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2064,11 +2064,11 @@ dependencies = [
 
 [[package]]
 name = "fabro-build-support"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 
 [[package]]
 name = "fabro-checkpoint"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "fabro-config",
  "fabro-types",
@@ -2076,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-cli"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2172,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-client"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2201,7 +2201,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-config"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2230,11 +2230,15 @@ dependencies = [
 
 [[package]]
 name = "fabro-db"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "chrono",
+ "fabro-config",
+ "fabro-db",
+ "fabro-static",
  "sqlx",
+ "sqly",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -2243,7 +2247,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-dev"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2262,7 +2266,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-dot"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "fabro-template",
  "fabro-types",
@@ -2274,7 +2278,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-dump"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2288,7 +2292,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-environment"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2310,7 +2314,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-github"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2335,7 +2339,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-graphviz"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "fabro-dot",
@@ -2345,7 +2349,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-http"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "fabro-static",
  "http 1.4.0",
@@ -2355,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-install"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "fabro-config",
@@ -2372,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-interview"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "async-trait",
  "fabro-types",
@@ -2384,7 +2388,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-llm"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2409,7 +2413,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-macros"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "clap",
  "fabro-options-metadata",
@@ -2420,7 +2424,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-manifest"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2449,7 +2453,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-mcp-server"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "fabro-client",
@@ -2469,7 +2473,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-mcp-store"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "chrono",
  "fabro-db",
@@ -2487,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-oauth"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2509,7 +2513,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-options-metadata"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2517,7 +2521,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-petri"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2572,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-proc"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "libc",
  "tempfile",
@@ -2584,7 +2588,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-redact"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "aho-corasick",
  "pebble-coding-agent",
@@ -2602,7 +2606,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-server"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2697,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-slack"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "fabro-http",
  "fabro-interview",
@@ -2718,18 +2722,18 @@ dependencies = [
 
 [[package]]
 name = "fabro-spa"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "rust-embed",
 ]
 
 [[package]]
 name = "fabro-static"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 
 [[package]]
 name = "fabro-store"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "bytes",
  "chrono",
@@ -2747,6 +2751,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "sqly",
  "strum 0.28.0",
  "tempfile",
  "thiserror 2.0.18",
@@ -2757,7 +2762,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-telemetry"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "base64",
@@ -2783,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-template"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "fabro-types",
@@ -2797,7 +2802,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-test"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2822,7 +2827,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-tool"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2846,7 +2851,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-tracker"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2860,7 +2865,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-types"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "chrono",
  "clap",
@@ -2887,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-util"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "console 0.15.11",
@@ -2910,7 +2915,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-variable"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2918,7 +2923,7 @@ dependencies = [
  "fabro-types",
  "serde",
  "serde_json",
- "sqlx",
+ "sqly",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -2927,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-vault"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2946,7 +2951,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-workflow"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2991,7 +2996,7 @@ dependencies = [
 
 [[package]]
 name = "fabro-workflow-version"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "fabro-config",
  "fabro-dot",
@@ -3789,7 +3794,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -4303,7 +4308,7 @@ checksum = "6373607a59f0be73a39b6fe456b8192fcc3585f602af20751600e974dd455e77"
 [[package]]
 name = "lithos-llm"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/lithos-llm?branch=main#f7a6a52fcaaecfaefa26dc697d0239b764a4a052"
+source = "git+https://github.com/lithoscomputer/lithos-llm?branch=main#ade83a2ca266cf540b3d331a374f2a6a8a03da4b"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -4599,7 +4604,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5093,7 +5098,7 @@ checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 [[package]]
 name = "pebble-agent"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/pebble?branch=main#51fb29e19953b4b48e7b5a42293521e0ebb7c19f"
+source = "git+https://github.com/lithoscomputer/pebble?branch=main#f8eb8aad7a649648e6304809e3081d6282001f92"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -5110,7 +5115,7 @@ dependencies = [
 [[package]]
 name = "pebble-cli-core"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/pebble?branch=main#51fb29e19953b4b48e7b5a42293521e0ebb7c19f"
+source = "git+https://github.com/lithoscomputer/pebble?branch=main#f8eb8aad7a649648e6304809e3081d6282001f92"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5139,7 +5144,7 @@ dependencies = [
 [[package]]
 name = "pebble-coding-agent"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/pebble?branch=main#51fb29e19953b4b48e7b5a42293521e0ebb7c19f"
+source = "git+https://github.com/lithoscomputer/pebble?branch=main#f8eb8aad7a649648e6304809e3081d6282001f92"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -5181,7 +5186,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 [[package]]
 name = "petri-attractor-steps"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "globset",
@@ -5212,7 +5217,7 @@ dependencies = [
 [[package]]
 name = "petri-driver"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
@@ -5232,7 +5237,7 @@ dependencies = [
 [[package]]
 name = "petri-engine"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "petri-ir",
  "serde",
@@ -5244,7 +5249,7 @@ dependencies = [
 [[package]]
 name = "petri-execution"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "petri-driver",
@@ -5268,7 +5273,7 @@ dependencies = [
 [[package]]
 name = "petri-executor"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "libc",
@@ -5283,7 +5288,7 @@ dependencies = [
 [[package]]
 name = "petri-executor-sandbox"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "petri-executor",
@@ -5305,7 +5310,7 @@ dependencies = [
 [[package]]
 name = "petri-frontend"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "marked-yaml",
  "petri-ir",
@@ -5319,7 +5324,7 @@ dependencies = [
 [[package]]
 name = "petri-frontend-attractor"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "minijinja",
  "petri-frontend",
@@ -5336,7 +5341,7 @@ dependencies = [
 [[package]]
 name = "petri-frontend-fabro"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "petri-frontend",
  "petri-frontend-attractor",
@@ -5351,7 +5356,7 @@ dependencies = [
 [[package]]
 name = "petri-frontend-native"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "petri-frontend",
  "petri-ir",
@@ -5362,7 +5367,7 @@ dependencies = [
 [[package]]
 name = "petri-ir"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "regex",
  "serde",
@@ -5375,7 +5380,7 @@ dependencies = [
 [[package]]
 name = "petri-runtime"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "petri-driver",
@@ -5396,7 +5401,7 @@ dependencies = [
 [[package]]
 name = "petri-steps"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "petri-executor",
@@ -5412,7 +5417,7 @@ dependencies = [
 [[package]]
 name = "petri-store"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
@@ -5427,7 +5432,7 @@ dependencies = [
 [[package]]
 name = "petri-testkit"
 version = "0.1.0"
-source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#a81b1269ccd147a4f183a4dbf3d5595457ef3296"
+source = "git+https://github.com/philippfrenzel/petri.git?branch=acp-idle-timeout#f93f05a87c9b179f5dffef84d9d91e86002cbf38"
 dependencies = [
  "async-trait",
  "petri-driver",
@@ -5766,7 +5771,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6214,7 +6219,7 @@ dependencies = [
  "errno 0.3.14",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6273,7 +6278,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6318,7 +6323,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -6338,7 +6343,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-daytona"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6366,7 +6371,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-daytona-config"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "sandbox-driver-docker-config",
  "serde",
@@ -6376,7 +6381,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-docker"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6397,7 +6402,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-docker-config"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "serde",
  "serde_json",
@@ -6406,7 +6411,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-host"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6424,7 +6429,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-protocol"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "async-trait",
  "base64",
@@ -6442,7 +6447,7 @@ dependencies = [
 [[package]]
 name = "sandbox-driver-testing"
 version = "0.1.0"
-source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=1da4959f6890a1c80adaef5240d333110d5b89f6#1da4959f6890a1c80adaef5240d333110d5b89f6"
+source = "git+https://github.com/lithoscomputer/sandbox-driver?rev=2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7#2eb27bb8fd9bfbfb5f49bce8be419fe0eb1aa2c7"
 dependencies = [
  "async-trait",
  "sandbox-driver",
@@ -6927,7 +6932,7 @@ version = "1.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
- "errno 0.2.8",
+ "errno 0.3.14",
  "libc",
 ]
 
@@ -7044,6 +7049,7 @@ dependencies = [
  "log",
  "memchr",
  "percent-encoding",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7053,6 +7059,7 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "url",
+ "webpki-roots 1.0.10",
 ]
 
 [[package]]
@@ -7085,6 +7092,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx-core",
+ "sqlx-postgres",
  "sqlx-sqlite",
  "syn",
  "thiserror 2.0.18",
@@ -7174,6 +7182,23 @@ dependencies = [
  "sqlx-core",
  "thiserror 2.0.18",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "sqly"
+version = "0.1.0"
+source = "git+https://github.com/lithoscomputer/sqly?rev=0ee4ac21d18df99b0692f6f0d009f020cc1bab01#0ee4ac21d18df99b0692f6f0d009f020cc1bab01"
+dependencies = [
+ "async-stream",
+ "futures-core",
+ "futures-util",
+ "hashlink 0.11.1",
+ "log",
+ "percent-encoding",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
  "url",
 ]
 
@@ -7405,7 +7430,7 @@ dependencies = [
  "getrandom 0.4.1",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7440,7 +7465,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7918,7 +7943,7 @@ dependencies = [
 [[package]]
 name = "twin-core"
 version = "0.1.5"
-source = "git+https://github.com/lithoscomputer/twins?branch=main#86329c8b24e784dc17b060983abdcaab514b906f"
+source = "git+https://github.com/lithoscomputer/twins?branch=main#86b4e0e178eaabb61d71019c878bc75f28b7eaca"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -7932,7 +7957,7 @@ dependencies = [
 
 [[package]]
 name = "twin-github"
-version = "0.445.0-nightly.0"
+version = "0.451.0-nightly.1"
 dependencies = [
  "axum",
  "base64",
@@ -7952,7 +7977,7 @@ dependencies = [
 [[package]]
 name = "twin-openai"
 version = "0.1.5"
-source = "git+https://github.com/lithoscomputer/twins?branch=main#86329c8b24e784dc17b060983abdcaab514b906f"
+source = "git+https://github.com/lithoscomputer/twins?branch=main#86b4e0e178eaabb61d71019c878bc75f28b7eaca"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -8487,7 +8512,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
