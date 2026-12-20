@@ -623,7 +623,6 @@ where
     let storage = Storage::new(&data_dir);
     let vault_path = storage.secrets_path();
     let variables_path = storage.variables_path();
-    let sqlite_path = storage.sqlite_path();
     let server_env_path = storage.runtime_directory().env_path();
     runtime_settings.server_settings = runtime_settings
         .server_settings
@@ -647,8 +646,7 @@ where
     let shared_settings = Arc::new(RwLock::new(disk_document));
     std::fs::create_dir_all(&data_dir)
         .with_context(|| format!("creating data directory {}", data_dir.display()))?;
-    let database = fabro_db::Database::connect(&sqlite_path).await?;
-    database.migrate().await?;
+    let database = fabro_db::Database::open(&storage).await?;
     fabro_vault::import_legacy_json_once(database.pool(), &vault_path)
         .await
         .with_context(|| format!("importing legacy secrets file {}", vault_path.display()))?;
@@ -664,7 +662,7 @@ where
         &startup_vault,
     )?;
     let webhook_secret_present = startup_vault.get(WEBHOOK_SECRET_ENV).is_some();
-    fabro_variable::import_legacy_json_once(database.pool(), &variables_path)
+    fabro_variable::import_legacy_json_once(database.sqly(), &variables_path)
         .await
         .with_context(|| {
             format!(
@@ -693,7 +691,6 @@ where
                 legacy_automation_dir.display()
             )
         })?;
-    let db_pool = database.clone_pool();
     let max_concurrent_runs = resolved_server_settings.scheduler.max_concurrent_runs;
     // In `--watch-web` mode the build watcher will populate `dist/` shortly
     // after startup. Treat that the same as assets being present so the web
@@ -733,7 +730,7 @@ where
         max_concurrent_runs,
         store,
         artifact_store,
-        db_pool,
+        database,
         preloaded_vault: startup_vault.into_vault(),
         server_secrets,
         env_lookup,
