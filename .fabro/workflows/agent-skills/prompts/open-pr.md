@@ -41,9 +41,12 @@ Run this exactly as written (it reads `tasks/pr-body.md`; it creates a draft pul
 
 ```bash
 python3 - <<'PY'
-import json, os, re, subprocess, urllib.request, urllib.error
+import json, os, re, shutil, subprocess, urllib.request, urllib.error
 def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout.strip()
 token = os.environ.get("GITHUB_TOKEN", "")
+# A local run gets no GITHUB_TOKEN from Fabro: use the host's gh login, if there is one.
+local_run = not token
+if local_run and shutil.which("gh"): token = sh("gh", "auth", "token")
 repo = re.sub(r"^(?:https?://[^/]*|ssh://git@|git@)github\.com[:/]|\.git$", "", sh("git", "remote", "get-url", "origin"))
 head = sh("git", "branch", "--show-current")
 # The sandbox holds the run branch and, as a second local branch, the branch the run
@@ -67,6 +70,11 @@ def call(method, path, data):
         except ValueError: return e.code, {"raw": raw.decode("utf-8", "replace")[:200]}
 if not token: print("PR_RESULT: no GITHUB_TOKEN in this stage"); raise SystemExit(0)
 if not re.fullmatch(r"[^/\s:]+/[^/\s:]+", repo): print("PR_RESULT: non-GitHub origin", repo); raise SystemExit(0)
+# Fabro does not push the branch of a local run. Elsewhere it does, and the stage's token
+# may only read the contents, so a push from here would fail.
+if local_run:
+    push = subprocess.run(["git", "push", "origin", "HEAD:refs/heads/" + head], capture_output=True, text=True)
+    if push.returncode: print("PR_RESULT: push failed:", push.stderr.strip()[-300:]); raise SystemExit(0)
 code, out = call("POST", "pulls", {"title": subject[:72], "head": head, "base": base, "body": body, "draft": True})
 if code == 201: print("PR_RESULT: created", out["html_url"], "base", base)
 else:
