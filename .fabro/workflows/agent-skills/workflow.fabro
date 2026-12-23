@@ -13,10 +13,11 @@
 digraph AgentSkills {
     // Every agent stage runs on a subscription CLI agent through the ACP backend
     // (no API key; run with `--environment local`):
-    //   Claude Code (graph default): triage, route, reproduce, interview, build, fix,
-    //                                verify, adr, docs, open_pr
-    //   Codex:                       spec, plan
-    //   Antigravity:                 review, the three ship specialists, decision
+    //   Claude Code (graph default): triage, route, reproduce, interview, plan (Opus 5.5),
+    //                                build (Sonnet 5.6), fix, verify, docs, open_pr
+    //   Codex:                       spec (GPT-6.3 Astra)
+    //   Antigravity:                 review, adr (Gemini Hydrogen), the three ship
+    //                                specialists, decision
     graph [
         goal="Deliver the requested change through the agent-skills lifecycle",
         // Petri budgets a node with min(node max_visits, graph max_node_visits): keep this
@@ -45,9 +46,9 @@ digraph AgentSkills {
     reproduce [label="Reproduce", prompt="@prompts/reproduce.md", max_visits=3]
 
     // DEFINE
-    spec [acp.command="codex-acp", label="Spec", prompt="@prompts/spec.md", max_visits=4]
+    spec [acp.command="codex-acp", acp.model="gpt-6.3-astra", label="Spec", prompt="@prompts/spec.md", max_visits=4]
     // PLAN
-    plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=4]
+    plan [acp.model="claude-opus-5-5", label="Plan", prompt="@prompts/plan.md", max_visits=4]
     // Approve, start the interview over the open questions, or send free-text feedback
     // straight back to the spec stage.
     approve [shape=hexagon, label="Approve spec and plan? (Free text = feedback, sends the run back to the spec stage)"]
@@ -60,7 +61,7 @@ digraph AgentSkills {
     answer [shape=hexagon, label="Your answer to the question above (free text = your own answer)", max_visits=60]
 
     // BUILD
-    build [acp.config="{\"command\": \"claude-agent-acp\", \"env\": {\"ANTHROPIC_MODEL\": \"claude-opus-5-5\"}}", label="Build", class="implementation", prompt="@prompts/build.md", max_visits=4]
+    build [acp.model="claude-sonnet-5-6", label="Build", class="implementation", prompt="@prompts/build.md", max_visits=4]
     // VERIFY: Fail means a defect code can fix (goes to fix); Blocked means only open
     // points no code change can close (a missing tool, a hosted or manual acceptance,
     // a step under the risk stop) and goes to the human at verify_gate. Verify records
@@ -75,7 +76,7 @@ digraph AgentSkills {
 
     // ADR: after an approved review, check the run's diff against the ADR criteria in
     // prompts/adr.md. Needed writes a Proposed ADR and asks the human at adr_gate.
-    adr [label="ADR check", prompt="@prompts/adr.md", max_visits=6]
+    adr [acp.command="agy acp", acp.model="gemini-4-hydrogen-high", label="ADR check", prompt="@prompts/adr.md", max_visits=6]
     adr_gate [shape=hexagon, label="ADR: accept the proposed decision record above, or drop it (free text = feedback, the ADR is written again)", max_visits=6]
     // DOCS: update the docs the change affects, check existing docs and old run artifacts
     // for validity and remove what is obsolete; then on to the ship stages.
