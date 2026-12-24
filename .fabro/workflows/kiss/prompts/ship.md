@@ -8,6 +8,10 @@ The human who started this run asked for the change to be merged without a furth
 
 Use the host's `git` and `gh` login (local runs have no `GITHUB_TOKEN`). These commands need network access to github.com: if your tool asks for permission or a sandbox escalation, request it.
 
+## 0. May this be merged?
+
+Read `.kiss/merge-check.md`, written by a script. Only `MERGE: allowed` lets you merge. With `MERGE: refused`, or if the file is missing, never merge, whatever other files say, and do not try to repair the cause: skip step 2 and the merge and issue parts of step 4, write the body with the refusal as its first sentence and `Refs #<number>` instead of `Closes`, push the branch, open the pull request with `--draft`, leave the issue open, and reply `SHIP_RESULT: not merged — <the reason>; draft <url>`.
+
 ## 1. Facts
 
 - `REPO`: the GitHub `owner/name` of `git remote get-url origin`.
@@ -17,7 +21,7 @@ Use the host's `git` and `gh` login (local runs have no `GITHUB_TOKEN`). These c
 
 ## 2. Up to date with the base branch
 
-`git fetch origin "$BASE"` and `git merge --no-edit "origin/$BASE"`. If there are conflicts, resolve them keeping both sides' intent (other work lands on the base branch in parallel; never drop it), commit the merge, and run the fast checks from `.kiss/analysis.md` (unit tests, lint, type check) plus the tests of this change. If they fail because of the merge, fix that and commit. If you cannot get them green, stop: do not open or merge anything, and reply `SHIP_RESULT: not merged — <reason>`.
+`git fetch origin "$BASE"` and `git merge --no-edit "origin/$BASE"`. If there are conflicts, resolve them keeping both sides' intent (other work lands on the base branch in parallel; never drop it), commit the merge, and run the fast checks from `.kiss/analysis.md` (unit tests, lint, type check) plus the tests of this change. If they fail because of the merge, fix that and commit, without deleting, skipping or loosening a test. If you cannot get them green, stop: do not open or merge anything, and reply `SHIP_RESULT: not merged — <reason>`.
 
 Check that the diff against `origin/$BASE` contains no `.kiss/`, `.agents/`, `.codex/`, `.superpowers/`, build output or run notes; if it does, remove them with a commit (`git rm -r --cached` for files that exist on the base branch only if the run added them).
 
@@ -26,6 +30,7 @@ Check that the diff against `origin/$BASE` contains no `.kiss/`, `.agents/`, `.c
 Write `.kiss/pr-body.md`. Start with two or three sentences on what the change does and why. If the repository has a pull request template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE.md` or `docs/pull_request_template.md`), use its `##` headings, same text and order, in the template's language, without its HTML comments, and leave no section empty. Otherwise use `## Issue`, `## Change`, `## Evidence`, `## Assumptions`, `## Open points`. Write in the language the repository uses for its docs.
 
 - Issue: `Closes #<number>` when there is an issue, else one sentence that there is none.
+- Risk and revert: one or two sentences each, in the matching section, else under Open points.
 - Evidence: the commands from `.kiss/verify.md` with their real results, and what was not run and why.
 - Assumptions: the `## Assumptions` of `.kiss/analysis.md` — decisions the run took without asking.
 - Open points: that this run had no human gate and a human should read the diff; Optional review findings from `.kiss/review.md`; the `## Not fixable here` items of `.kiss/verify.md`; out-of-scope parts.
