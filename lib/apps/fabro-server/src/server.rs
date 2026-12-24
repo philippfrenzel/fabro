@@ -97,7 +97,7 @@ use fabro_types::{
     AskFabro, AskFabroUnavailableReason, BlobHash, FailureReason, InterviewQuestionRecord,
     ModelRef, ModelTestMode, PendingReason, PetriAdmission, Principal, PullRequestLink,
     QuestionType, RunControlAction, RunId, RunNoticeCode, RunNoticeLevel, RunRunnableSource,
-    RunStatus, RunStatusKind, RunStreamItem, RunStreamItemKind, SandboxProviderKind,
+    RunSource, RunStatus, RunStatusKind, RunStreamItem, RunStreamItemKind, SandboxProviderKind,
     ServerSettings, SuccessReason,
 };
 use fabro_util::error::{SharedError, collect_chain, render_compact_with_causes};
@@ -594,6 +594,7 @@ struct SlackLifecyclePullRequest {
 struct SlackPostedQuestion {
     message: SlackPostedMessage,
     text:    String,
+    source:  RunSource,
 }
 
 #[derive(Debug, Clone)]
@@ -778,21 +779,39 @@ impl SlackService {
                 return;
             }
         };
+        self.send_question(
+            default_channel,
+            run_id,
+            question_id,
+            &projection,
+            run_web_url,
+        )
+        .await;
+    }
+
+    /// Send one question the projection holds as pending, and remember the
+    /// message for its answer.
+    async fn send_question(
+        &self,
+        channel: &str,
+        run_id: RunId,
+        question_id: &str,
+        projection: &fabro_store::RunProjection,
+        run_web_url: Option<&str>,
+    ) {
         let Some(pending) = projection.pending_interviews.get(question_id) else {
             return;
         };
+        let source = RunSource::from_spec(&projection.spec);
         let question = runtime_question_from_interview_record(&pending.question);
-        let blocks = slack_blocks::question_to_blocks(
+        let mut blocks = vec![slack_blocks::run_source_block(&source)];
+        blocks.extend(slack_blocks::question_to_blocks(
             &run_id.to_string(),
             question_id,
             &question,
             run_web_url,
-        );
-        if let Ok(posted) = self
-            .client
-            .post_message(default_channel, &blocks, None)
-            .await
-        {
+        ));
+        if let Ok(posted) = self.client.post_message(channel, &blocks, None).await {
             if question.allow_freeform || question.question_type == QuestionType::Freeform {
                 self.thread_registry
                     .register(&posted.ts, &run_id.to_string(), question_id);
@@ -800,9 +819,10 @@ impl SlackService {
             self.posted_messages
                 .lock()
                 .expect("slack posted messages lock poisoned")
-                .insert(key, SlackPostedQuestion {
+                .insert((run_id, question_id.to_string()), SlackPostedQuestion {
                     message: posted,
-                    text:    pending.question.text.clone(),
+                    text: pending.question.text.clone(),
+                    source,
                 });
         }
     }
@@ -900,15 +920,19 @@ impl SlackService {
                     title:  pull_request.title.as_deref(),
                     url:    pull_request.url.as_deref(),
                 });
-        let blocks =
-            slack_blocks::run_lifecycle_blocks(details.kind, &slack_blocks::RunLifecycleBlocks {
+        let source = RunSource::from_spec(&projection.spec);
+        let mut blocks = vec![slack_blocks::run_source_block(&source)];
+        blocks.extend(slack_blocks::run_lifecycle_blocks(
+            details.kind,
+            &slack_blocks::RunLifecycleBlocks {
                 run_id: &run_id_text,
                 run_url,
                 workflow_label: &workflow_label,
                 result: details.result.as_deref(),
                 duration_ms: details.duration_ms,
                 pull_request: pull_request_blocks,
-            });
+            },
+        ));
 
         let blocks = &blocks;
         let posts = routes.into_iter().filter_map(|(route_name, route)| {
@@ -971,7 +995,8 @@ impl SlackService {
         };
 
         self.thread_registry.remove(&posted.message.ts);
-        let blocks = slack_blocks::answered_blocks(question_text, answer_text);
+        let mut blocks = vec![slack_blocks::run_source_block(&posted.source)];
+        blocks.extend(slack_blocks::answered_blocks(question_text, answer_text));
         let _ = self
             .client
             .update_message(&posted.message.channel_id, &posted.message.ts, &blocks)
@@ -2623,8 +2648,8 @@ pub(crate) fn build_app_state(config: AppStateConfig) -> anyhow::Result<Arc<AppS
         let projector = Arc::clone(&petri_projector);
         store.set_platform_record_hook(Arc::new(move |run_id| projector.signal(run_id)));
     }
-    let session_records = Arc::new(RunSessionRecordStore::new(db_pool.clone()));
-    let session_events = Arc::new(RunSessionEventStore::new(db_pool.clone()));
+    let session_records = Arc::new(RunSessionRecordStore::new(database.sqly().clone()));
+    let session_events = Arc::new(RunSessionEventStore::new(database.sqly().clone()));
     let secret_store = Arc::new(SecretStore::new(db_pool));
     let vault = preloaded_vault;
     // Read vault secrets needed for synchronous setup before we wrap the vault in

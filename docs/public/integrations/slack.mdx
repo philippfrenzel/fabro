@@ -20,6 +20,8 @@ approve -> plan      [label="[R] Revise"]
 
 Fabro posts a message to your configured Slack channel:
 
+> **Repository:** acme/widgets · **Issue:** #42 – Add export validation
+>
 > **Approve Plan**
 >
 > stage `approve`
@@ -31,6 +33,32 @@ Fabro posts a message to your configured Slack channel:
 > `[Approve]` `[Revise]`
 
 A team member clicks a button, the message updates to show the selection, and the workflow resumes on the chosen path.
+
+## Repository and issue header
+
+Every message Fabro posts about a run opens with the repository the run works on and the GitHub issue it was started for, both as links. This covers questions, answered questions, and lifecycle notifications.
+
+- **Repository** is the run's Git target. For a run in a local folder it is the folder's `origin` remote, when that is on GitHub. Otherwise the header says _not known_.
+- **Issue** comes from two run labels. Without a valid `github.issue.url` the header says _not linked_. Fabro never infers an issue from a branch name, the goal, or a number.
+
+| Label | Value |
+|---|---|
+| `github.issue.url` | The issue's URL, exactly as `https://github.com/<owner>/<repo>/issues/<number>` |
+| `github.issue.title` | The issue's title. Optional; without it the header shows only the number |
+
+Whatever starts the run for an issue sets them, for example a webhook service through `args.labels` of the create-run API, or the CLI:
+
+```bash
+fabro run implement-issue \
+  --label "github.issue.url=https://github.com/acme/widgets/issues/42" \
+  --label "github.issue.title=Add export validation"
+```
+
+The labels are stored with the run, so resumed, retried, and forked runs keep them. A child run takes over its parent's issue unless it sets its own `github.issue.url`.
+
+<Note>
+Everyone in the Slack channel can read the header. Fabro cannot check who in a channel may see a private repository, so leave out `github.issue.title` when the channel should not see issue titles.
+</Note>
 
 ## Supported question types
 
@@ -153,7 +181,7 @@ You can also check **Settings > Integrations** in the web UI. The Slack row is c
 
 Fabro uses the same [web interviewer](/execution/interviews#web) that powers the web UI. When a human gate fires:
 
-1. Fabro builds a [Block Kit](https://api.slack.com/block-kit) message from the question, stage hint, upstream context, optional run link, and answer controls
+1. Fabro builds a [Block Kit](https://api.slack.com/block-kit) message from the [repository and issue](#repository-and-issue-header), the question, stage hint, upstream context, optional run link, and answer controls
 2. Posts the message to the configured Slack channel
 3. The workflow blocks, waiting for an answer
 
@@ -178,7 +206,7 @@ events = ["run.started", "run.completed", "run.failed"]
 channel = "#deploys"
 ```
 
-Each enabled route posts one message when a matching event is emitted. Lifecycle messages include the run ID, a link back to Fabro when the server has a web URL, the workflow label, result and duration for terminal events, and pull request details when the run has already created or linked a PR.
+Each enabled route posts one message when a matching event is emitted. Lifecycle messages include the [repository and issue](#repository-and-issue-header), the run ID, a link back to Fabro when the server has a web URL, the workflow label, result and duration for terminal events, and pull request details when the run has already created or linked a PR.
 
 `run.failed` is a terminal run event. A stage can fail and still be followed by another graph edge that lets the run complete; in that case a route listening for `run.completed` fires, not `run.failed`.
 
