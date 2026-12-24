@@ -29,7 +29,7 @@ Rules for the content, whatever the headings are called:
   - feature route: Spec `spec-driven-development`; Plan `planning-and-task-breakdown`
   - bugfix route: Reproduce `debugging-and-error-recovery`, `test-driven-development`
   - every route: Build and Fix — the `Build skills` from `tasks/triage.md`; Review `code-review-and-quality`
-  - when `tasks/ship/` exists: Ship `shipping-and-launch` with the code reviewer, security auditor and test engineer personas
+  - when `tasks/ship/` exists: Ship `shipping-and-launch` with the security auditor and test engineer personas
   Then one sentence: this lists the skills the stages were told to follow; it does not prove each was followed. Do not name any skill that is not in these lists or in `tasks/triage.md`.
 - Evidence section: each command with its real result; then what was not run and why.
 - Risk and revert: one or two sentences each on what could go wrong and how to undo the change, plus the decisions a reviewer should know. Put them in the template's matching section, else in the Open points section.

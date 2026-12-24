@@ -16,7 +16,7 @@ digraph AgentSkills {
     //   Claude Code (graph default): triage, route, reproduce, interview, plan (Opus 5.6),
     //                                build (Sonnet 5.6), fix, verify, docs, open_pr
     //   Codex:                       spec (GPT-6.3 Astra)
-    //   Antigravity:                 review, adr (Gemini Hydrogen), the three ship
+    //   Antigravity:                 review, adr (Gemini Hydrogen), the two ship
     //                                specialists, decision
     graph [
         goal="Deliver the requested change through the agent-skills lifecycle",
@@ -82,9 +82,9 @@ digraph AgentSkills {
     // for validity and remove what is obsolete; then on to the ship stages.
     docs [label="Documentation", prompt="@prompts/docs.md", max_visits=6]
 
-    // SHIP: parallel specialist personas, then one go/no-go decision
+    // SHIP: two parallel specialist personas, then one go/no-go decision. No code reviewer
+    // here: the review stage has already done that job on the same commits.
     ship [label="Ship fan-out", shape=component]
-    code_reviewer    [acp.command="agy acp", label="Code reviewer", class="specialist", prompt="@prompts/persona-code-reviewer.md"]
     security_auditor [acp.command="agy acp", label="Security auditor", class="specialist", prompt="@prompts/persona-security-auditor.md"]
     test_engineer    [acp.command="agy acp", label="Test engineer", class="specialist", prompt="@prompts/persona-test-engineer.md"]
     ship_join [label="Reports in", shape=tripleoctagon]
@@ -160,10 +160,8 @@ digraph AgentSkills {
     fix -> verify      [label="Fixed", weight=10]
     fix -> verify_gate [label="Nothing to fix"]
 
-    ship -> code_reviewer
     ship -> security_auditor
     ship -> test_engineer
-    code_reviewer    -> ship_join
     security_auditor -> ship_join
     test_engineer    -> ship_join
 
