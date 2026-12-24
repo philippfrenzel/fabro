@@ -11378,3 +11378,5 @@ mod acp_agents;
 mod artifact_storage;
 
 mod deletion;
+
+mod slack_source;

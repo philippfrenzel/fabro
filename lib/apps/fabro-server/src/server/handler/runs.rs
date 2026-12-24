@@ -33,7 +33,7 @@ use fabro_types::{
     RunId, RunProvenance, RunServerProvenance, RunStatus, RunStatusKind, RunTarget,
     SandboxProviderKind, StageContextWindow, StageContextWindowUnavailableReason, StageHandler,
     StageId, StageModelUsage, StageProjection, ValidatedRunTarget, json_scalar_to_toml_value,
-    parse_blob_ref,
+    parse_blob_ref, run_source,
 };
 use fabro_util::error as error_util;
 use fabro_util::version::FABRO_VERSION;
@@ -42,7 +42,7 @@ use lithos_llm::catalog::ProviderId;
 use serde::de::IgnoredAny;
 use strum::VariantArray as _;
 use tokio::fs;
-use tracing::info;
+use tracing::{info, warn};
 
 use super::super::{
     AppState, DeleteRunOutcome, ListResponse, RunExecutionMode, VariableError, answer_from_request,
@@ -625,15 +625,19 @@ pub(crate) async fn create_run_from_intent(
         };
         input_overrides.insert(name.clone(), value);
     }
+    let mut labels = intent.args.labels;
+    if let Some(parent_id) = intent.parent_id {
+        inherit_parent_issue(&state, parent_id, &mut labels).await;
+    }
     let run_overrides = fabro_manifest::build_run_overrides(RunOverrideInput {
-        goal:             None,
-        model:            intent.args.model.as_deref(),
-        provider:         intent.args.provider.as_deref(),
-        environment:      Some(environment_id.as_str()),
+        goal: None,
+        model: intent.args.model.as_deref(),
+        provider: intent.args.provider.as_deref(),
+        environment: Some(environment_id.as_str()),
         preserve_sandbox: intent.args.preserve_sandbox,
-        dry_run:          intent.args.dry_run,
-        auto_approve:     intent.args.auto_approve,
-        labels:           intent.args.labels,
+        dry_run: intent.args.dry_run,
+        auto_approve: intent.args.auto_approve,
+        labels,
     });
 
     let entrypoint = lowered.entrypoint.clone();
@@ -700,6 +704,23 @@ pub(crate) async fn create_run_from_intent(
     }
     let prepared = prepared.with_web_url(state.run_web_url(&run_id));
     finalize_created_run(state, prepared, explicit_title_supplied, entrypoint).await
+}
+
+/// Give a child run the GitHub issue its parent was started for. A parent that
+/// cannot be read costs the child only that context: `validate_optional_parent`
+/// decides whether the parent is acceptable.
+async fn inherit_parent_issue(
+    state: &AppState,
+    parent_id: RunId,
+    labels: &mut HashMap<String, String>,
+) {
+    match state.stores.runs.load_run_projection(&parent_id).await {
+        Ok(Some(parent)) => run_source::inherit_issue_labels(labels, parent.spec.labels()),
+        Ok(None) => {}
+        Err(error) => {
+            warn!(parent_id = %parent_id, error = %error, "child run created without its parent's issue: the parent could not be read");
+        }
+    }
 }
 
 /// A run must not be its own parent; an explicit parent must pass

@@ -85,6 +85,15 @@ expression: report
 .fabro/workflows/interview/workflow.fabro: Interview nodes=8 edges=15
   goal-inline
   inline@summarize
+.fabro/workflows/kiss/workflow.fabro: Kiss nodes=10 edges=12
+  goal-inline
+  file:prompt:prompts/analyse.md@analyse
+  file:prompt:prompts/plan.md@plan
+  file:prompt:prompts/implement.md@implement
+  file:prompt:prompts/verify.md@verify
+  file:prompt:prompts/fix.md@fix
+  file:prompt:prompts/review.md@review
+  file:prompt:prompts/ship.md@ship
 .fabro/workflows/patch-cves/workflow.fabro: PatchCves nodes=3 edges=2
   goal-inline
   stylesheet-inline
