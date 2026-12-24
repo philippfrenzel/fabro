@@ -23,7 +23,7 @@ You have no memory of an earlier visit. Read `.gsd-run/CONTEXT.md`, `questions.m
 
 ## 2. Look before you ask
 
-- If the goal names a GitHub issue of this repository ("issue #12", "#12", an issue URL), fetch it and its comments (`gh` is not installed):
+- If the goal names a GitHub issue of this repository ("issue #12", "#12", an issue URL), fetch it and its comments:
 
   ```bash
   REPO=$(git remote get-url origin | sed -E 's#^(https?://([^/@]+@)?|ssh://git@|git@)github\.com[:/]##; s#\.git$##')

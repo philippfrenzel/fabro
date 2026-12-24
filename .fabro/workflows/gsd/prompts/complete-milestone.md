@@ -11,6 +11,7 @@ Goal of this run: {{ goal }}
 - `DECISIONS.md` — the decisions register, append-only: `D<nnn> — <decision> — <why> — <slice>`
 - `slices/S<nn>/PLAN.md` — the slice's tasks, each `- [ ] T<nn> — <title>` and `[x]` once done
 - `slices/S<nn>/T<nn>-SUMMARY.md`, `slices/S<nn>/SUMMARY.md`, `slices/S<nn>/UAT.md`
+- `slices/S<nn>/ROUNDS.md` — one line per repair round of the slice, append-only: `Round <n>: <verdict> — <what failed>`
 - `verify.md`, `VALIDATION.md`, `MILESTONE.md`, `pr-body.md`
 
 The human has just answered at the UAT gate or at the finish gate. Their answer is in the context you were given.
@@ -34,7 +35,7 @@ These rules keep the stage to minutes instead of hours. They apply wherever this
 
 1. **Documentation.** Update the docs the change affects (README, docs pages, CHANGELOG if the project keeps one, usage or configuration references), in the style of the existing docs. Check existing docs the change made wrong and fix them. Do not create documentation the project has no place for.
 2. **Decisions.** Read `.gsd-run/DECISIONS.md` (it is never committed). If the project keeps decision records (`docs/adr/`, `docs/decisions/`, an `ADR` or `DECISIONS` file), write the decisions that matter beyond this run there, in the project's format, with status Accepted. Otherwise carry them into the pull request only (step 4).
-3. **Final check.** Run the project's full test suite and build once more and record the results. Run `git status --porcelain -uall` and list any file that is not committed (`.gsd-run/` is ignored on purpose and does not count).
+3. **Final check.** A validation covers one commit only. Compare the `Commit:` line of `VALIDATION.md` with HEAD (`git diff --stat <commit>..HEAD`). If only documentation and decision records differ, take over its test results and do not run the suite again. If anything else differs or the line is missing, run the full test suite and build, and list the unvalidated files as an open point. Run `git status --porcelain -uall` and list any file that is not committed (`.gsd-run/` is ignored on purpose and does not count).
 4. Commit the documentation and decision records (only those files, never `git add -A`), message `docs: <what>`; end it with `Refs #<number>` if `CONTEXT.md` has a `Source issue:` line.
 5. Write `.gsd-run/MILESTONE.md`: what the milestone delivered in two or three sentences; the slices with their one-line summaries; the requirements and their final status; the commits (`git log --oneline <base>..HEAD` — the base is the local branch other than `fabro/run/*` that HEAD descends from with the fewest commits in between, else `main`); the test result with its command; the validation verdict and any open point from `VALIDATION.md` and the slices' `verify.md`; the documentation changed and the decision records written; uncommitted files, if any.
 

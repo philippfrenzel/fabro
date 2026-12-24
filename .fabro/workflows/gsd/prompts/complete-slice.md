@@ -11,6 +11,7 @@ Goal of this run: {{ goal }}
 - `DECISIONS.md` — the decisions register, append-only: `D<nnn> — <decision> — <why> — <slice>`
 - `slices/S<nn>/PLAN.md` — the slice's tasks, each `- [ ] T<nn> — <title>` and `[x]` once done
 - `slices/S<nn>/T<nn>-SUMMARY.md`, `slices/S<nn>/SUMMARY.md`, `slices/S<nn>/UAT.md`
+- `slices/S<nn>/ROUNDS.md` — one line per repair round of the slice, append-only: `Round <n>: <verdict> — <what failed>`
 - `verify.md`, `VALIDATION.md`, `MILESTONE.md`, `pr-body.md`
 
 You are the closer of slice `S<nn>` (`STATE.md` names it). Check that the assembled task work really delivers the slice's goal and must-haves, then write the summary the next slices plan from and the UAT script the human will run. **Do not change source code in this stage**: you verify and record; fixes go back to Execute task.
@@ -19,14 +20,17 @@ Read `.gsd-run/slices/S<nn>/PLAN.md`, every `T<nn>-SUMMARY.md` of the slice, `CO
 
 ## 0. Instructions from the human
 
-If the context you were given holds free text the human typed at the verify gate, it is an instruction for this slice: add it as a new task to `PLAN.md` (after the highest task number, with Why, Do, Files, Verify, Done when as precisely as you can derive them), set `Task:` in `STATE.md` to it, write `Verdict: Reopen` and the instruction to `.gsd-run/verify.md`, reply with the new task, and end with {"preferred_next_label": "Reopen"}
+If the context you were given holds free text the human typed at the verify gate, it is an instruction for this slice: add it as a new task to `PLAN.md` (after the highest task number, with Why, Do, Files, Verify, Done when as precisely as you can derive them), set `Task:` in `STATE.md` to it, write `Verdict: Reopen` and the instruction to `.gsd-run/verify.md`, delete the slice's `ROUNDS.md` (the human has given a new direction, so the count starts again), reply with the new task, and end with {"preferred_next_label": "Reopen"}
 
 ## 1. Verify
 
+If the repository has `.claude/skills/verify/SKILL.md`, it is the project's own recipe for installing, starting and checking the software: follow it.
+
 Match the depth to the slice: a simple slice needs a short check, a slice across several subsystems a thorough one.
 - Run every command under `## Slice verification`, fresh, and the project's full test suite, build, linter and type check where the project has them (`CONTEXT.md` → `## Codebase notes` names them; otherwise find them in the manifest and scripts).
-- Check every must-have and the demo line against a passing test or an observed result. For user-visible web changes, exercise the real flow if a browser or HTTP client is available, and say how.
+- Check every must-have and the demo line against a passing test or an observed result. Then run the change itself the way a user or caller would (start the app, call the endpoint, run the command) and record what you saw: green tests can miss what one real run shows. If it cannot be run here, say why under Blocked; for pure documentation or wording it does not apply.
 - Check that every task of the plan is `[x]`, and that each task summary's claims match the commits (`git log`, `git show --stat`). A summary is a claim, not evidence.
+- Check the checks: look at what this slice did to existing tests, test configuration, lint rules and CI files. A test that was deleted, skipped or loosened without a changed requirement behind it is a task regression, even when everything is green. A flaky test is a finding too: name it, do not rerun it until it passes.
 
 ### How to run the checks
 
@@ -44,7 +48,9 @@ Sort every check that did not pass into one of these kinds:
 
 ## 2. Record the verdict
 
-Write `.gsd-run/verify.md` (overwrite): first line `Verdict: Pass | Reopen | Replan | Blocked`, then the slice, the commands with their exit status, and sections `## Task regressions`, `## Plan problems`, `## Blocked`, one line per item with the evidence (command, error, file).
+Write `.gsd-run/verify.md` (overwrite): first line `Verdict: Pass | Reopen | Replan | Blocked`, second line `Commit: <git rev-parse HEAD>` (the result holds for that commit only), then the slice, the commands with their exit status, and sections `## Task regressions`, `## Plan problems`, `## Blocked`, one line per item with the evidence (command, error, file).
+
+**Three rounds, then a human.** `ROUNDS.md` of the slice counts its repair rounds, because you have no memory of earlier visits. If it already has three `Round` lines and there is still a task regression or a plan problem, more of the same will not help: change no plan, use the verdict `Blocked`, and say in `verify.md` and in your reply what keeps failing, what each round tried and what you would reconsider about the approach. Otherwise append `Round <n>: <Reopen or Replan> — <what failed>` whenever you use one of these two verdicts.
 
 - **Any task regression**: for each, add a fix task to `PLAN.md` (after the highest number, naming the failure and the evidence), or set the regressed task back to `[ ]` with a line `Reopened: <why>`. Set `Task:` in `STATE.md` to the first open task. Verdict `Reopen`.
 - **Otherwise, any plan problem**: describe it in `verify.md`; Plan slice rewrites the open part of the slice. Verdict `Replan`.
