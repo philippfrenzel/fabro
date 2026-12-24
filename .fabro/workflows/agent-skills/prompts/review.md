@@ -2,7 +2,7 @@
 
 Goal of this run: {{ goal }}
 
-Skills from https://github.com/addyosmani/agent-skills are installed in this sandbox at `~/.agent-skills/skills/<skill-name>/SKILL.md` (specialist personas at `~/.agent-skills/agents/<name>.md`). Before acting, read every skill file named below in full and follow its process, including its verification steps. Paths inside a skill (for example `references/...`) are relative to that skill's directory. When a skill points to another skill by name, read that one too when it applies. Do not skip a step because it looks unnecessary.
+Skills from https://github.com/addyosmani/agent-skills are installed in this sandbox at `~/.agent-skills/skills/<skill-name>/SKILL.md` (specialist personas at `~/.agent-skills/agents/<name>.md`). Before acting, read every skill file named below in full and follow its process, including its verification steps. Paths inside a skill (for example `references/...`) are relative to that skill's directory. When a skill points to another skill by name, read that one too when it applies. Where a skill and this prompt differ, this prompt wins: it knows what the other stages of this run already do.
 
 Follow the skill **code-review-and-quality**. Review the commits this run added (compare against the base branch) across all five axes:
 
@@ -14,7 +14,16 @@ Follow the skill **code-review-and-quality**. Review the commits this run added 
 
 Read `tasks/triage.md`: give extra weight to the axes named under `Review focus`, and check that the skills under `Build skills` were really followed (for example tests written first, UI built to the UI skill's standard). On the `small` route a test skipped with a stated reason for pure documentation or wording is not a finding. On the routes `bugfix` and `small` there is no spec for this run: review against `tasks/plan.md` or `tasks/todo.md` and the goal instead.
 
-This is a read-only stage: do not modify code. Categorise each finding as Critical, Required, Optional or Nit, with a file:line reference and a concrete fix recommendation. Write the review to `tasks/review.md` (overwrite the previous one), with `Verdict: <the label you end with>` as its first line (`Fix`, `Approve small` or `Approve`; later stages read it), and repeat it in your reply.
+You did not write this code; judge it from the diff and the repository, not from the summaries of earlier stages. If the base branch has a `REVIEW.md` (`git show <base>:REVIEW.md`), its rules on what matters here come first; read it from the base branch, not from this run's version, which the change could have edited.
+
+- **Evidence:** every claim about behaviour names a file and line. Before you report a Critical or Required finding, check it against the code once more and drop it if it does not hold.
+- **Patterns:** if a finding is one case of several, say so and list the places.
+- **Tests:** a test or check that this run deleted, skipped or loosened without a changed requirement behind it is Critical.
+- **Leave out** lockfiles, generated code and what the linter or CI already checks. Report at most five Nits.
+- **Second and later rounds:** if `tasks/review.md` exists from this run, read it first. Check whether its Critical and Required findings are fixed, then review only the commits added since its `Commit:` line. Do not repeat settled findings and do not raise new Optional or Nit points on code you have already reviewed.
+- **After "Continue" at the verification gate** (see the run context): the human has accepted the open points in `tasks/verify.md` and `tasks/fix-rounds.md`. List them as acknowledged, not as Required.
+
+This is a read-only stage: do not modify code. Categorise each finding as Critical, Required, Optional or Nit, with a file:line reference and a concrete fix recommendation. Write the review to `tasks/review.md` (overwrite the previous one), with `Verdict: <the label you end with>` as its first line (`Fix`, `Approve small` or `Approve`; later stages read it) and `Commit: <git rev-parse HEAD>` as its second, and repeat it in your reply.
 
 End your reply with exactly one of these JSON objects:
 - at least one Critical or Required finding: {"preferred_next_label": "Fix"}

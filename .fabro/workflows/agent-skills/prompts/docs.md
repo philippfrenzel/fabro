@@ -2,7 +2,7 @@
 
 Goal of this run: {{ goal }}
 
-Skills from https://github.com/addyosmani/agent-skills are installed in this sandbox at `~/.agent-skills/skills/<skill-name>/SKILL.md` (specialist personas at `~/.agent-skills/agents/<name>.md`). Before acting, read every skill file named below in full and follow its process, including its verification steps. Paths inside a skill (for example `references/...`) are relative to that skill's directory. When a skill points to another skill by name, read that one too when it applies. Do not skip a step because it looks unnecessary.
+Skills from https://github.com/addyosmani/agent-skills are installed in this sandbox at `~/.agent-skills/skills/<skill-name>/SKILL.md` (specialist personas at `~/.agent-skills/agents/<name>.md`). Before acting, read every skill file named below in full and follow its process, including its verification steps. Paths inside a skill (for example `references/...`) are relative to that skill's directory. When a skill points to another skill by name, read that one too when it applies. Where a skill and this prompt differ, this prompt wins: it knows what the other stages of this run already do.
 
 Follow the skill **documentation-and-adrs**, including its section on documentation drift. Do not change production code or tests in this stage; only documentation and run artifacts.
 
@@ -25,7 +25,7 @@ Check, with version control and not by how confident a document sounds:
 - **Run artifacts from earlier runs**: files under `tasks/`, delta specs `SPEC-<change>.md`, a `spec/` directory, `docs/superpowers/` plans and specs, and similar working files that were committed by earlier workflow runs and are not written by this run (`git log <base>..HEAD -- <file>` is empty). Such a file is obsolete when the work it describes is done (merged, or its issue closed) or abandoned. Move anything durable into the docs first (step 2), then remove it.
 - `SPEC.md` is the project's living spec when it describes the whole product: keep it and update it; it is obsolete only when it describes a single finished change.
 
-Never remove: ADRs (supersede or deprecate them instead), LICENSE, README, CHANGELOG, contribution or security policies, anything under the code or test directories, and **this run's own working files** (`tasks/triage.md`, `tasks/plan.md`, `tasks/todo.md`, `tasks/questions.md`, `tasks/answers.md`, `tasks/verify.md`, `tasks/review.md`, `tasks/adr.md`, `tasks/ship/`, this run's spec): the ship stages and the pull request still read them. When you cannot tell whether something is still valid, keep it and list it as "can't tell".
+Never remove: ADRs (supersede or deprecate them instead), LICENSE, README, CHANGELOG, contribution or security policies, anything under the code or test directories, and **this run's own working files** (`tasks/triage.md`, `tasks/plan.md`, `tasks/todo.md`, `tasks/questions.md`, `tasks/answers.md`, `tasks/verify.md`, `tasks/fix-rounds.md`, `tasks/review.md`, `tasks/adr.md`, `tasks/ship/`, this run's spec): the ship stages and the pull request still read them. When you cannot tell whether something is still valid, keep it and list it as "can't tell".
 
 ## 4. Commit and report
 
