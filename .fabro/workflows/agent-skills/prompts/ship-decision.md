@@ -2,7 +2,7 @@
 
 Goal of this run: {{ goal }}
 
-Skills from https://github.com/addyosmani/agent-skills are installed in this sandbox at `~/.agent-skills/skills/<skill-name>/SKILL.md` (specialist personas at `~/.agent-skills/agents/<name>.md`). Before acting, read every skill file named below in full and follow its process, including its verification steps. Paths inside a skill (for example `references/...`) are relative to that skill's directory. When a skill points to another skill by name, read that one too when it applies. Do not skip a step because it looks unnecessary.
+Skills from https://github.com/addyosmani/agent-skills are installed in this sandbox at `~/.agent-skills/skills/<skill-name>/SKILL.md` (specialist personas at `~/.agent-skills/agents/<name>.md`). Before acting, read every skill file named below in full and follow its process, including its verification steps. Paths inside a skill (for example `references/...`) are relative to that skill's directory. When a skill points to another skill by name, read that one too when it applies. Where a skill and this prompt differ, this prompt wins: it knows what the other stages of this run already do.
 
 Follow the skill **shipping-and-launch**. Three specialists (code reviewer, security auditor, test engineer) have just reported in parallel; their reports are in `tasks/ship/code-reviewer.md`, `tasks/ship/security-auditor.md` and `tasks/ship/test-engineer.md`. Read all three in full and synthesise them — do not redo their work. If a report file is missing, say so and treat that area as not reviewed.
 
@@ -12,6 +12,10 @@ Follow the skill **shipping-and-launch**. Three specialists (code reviewer, secu
 4. **Accessibility** — if the change has a user interface, check keyboard navigation, screen-reader support and contrast against the skill's accessibility checklist.
 5. **Infrastructure** — environment variables, migrations, monitoring, feature flags.
 6. **Documentation** — README, ADRs, changelog.
+
+A verification or review covers one commit only. Compare the `Commit:` lines of `tasks/verify.md` and `tasks/review.md` with HEAD (`git diff --stat <commit>..HEAD`): documentation, ADRs and files under `tasks/` may differ; anything else was not verified or not reviewed and is a blocker. A missing `Commit:` line counts as not covered.
+
+Merge findings that several reports share, and check each Critical one against the code before you make it a blocker; name the ones you dropped and why.
 
 Do not change code. Produce exactly this:
 
@@ -26,4 +30,4 @@ Do not change code. Produce exactly this:
 - Recovery time objective
 ### Specialist reports (summary of each)
 
-The rollback plan is mandatory. If any specialist reported a Critical finding, the verdict is NO-GO. A human makes the final call at the next gate, so state the verdict and the reasons in the first lines.
+The rollback plan is mandatory. If a Critical finding holds up, the verdict is NO-GO. A human makes the final call at the next gate, so state the verdict and the reasons in the first lines.

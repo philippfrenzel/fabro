@@ -10,7 +10,8 @@ A human has just approved shipping this change. Your job is mechanical: write th
 - `tasks/triage.md`: the route (`feature`, `bugfix` or `small`), `Risk`, `Build skills`, and any `Overridden by human:` / `Escalated by build:` lines.
 - The issue: a `Source issue: #<number>` line in `tasks/plan.md` or the spec, or an issue named in the goal.
 - What changed: `git log --oneline` and `git diff --stat` against the base branch.
-- Evidence: the commands the Verify stage ran and their results are not on disk; take test commands and results from `tasks/review.md`, `tasks/ship/*.md` and `tasks/plan.md` where they are recorded, and run the project's test command once yourself to state a current result. If you cannot run it, say so.
+- Evidence: `tasks/verify.md` has the commands, their results and the commit they hold for. Quote them; do not run the suite again. If something other than documentation, ADRs or `tasks/` changed after that commit (`git diff --stat <commit>..HEAD`), say so.
+- Risk and way back: `Risk` from `tasks/triage.md`, and the rollback plan from the ship decision in the run context; if there is none, how to revert this change.
 - Decisions and docs: `tasks/adr.md` (the ADR file and its status, or why none was needed) and `tasks/docs.md` (docs updated, every file removed with its reason). Name the ADR in the Evidence section and list every removed file under Open points: merging the pull request removes it from the base branch too.
 - Open points: findings still open in `tasks/review.md` and `tasks/ship/*.md`, the verdict lines of the specialist reports (quote a "REQUEST CHANGES" or "NO-GO" literally), and anything the Build stage left for the human.
 
@@ -31,6 +32,7 @@ Rules for the content, whatever the headings are called:
   - when `tasks/ship/` exists: Ship `shipping-and-launch` with the code reviewer, security auditor and test engineer personas
   Then one sentence: this lists the skills the stages were told to follow; it does not prove each was followed. Do not name any skill that is not in these lists or in `tasks/triage.md`.
 - Evidence section: each command with its real result; then what was not run and why.
+- Risk and revert: one or two sentences each on what could go wrong and how to undo the change, plus the decisions a reviewer should know. Put them in the template's matching section, else in the Open points section.
 - Open points section: always include that the reviews in this run are not an independent review and a human should read the diff; then the open findings and verdicts from step 1; then whether `SPEC.md` and `tasks/` should be merged with the change.
 
 Do not add a "generated with" footer. Do not invent results, approvals or issue numbers.

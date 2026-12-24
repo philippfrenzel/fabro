@@ -13,7 +13,7 @@
 digraph AgentSkills {
     // Every agent stage runs on a subscription CLI agent through the ACP backend
     // (no API key; run with `--environment local`):
-    //   Claude Code (graph default): triage, route, reproduce, interview, plan (Opus 5.5),
+    //   Claude Code (graph default): triage, route, reproduce, interview, plan (Opus 5.6),
     //                                build (Sonnet 5.6), fix, verify, docs, open_pr
     //   Codex:                       spec (GPT-6.3 Astra)
     //   Antigravity:                 review, adr (Gemini Hydrogen), the three ship
@@ -31,9 +31,8 @@ digraph AgentSkills {
     start [shape=Mdiamond, label="Start"]
     exit  [shape=Msquare, label="Exit"]
 
-    // Also removes the triage, verify, ADR and docs records (tasks/triage.md, verify.md, adr.md,
-    // docs.md) left over from an earlier, merged run, so this run's records are never stale ones.
-    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md tasks/verify.md tasks/adr.md tasks/docs.md; PIN=57d90c8b288b6d87787e6451f24af6e095ef4488; D=\"${HOME:?HOME must be set}/.agent-skills\"; if [ ! -f \"$D/skills/using-agent-skills/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; ls \"$D/skills\" | wc -l"]
+    // Also removes the triage, verify, review, fix-round, ADR, docs and ship records left over from an earlier, merged run, so this run's records are never stale ones.
+    setup [label="Install skills", on_failure="exit", script="set -e; rm -f tasks/triage.md tasks/verify.md tasks/review.md tasks/fix-rounds.md tasks/adr.md tasks/docs.md; rm -rf tasks/ship; PIN=57d90c8b288b6d87787e6451f24af6e095ef4488; D=\"${HOME:?HOME must be set}/.agent-skills\"; if [ ! -f \"$D/skills/using-agent-skills/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/addyosmani/agent-skills.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; ls \"$D/skills\" | wc -l"]
 
     // TRIAGE: classify the task (route, risk, build skills) and let the human accept or
     // override. `route` records an override in tasks/triage.md and picks the lane, so the
@@ -48,7 +47,7 @@ digraph AgentSkills {
     // DEFINE
     spec [acp.command="codex-acp", acp.model="gpt-6.3-astra", label="Spec", prompt="@prompts/spec.md", max_visits=4]
     // PLAN
-    plan [acp.model="claude-opus-5-5", label="Plan", prompt="@prompts/plan.md", max_visits=4]
+    plan [acp.model="claude-opus-5-6", label="Plan", prompt="@prompts/plan.md", max_visits=4]
     // Approve, start the interview over the open questions, or send free-text feedback
     // straight back to the spec stage.
     approve [shape=hexagon, label="Approve spec and plan? (Free text = feedback, sends the run back to the spec stage)"]
@@ -67,11 +66,12 @@ digraph AgentSkills {
     // a step under the risk stop) and goes to the human at verify_gate. Verify records
     // its findings in tasks/verify.md, which fix reads.
     verify [label="Verify", prompt="@prompts/verify.md", max_visits=10]
-    verify_gate [shape=hexagon, label="Verification is blocked (see tasks/verify.md above): continue anyway, verify again, or send instructions to fix (free text = instructions for fix)", max_visits=8]
+    verify_gate [shape=hexagon, label="Verification is blocked or three fix rounds were not enough (see above): continue anyway, verify again, or send instructions to fix (free text = instructions for fix)", max_visits=8]
     // REVIEW
     review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=6]
     // fix ends with "Nothing to fix" when it found no defect it can change: the run then
-    // goes to the human instead of looping verify -> fix until the budget runs out.
+    // goes to the human instead of looping verify -> fix until the budget runs out. The same
+    // label ends the loop after three rounds, counted in tasks/fix-rounds.md.
     fix [label="Fix findings", class="implementation", prompt="@prompts/fix.md", max_visits=8]
 
     // ADR: after an approved review, check the run's diff against the ADR criteria in

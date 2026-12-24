@@ -11,7 +11,7 @@ You decide which route this run takes and which build skills apply. A human conf
 ## 1. Look
 
 - Read the goal.
-- If the goal names a GitHub issue of this repository ("issue #12", "#12", an issue URL), fetch it (`gh` is not installed):
+- If the goal names a GitHub issue of this repository ("issue #12", "#12", an issue URL), fetch it through the API:
 
   ```bash
   REPO=$(git remote get-url origin | sed -E 's#^(https?://([^/@]+@)?|ssh://git@|git@)github\.com[:/]##; s#\.git$##')
