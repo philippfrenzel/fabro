@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use fabro_interview::Question;
-use fabro_types::QuestionType;
+use fabro_types::{QuestionType, RunSource, SourceIssue};
 use serde_json::{Value, json};
 
 use crate::payload::{SlackActionPayload, encode_action_value};
@@ -183,6 +183,40 @@ fn option_descriptions_section(question: &Question) -> Option<Value> {
         SLACK_SECTION_TEXT_LIMIT,
         HEADER_TRUNCATION_SUFFIX,
     )))
+}
+
+/// Longest issue title shown in the source header, so it stays compact.
+const SOURCE_TITLE_LIMIT: usize = 120;
+
+/// Build the header that opens every message about a run: the repository it
+/// works on and the GitHub issue it was started for. What the run does not
+/// state is named as missing instead of left out, so a reader never takes one
+/// run's message for another's.
+pub fn run_source_block(source: &RunSource) -> Value {
+    let repository = source.repository.as_ref().map_or_else(
+        || "_not known_".to_string(),
+        |slug| slack_link(&slug.https_url(), &slug.to_string()),
+    );
+    let issue = source.issue.as_ref().map_or_else(
+        || "_not linked_".to_string(),
+        |issue| slack_link(&issue.url(), &source_issue_label(source, issue)),
+    );
+    text_block(&format!("*Repository:* {repository}  ·  *Issue:* {issue}"))
+}
+
+/// The issue as `#42 – Title`, led by its repository when that is not the
+/// one the run works on.
+fn source_issue_label(source: &RunSource, issue: &SourceIssue) -> String {
+    let mut label = if source.repository.as_ref() == Some(&issue.repository) {
+        format!("#{}", issue.number)
+    } else {
+        format!("{}#{}", issue.repository, issue.number)
+    };
+    if let Some(title) = issue.title.as_deref() {
+        let title = truncate_to_limit(title, SOURCE_TITLE_LIMIT, HEADER_TRUNCATION_SUFFIX);
+        let _ = write!(label, " – {title}");
+    }
+    label
 }
 
 pub fn answered_blocks(question_text: &str, answer_text: &str) -> Vec<Value> {
@@ -1055,5 +1089,76 @@ mod tests {
         assert!(text.contains("*Pull request*"));
         assert!(text.contains("<https://github.com/fabro-sh/fabro/pull/7|#7>"));
         assert!(!text.contains(" — "));
+    }
+
+    fn run_source(repository: Option<&str>, issue: Option<(&str, u64, Option<&str>)>) -> RunSource {
+        RunSource {
+            repository: repository.map(|slug| slug.parse().unwrap()),
+            issue:      issue.map(|(slug, number, title)| SourceIssue {
+                repository: slug.parse().unwrap(),
+                number,
+                title: title.map(str::to_string),
+            }),
+        }
+    }
+
+    fn source_text(source: &RunSource) -> String {
+        run_source_block(source)["text"]["text"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn source_header_links_repository_and_issue() {
+        assert_eq!(
+            source_text(&run_source(
+                Some("acme/widgets"),
+                Some(("acme/widgets", 42, Some("Add export validation"))),
+            )),
+            "*Repository:* <https://github.com/acme/widgets|acme/widgets>  ·  *Issue:* \
+             <https://github.com/acme/widgets/issues/42|#42 – Add export validation>"
+        );
+    }
+
+    #[test]
+    fn source_header_names_what_is_missing_without_a_link() {
+        assert_eq!(
+            source_text(&run_source(Some("acme/widgets"), None)),
+            "*Repository:* <https://github.com/acme/widgets|acme/widgets>  ·  *Issue:* _not \
+             linked_"
+        );
+        assert_eq!(
+            source_text(&RunSource::default()),
+            "*Repository:* _not known_  ·  *Issue:* _not linked_"
+        );
+    }
+
+    #[test]
+    fn source_header_names_the_repository_of_an_issue_filed_elsewhere() {
+        assert!(
+            source_text(&run_source(
+                Some("acme/widgets"),
+                Some(("acme/planning", 42, None))
+            ))
+            .ends_with("<https://github.com/acme/planning/issues/42|acme/planning#42>")
+        );
+    }
+
+    #[test]
+    fn source_header_neutralizes_and_bounds_the_issue_title() {
+        let text = source_text(&run_source(
+            Some("acme/widgets"),
+            Some(("acme/widgets", 1, Some("<!here> a|b & c"))),
+        ));
+        assert!(text.ends_with("|#1 – &lt;!here&gt; a/b &amp; c>"), "{text}");
+
+        let long = "x".repeat(500);
+        let text = source_text(&run_source(
+            Some("acme/widgets"),
+            Some(("acme/widgets", 1, Some(&long))),
+        ));
+        assert!(text.chars().count() < 400, "{text}");
+        assert!(text.ends_with(" …>"), "{text}");
     }
 }

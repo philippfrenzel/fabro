@@ -106,6 +106,10 @@ default, not the parent's environment. Run overrides belong in canonical `args`:
 is not omitted. The tool does not apply caller, project, or machine run settings.
 Keep workflow-owned configuration in the registered `workflow.toml`.
 
+A child takes over its parent's `github.issue.url` and `github.issue.title`
+labels unless it sets its own `github.issue.url`, so its
+[Slack messages](/integrations/slack#repository-and-issue-header) name the same issue.
+
 Creation and start remain separate operations. Set `start: false` to leave a
 child submitted. A batch stops on its first failure; if any runs have already
 been created, their IDs appear in the error so the parent can inspect them
