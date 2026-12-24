@@ -2,7 +2,7 @@
 source: lib/components/fabro-dot/src/tests.rs
 expression: report
 ---
-.fabro/workflows/agent-skills/workflow.fabro: AgentSkills nodes=28 edges=61
+.fabro/workflows/agent-skills/workflow.fabro: AgentSkills nodes=27 edges=59
   goal-inline
   file:prompt:prompts/triage.md@triage
   file:prompt:prompts/route.md@route
@@ -16,7 +16,6 @@ expression: report
   file:prompt:prompts/fix.md@fix
   file:prompt:prompts/adr.md@adr
   file:prompt:prompts/docs.md@docs
-  file:prompt:prompts/persona-code-reviewer.md@code_reviewer
   file:prompt:prompts/persona-security-auditor.md@security_auditor
   file:prompt:prompts/persona-test-engineer.md@test_engineer
   file:prompt:prompts/ship-decision.md@decision
