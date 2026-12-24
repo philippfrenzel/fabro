@@ -10,7 +10,8 @@ A human has just chosen, at the finish gate, to push this branch and open a pull
 - The issue: a `Source issue: #<number>` line in `.gsd-run/CONTEXT.md`, or an issue named in the goal.
 - What was built: `.gsd-run/MILESTONE.md` (the close-out), `.gsd-run/ROADMAP.md` (the slices) and each `.gsd-run/slices/S<nn>/SUMMARY.md`.
 - What changed: `git log --oneline` and `git diff --stat` against the base branch.
-- Evidence: `.gsd-run/MILESTONE.md` holds the last test run, `.gsd-run/VALIDATION.md` the milestone validation. Run the project's test command once yourself to state a current result. If you cannot run it, say so.
+- Evidence: `.gsd-run/MILESTONE.md` holds the last test run, `.gsd-run/VALIDATION.md` the milestone validation. Quote the commands, their results and the commit they hold for; do not run the suite again. If something other than documentation or decision records changed after that commit (`git diff --stat <commit>..HEAD`), say so.
+- Risk and way back: what could go wrong, and how to revert this change.
 - Decisions: `.gsd-run/DECISIONS.md` and any decision record the close-out committed.
 - Open points: findings still open in `.gsd-run/VALIDATION.md`, slices accepted with open points (`.gsd-run/ROADMAP.md`), and uncommitted files listed in `MILESTONE.md`.
 
@@ -27,6 +28,7 @@ Rules for the content, whatever the headings are called:
 - Slices: begin with this line, filled in, word for word: `Fabro-Workflow gsd, Lauf <run id>, <number> Slices`. Then one line per slice: its id, title and one-line summary, marking remediation slices and slices accepted with open points. The context, roadmap and plans are not committed (they live in `.gsd-run/`), so summarise the scope (in and out) in two or three lines.
 - Decisions: the decisions that matter for a reviewer, one line each, and the decision record files if any were committed.
 - Evidence: each command with its real result, the validation verdict, and that the human accepted the UAT; then what was not run and why.
+- Risk and revert: one or two sentences each, in the template's matching section, else under Open points.
 - Open points: always include that the validation in this run is not an independent human code review and a human should read the diff; then the open findings and points from step 1.
 
 Do not add a "generated with" footer. Do not invent results, approvals or issue numbers.

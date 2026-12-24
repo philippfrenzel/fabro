@@ -11,6 +11,7 @@ Goal of this run: {{ goal }}
 - `DECISIONS.md` — the decisions register, append-only: `D<nnn> — <decision> — <why> — <slice>`
 - `slices/S<nn>/PLAN.md` — the slice's tasks, each `- [ ] T<nn> — <title>` and `[x]` once done
 - `slices/S<nn>/T<nn>-SUMMARY.md`, `slices/S<nn>/SUMMARY.md`, `slices/S<nn>/UAT.md`
+- `slices/S<nn>/ROUNDS.md` — one line per repair round of the slice, append-only: `Round <n>: <verdict> — <what failed>`
 - `verify.md`, `VALIDATION.md`, `MILESTONE.md`, `pr-body.md`
 
 You execute **exactly one task**, then stop. Each task runs in a fresh context on purpose: you start oriented from the files, not from a long, degraded conversation. Do not start the next task, even if it looks small — the workflow starts it in a new context.
@@ -31,11 +32,13 @@ You execute **exactly one task**, then stop. Each task runs in a fresh context o
 - Never perform a step that cannot be undone with `git revert` (auth or permission changes, destructive data migrations, payments, deletions, deploys, anything touching secrets): stop the task there and treat it as a blocker.
 - Never run a bare `command &`; redirect its output if you must start something in the background.
 
+**Tests judge the work, so do not bend them.** A test that existed before this task may only change when the plan or `CONTEXT.md` changes the behaviour it checks; name it and say why in the task summary. Never delete, skip or loosen a test, add a sleep or retry until it passes. Solve the real problem, not only the cases the tests cover. If a test looks wrong, leave it and record it.
+
 If a check fails, debug one hypothesis at a time: state it, test it, change one thing. After three failed fixes, stop and record what you know.
 
 ## 3. Verify
 
-Run the task's `Verify` command and the checks its `Done when` needs. If this is the last open task of the slice, also run every command under `## Slice verification`. Record each command with its real exit status. Something you could not run is not verified: say so.
+Run the task's `Verify` command and the checks its `Done when` needs. Leave the full suite and the slice verification to the Complete slice stage, which runs them next. Record each command with its real exit status. Something you could not run is not verified: say so.
 
 ## 4. Commit and record
 
@@ -52,5 +55,7 @@ End your reply (a few lines: the task, what changed, the verification result, th
 - the task is done and the slice still has an open `- [ ]` task: {"preferred_next_label": "Next task"}
 - the task is done and no open task is left in the slice: {"preferred_next_label": "Slice done"}
 - the plan cannot work as written — a verify command is wrong, a needed file or interface does not exist and no task creates it, the slice contract is wrong, or the task needs a step that cannot be undone: leave the task `[ ]`, add a line `Blocker: <what and why>` to its summary, and end with {"preferred_next_label": "Replan"}
+
+**Three rounds, then a human:** if `ROUNDS.md` of this slice already has three `Round` lines, do not end with "Replan": leave the task `[ ]`, record the `Blocker:` line and end with "Slice done", so that Complete slice hands the slice to the human.
 
 A task whose verification still fails after your three attempts is not a blocker of the plan: leave it `[ ]`, record the failure in its summary, and end with "Slice done" so that Complete slice sees the failure and decides.

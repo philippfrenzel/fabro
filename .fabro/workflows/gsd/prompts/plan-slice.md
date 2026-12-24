@@ -11,6 +11,7 @@ Goal of this run: {{ goal }}
 - `DECISIONS.md` — the decisions register, append-only: `D<nnn> — <decision> — <why> — <slice>`
 - `slices/S<nn>/PLAN.md` — the slice's tasks, each `- [ ] T<nn> — <title>` and `[x]` once done
 - `slices/S<nn>/T<nn>-SUMMARY.md`, `slices/S<nn>/SUMMARY.md`, `slices/S<nn>/UAT.md`
+- `slices/S<nn>/ROUNDS.md` — one line per repair round of the slice, append-only: `Round <n>: <verdict> — <what failed>`
 - `verify.md`, `VALIDATION.md`, `MILESTONE.md`, `pr-body.md`
 
 Read `.gsd-run/CONTEXT.md`, `ROADMAP.md`, `DECISIONS.md`, `STATE.md`, and the `SUMMARY.md` of every completed slice under `.gsd-run/slices/`. Do not write code in this stage.
@@ -21,7 +22,7 @@ Find out from the files and the context you were given which case applies:
 - **First slice**: the human just approved the roadmap. No slice is complete.
 - **A slice was just completed** (`STATE.md` names a slice whose roadmap line is `[x]`): reassess the roadmap (step 2), then plan the next one.
 - **Verification accepted with open points**: the context you were given shows that the human chose Continue at the verify gate. Mark the current slice `[x]` in the roadmap with ` (accepted with open points, see .gsd-run/verify.md)`, then reassess (step 2) and plan the next one. Check this case before Replan.
-- **Replan**: `STATE.md` names a slice that is still `[ ]` and its `PLAN.md` exists — the Execute or Complete stage found that the plan cannot work. The reason is in the last `T<nn>-SUMMARY.md` (a `Blocker:` line) or in `.gsd-run/verify.md` (`Verdict: Replan`). Rewrite the open tasks of that same slice (keep `[x]` tasks and their numbers; add new tasks after the highest number) and continue at step 4.
+- **Replan**: `STATE.md` names a slice that is still `[ ]` and its `PLAN.md` exists — the Execute or Complete stage found that the plan cannot work. The reason is in the last `T<nn>-SUMMARY.md` (a `Blocker:` line) or in `.gsd-run/verify.md` (`Verdict: Replan`). Rewrite the open tasks of that same slice (keep `[x]` tasks and their numbers; add new tasks after the highest number) and continue at step 4. If the reason is a `Blocker:` line (not a verdict in `verify.md`, which Complete slice has counted), append `Round <n>: Replan — <reason>` to the slice's `ROUNDS.md`. Read its earlier lines and do not plan again what already failed.
 - **Remediation**: the Validate or Complete milestone stage appended remediation slices to the roadmap (`.gsd-run/VALIDATION.md` or `MILESTONE.md` says why). Plan the first open one.
 
 ## 2. Reassess the roadmap (only after a completed slice)
