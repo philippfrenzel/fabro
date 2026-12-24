@@ -6,6 +6,7 @@ Read `.kiss/analysis.md` and `.kiss/plan.md`, then carry out the plan step by st
 
 - Work test first: write the failing test, make it pass, then tidy up. Run the relevant tests after each step.
 - Follow the repository's conventions (language and spelling of texts, structure, naming, the example named in the analysis).
+- Never delete, skip or loosen an existing test, add a sleep or retry until it passes; an existing test changes only when the goal changes the behaviour it checks. Solve the real problem, not only the cases the tests cover.
 - Commit after each completed step with a clear message in the repository's commit style. Stage files by name; never `git add -A` or `git add .`. Never commit `.kiss/`, `.agents/`, `.codex/`, `.superpowers/`, or build output.
 - If the analysis names an issue, end each commit message with `Refs #<number>`.
 - Do nothing that cannot be undone with `git revert`: no production deploys, no data deletion outside test fixtures, no messages to real people, no paid services.

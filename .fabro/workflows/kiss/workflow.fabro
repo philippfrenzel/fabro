@@ -29,7 +29,10 @@ digraph Kiss {
     fix [acp.command="agy acp", label="Fix", prompt="@prompts/fix.md", max_visits=7]
     // Models: Codex analyses and plans, Antigravity implements, fixes and reviews; Claude
     // Code (graph default) verifies and ships.
-    review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=3]
+    review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=5]
+    // No human gate, so a script and not an agent decides whether merging is allowed: verify and
+    // review must have passed, both for exactly the code at HEAD. Refused: ship opens a draft only.
+    merge_check [label="Merge check", shape=parallelogram, script="R=''; [ \"$(head -n 1 .kiss/verify.md 2>/dev/null)\" = 'Verdict: Pass' ] || R=\"$R verification did not pass;\"; [ \"$(head -n 1 .kiss/review.md 2>/dev/null)\" = 'Verdict: Approve' ] || R=\"$R review did not approve;\"; for f in verify review; do C=$(sed -n '2s/^Commit: *//p' .kiss/$f.md 2>/dev/null); if [ -z \"$C\" ] || ! git diff --quiet \"$C\" HEAD -- 2>/dev/null; then R=\"$R code differs from what $f checked;\"; fi; done; [ -z \"$(git status --porcelain)\" ] || R=\"$R uncommitted changes;\"; if [ -z \"$R\" ]; then echo 'MERGE: allowed'; else echo \"MERGE: refused -$R\"; fi | tee .kiss/merge-check.md"]
     ship [label="PR + merge", prompt="@prompts/ship.md", max_visits=2]
 
     start -> setup -> analyse -> plan -> implement -> verify
@@ -40,8 +43,10 @@ digraph Kiss {
     fix -> verify    [label="Fixed", weight=10]
     // Nothing a code change can fix: go on and let the review and the PR record it.
     fix -> review    [label="Nothing to fix"]
+    fix -> merge_check [label="Give up"]
+    merge_check -> ship
 
-    review -> ship [label="Approve", weight=10]
+    review -> merge_check [label="Approve", weight=10]
     review -> fix  [label="Fix"]
 
     ship -> exit
