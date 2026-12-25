@@ -442,7 +442,7 @@ fn format_item(
                 .get("executed")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            let status = outcome.get("status").and_then(Value::as_str).unwrap_or("?");
+            let status = status_tag(outcome);
             let duration = format_duration_ms(elapsed.unwrap_or(0));
             if !executed || status == "skipped" {
                 let presentation = StagePresentation::new(StageOutcome::Skipped, styles);
@@ -482,10 +482,7 @@ fn format_item(
                         },
                         styles,
                     );
-                    let error = outcome
-                        .pointer("/failure/message")
-                        .and_then(Value::as_str)
-                        .unwrap_or(other);
+                    let error = failure_message(outcome).unwrap_or(other);
                     Some(format!(
                         "{ts} {} {}  {}",
                         presentation.glyph,
@@ -559,7 +556,7 @@ fn format_item(
                 .pointer("/node/name")
                 .and_then(Value::as_str)
                 .unwrap_or(label);
-            let status = result.get("status").and_then(Value::as_str).unwrap_or("?");
+            let status = status_tag(result);
             let (glyph, style) = if status == "success" {
                 ("\u{2713}", &styles.green)
             } else {
@@ -674,6 +671,22 @@ fn format_item(
         }
         _ => None,
     }
+}
+
+/// The tag of the engine status `result` ended with. The engine writes a
+/// status without a detail as a string (`"success"`) and one with a detail
+/// as an object under its tag (`{"failure": {"message": ...}}`).
+pub(crate) fn status_tag(result: &Value) -> &str {
+    match result.get("status") {
+        Some(Value::String(tag)) => tag,
+        Some(Value::Object(status)) => status.keys().next().map_or("?", String::as_str),
+        _ => "?",
+    }
+}
+
+/// Why `result` failed, when its status says so.
+pub(crate) fn failure_message(result: &Value) -> Option<&str> {
+    result.pointer("/status/failure/message")?.as_str()
 }
 
 /// The token and cost summary of a finished visit, from the Pebble or

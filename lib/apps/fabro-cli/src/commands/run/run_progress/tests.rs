@@ -7,7 +7,8 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use fabro_types::{
-    DirtyStatus, ForkSourceRef, GitContext, GitRunTarget, RunStreamItemKind, fixtures, test_support,
+    DirtyStatus, ForkSourceRef, GitContext, GitRunTarget, RunStreamItemKind, StageOutcome,
+    fixtures, test_support,
 };
 use fabro_util::terminal::Styles;
 use serde_json::{Value, json};
@@ -164,6 +165,75 @@ fn progress_and_events_present_stage_outcomes_consistently() {
       }
     ]
     "#);
+}
+
+/// The engine writes a failure and a partial success as `{tag: detail}`, not
+/// as a plain string: the reason is shown, never a placeholder.
+#[test]
+fn a_status_with_a_detail_shows_its_reason_in_progress_and_events() {
+    let failure = json!({"failure": {"message": "exit code 1", "class": "x"}});
+    for (status, progress, events) in [
+        (
+            failure.clone(),
+            "    ✗ work\n    Error: exit code 1\n",
+            "04:43:03 ✗ work  exit code 1",
+        ),
+        (
+            json!({"partial_success": {"underlying": failure}}),
+            "    ✓ work  partial  3s\n",
+            "04:43:03 ✓ work  partial  3s",
+        ),
+    ] {
+        let started = visit(1, "visit.started", json!({}));
+        let completed = visit(
+            4,
+            "visit.completed",
+            json!({"outcome": {"status": status}, "executed": true, "attempts": 1}),
+        );
+        let output = Output::default();
+        let renderer = ProgressRenderer::new_plain(Box::new(output.clone()), false);
+        let mut ui = ProgressUI::with_renderer(renderer, false);
+        ui.handle_stream_item(&started);
+        ui.handle_stream_item(&completed);
+        ui.finish();
+        assert_eq!(output.text(), progress);
+
+        let mut state = PrettyState::default();
+        let styles = Styles::new(false);
+        petri_stream::format_pretty(&started, &styles, &mut state);
+        assert_eq!(
+            petri_stream::format_pretty(&completed, &styles, &mut state).as_deref(),
+            Some(events)
+        );
+    }
+}
+
+/// A branch's status is written the same way.
+#[test]
+fn a_branch_status_with_a_detail_is_named_and_not_a_placeholder() {
+    let branch = |status: Value| {
+        visit(
+            4,
+            "branch.completed",
+            json!({"result": {"node": {"name": "a"}, "status": status}}),
+        )
+    };
+    let render = |item: &RunStreamItem| {
+        petri_stream::format_pretty(item, &Styles::new(false), &mut PrettyState::default())
+            .expect("a branch line")
+    };
+    let failed = branch(json!({"failure": {"message": "boom", "class": "x"}}));
+    let partial = branch(json!({"partial_success": {"underlying": null}}));
+
+    assert!(render(&failed).contains("branch a  failure"));
+    assert!(render(&partial).contains("branch a  partial_success"));
+    assert!(matches!(
+        petri::progress_events(&partial, &mut PetriProgressState::default()).as_slice(),
+        [ProgressEvent::ParallelBranchCompleted {
+            status: StageOutcome::PartiallySucceeded,
+            ..
+        }]
+    ));
 }
 
 #[test]

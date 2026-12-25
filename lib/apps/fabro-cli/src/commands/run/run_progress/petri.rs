@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::event::{ProgressEvent, ProgressUsage, coding_progress_event};
 use super::styles;
 use crate::commands::run::acp_observer::{self, AcpNotice, AcpNoticeKind, AcpObserver};
-use crate::commands::run::petri_stream::{PetriItem, StageClock};
+use crate::commands::run::petri_stream::{self, PetriItem, StageClock};
 
 /// What the mapping remembers between items: when each firing started,
 /// and what each ACP agent's attempt has said so far.
@@ -156,10 +156,7 @@ fn stream_progress_events(
                 .get("executed")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            let status = outcome
-                .and_then(|outcome| outcome.get("status"))
-                .and_then(Value::as_str)
-                .unwrap_or("?");
+            let status = outcome.map_or("?", petri_stream::status_tag);
             let timing = StageTiming {
                 wall_time_ms: elapsed.unwrap_or(0),
                 ..StageTiming::default()
@@ -183,8 +180,7 @@ fn stream_progress_events(
                 "cancelled" => vec![completed("cancelled", None)],
                 other => {
                     let error = outcome
-                        .and_then(|outcome| outcome.pointer("/failure/message"))
-                        .and_then(Value::as_str)
+                        .and_then(petri_stream::failure_message)
                         .unwrap_or(other)
                         .to_string();
                     vec![ProgressEvent::StageFailed {
@@ -226,9 +222,9 @@ fn stream_progress_events(
                 .and_then(Value::as_str)
                 .unwrap_or(&node_id)
                 .to_string();
-            let status = match result.get("status").and_then(Value::as_str) {
-                Some("success") => StageOutcome::Succeeded,
-                Some("partial_success") => StageOutcome::PartiallySucceeded,
+            let status = match petri_stream::status_tag(result) {
+                "success" => StageOutcome::Succeeded,
+                "partial_success" => StageOutcome::PartiallySucceeded,
                 _ => StageOutcome::Failed {
                     retry_requested: false,
                 },
