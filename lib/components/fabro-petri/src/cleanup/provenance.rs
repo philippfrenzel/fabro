@@ -345,8 +345,7 @@ mod tests {
                 self.append(run_id, &PlatformRecord::RunLifecycle(record))
                     .await;
             }
-            self.projector
-                .project_run(run_id)
+            Box::pin(self.projector.project_run(run_id))
                 .await
                 .expect("the run projects");
             run_id
