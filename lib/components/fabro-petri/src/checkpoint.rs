@@ -795,21 +795,26 @@ impl RunWorkspaces {
     }
 
     /// The paths with uncommitted changes, untracked ones included and the
-    /// excluded caches left out. Empty where there is no repository.
+    /// excluded caches left out. Empty where there is no repository, and,
+    /// unless `enclosing` asks for it, where the repository only encloses
+    /// the site.
     pub(crate) async fn changed_paths(
         &self,
         site: &Site,
+        enclosing: bool,
     ) -> Result<Vec<String>, CheckpointError> {
         if let Site::Host(path) = site
             && !fs::try_exists(path).await.unwrap_or(false)
         {
             return Ok(Vec::new());
         }
-        if self
-            .git_status(site, "rev-parse", &["rev-parse", "--git-dir"])
+        let Some(cdup) = self
+            .git_status(site, "rev-parse", &["rev-parse", "--show-cdup"])
             .await?
-            .is_none()
-        {
+        else {
+            return Ok(Vec::new());
+        };
+        if !enclosing && !cdup.is_empty() {
             return Ok(Vec::new());
         }
         let mut args: Vec<String> = [
@@ -822,7 +827,7 @@ impl RunWorkspaces {
             "--no-renames",
             "--untracked-files=all",
             "--",
-            ".",
+            ":/",
         ]
         .map(str::to_owned)
         .to_vec();

@@ -92,7 +92,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use fabro_store::platform_records::{
-    ArtifactCollectedRecord, CheckpointRecord, CleanupEntry, CleanupOutcome, GitIdentityRecord,
+    ArtifactCollectedRecord, CheckpointRecord, CleanupCategory, CleanupEntry, CleanupOutcome,
+    GitIdentityRecord,
     OperationKey, PlanningOutputRecord, RunBranchRecord, RunDiffRecord, RunNoticeRecord,
     WorkspaceCleanupRecord,
 };
@@ -111,6 +112,7 @@ use petri_runtime::driver::lifecycle::{
     Prepared, Recorded, ResultOrigin, RunFinished, ScopeAcquired, ScopeAcquiredError,
     ScopeReleased, Transition, TransitionError, TransitionReport,
 };
+use petri_runtime::engine::Admission;
 use petri_runtime::executor::{EnvError, ExecEnv};
 use petri_runtime::ir::{
     ExecutionId, FailureInfo, FinalizationFailure, RunStatus, ScopeId, Status,
@@ -122,6 +124,7 @@ use tracing::{debug, info, warn};
 
 use crate::artifacts::{ArtifactWriteError, ArtifactWriter};
 use crate::blobs::Blobs;
+use crate::cleanup::provenance::Provenance;
 use crate::cleanup::{self, CLEANUP_BLOCKED_CLASS};
 use crate::checkpoint::{
     CHECKPOINT_FAILED_CLASS, CheckpointError, CheckpointKey, EXCLUDE_DIRS, RunGitSettings,
@@ -257,6 +260,9 @@ pub struct HooksSpec {
     /// The local folder the run targets; Petri clones it into the workspace
     /// in the root `start` stage.
     pub folder:          Option<PathBuf>,
+    /// Which runs of the project wrote a file; `None` proves nothing stale,
+    /// so a known handover file blocks.
+    pub provenance:      Option<Arc<dyn Provenance>>,
     /// What a successful run's work does when it ends; `None` publishes
     /// nothing.
     pub publisher:       Option<Arc<dyn RunPublisher>>,
@@ -303,8 +309,16 @@ impl HooksSpec {
             artifact_writer,
             source: None,
             folder: None,
+            provenance: None,
             publisher: None,
         }
+    }
+
+    /// Ask `provenance` which runs wrote the files cleanup finds.
+    #[must_use]
+    pub fn with_provenance(mut self, provenance: Arc<dyn Provenance>) -> Self {
+        self.provenance = Some(provenance);
+        self
     }
 
     /// The run's target, for the local folder it may name.
@@ -467,15 +481,26 @@ impl ScopeEnvs {
 /// Candidate files by path and fingerprint.
 type Baseline = HashSet<(String, BlobHash)>;
 
+/// What a released workspace's decision left behind.
+#[derive(Clone)]
+struct Released {
+    /// What the candidate paths held then: files the run never claims as its
+    /// own.
+    baseline: Baseline,
+    /// The files hidden from the working tree, hidden again before each
+    /// node.
+    hidden:   Vec<(String, BlobHash)>,
+}
+
 /// The cleanup decisions of the run's workspaces, as this process knows
 /// them.
 #[derive(Default)]
 struct CleanupGate {
     /// The local folder the run targets, when it does.
-    folder:   Option<PathBuf>,
-    /// The workspaces released to the run's nodes, each with what its
-    /// candidate paths held then: files the run never claims as its own.
-    released: Mutex<HashMap<String, Baseline>>,
+    folder:     Option<PathBuf>,
+    provenance: Option<Arc<dyn Provenance>>,
+    /// The workspaces released to the run's nodes.
+    released: Mutex<HashMap<String, Released>>,
     /// Every output version registered so far, read from the store once.
     outputs:  OnceCell<Mutex<HashSet<(String, BlobHash)>>>,
     /// A folder run's workspaces that are decided once the root `start`
@@ -578,6 +603,7 @@ impl FabroHooks {
             scopes: ScopeEnvs::default(),
             cleanup: CleanupGate {
                 folder: spec.folder,
+                provenance: spec.provenance,
                 ..CleanupGate::default()
             },
             failure: Mutex::default(),
@@ -960,18 +986,20 @@ impl FabroHooks {
         // A resumed run's own work in the source folder is not a fresh
         // run's dirty tree.
         let folder = self.cleanup.folder.as_deref().filter(|_| !self.resumed);
-        let entries = cleanup::inspect(&cleanup::Workspace {
+        let entries = cleanup::decide(&cleanup::Workspace {
+            run_id: self.run_id,
             workspaces: &self.workspaces,
             site,
             declared: &[],
             git: self.checkpoint_enabled && self.cleanup.folder.is_none(),
             folder,
+            provenance: self.cleanup.provenance.as_deref(),
         })
         .await;
         let record = WorkspaceCleanupRecord::new(workspace.to_string(), entries);
         let outcome = record.outcome;
         let message = cleanup::blocked_message(&record.entries);
-        let baseline = baseline_of(&record.entries);
+        let released = released_of(&record.entries);
         info!(
             run_id = %self.run_id,
             workspace,
@@ -995,7 +1023,7 @@ impl FabroHooks {
         if outcome == CleanupOutcome::Blocked {
             return Err(self.block_run(message));
         }
-        sync::lock(&self.cleanup.released).insert(workspace.to_string(), baseline);
+        sync::lock(&self.cleanup.released).insert(workspace.to_string(), released);
         Ok(())
     }
 
@@ -1013,7 +1041,7 @@ impl FabroHooks {
         };
         let baseline = sync::lock(&self.cleanup.released)
             .get(&workspace)
-            .cloned();
+            .map(|released| released.baseline.clone());
         // Only a released workspace holds outputs this run can claim.
         let Some(baseline) = baseline else {
             return Ok(());
@@ -1084,6 +1112,39 @@ impl FabroHooks {
             sync::lock(registered).insert(version);
         }
         Ok(())
+    }
+
+    /// Before a node works in a released workspace, hide again what Git
+    /// restored since the last one.
+    async fn renew_isolation(&self, context: &HookContext, scope: ScopeId) -> Result<(), String> {
+        if let Some(message) = self.cleanup_blocked() {
+            return Err(message);
+        }
+        let Some((workspace, env)) = self.env_of(context, scope) else {
+            return Ok(());
+        };
+        let hidden = sync::lock(&self.cleanup.released)
+            .get(&workspace)
+            .map(|released| released.hidden.clone());
+        let Some(hidden) = hidden.filter(|hidden| !hidden.is_empty()) else {
+            return Ok(());
+        };
+        let site = if self.host_workspaces {
+            self.workspaces.host(&workspace)
+        } else {
+            Site::Sandbox(env)
+        };
+        let serialized = self.scopes.lock_for(&workspace);
+        let _held = serialized.lock().await;
+        cleanup::renew(&self.workspaces, &site, &hidden)
+            .await
+            .map_err(|error| {
+                let message = format!(
+                    "workspace cleanup: stale files could not be hidden again: {}",
+                    collect_chain(&error).join(": ")
+                );
+                self.block_run(message).message
+            })
     }
 
     /// Decide about a folder run's workspace once the stage that cloned the
@@ -1796,12 +1857,17 @@ struct ArtifactSelection {
     oversized: Vec<(String, u64)>,
 }
 
-/// What a cleared decision found at the candidate paths.
-fn baseline_of(entries: &[CleanupEntry]) -> Baseline {
-    entries
-        .iter()
-        .filter_map(|entry| Some((entry.path.clone(), entry.fingerprint?)))
-        .collect()
+/// What a cleared decision found and hid.
+fn released_of(entries: &[CleanupEntry]) -> Released {
+    let found = |entry: &CleanupEntry| Some((entry.path.clone(), entry.fingerprint?));
+    Released {
+        baseline: entries.iter().filter_map(found).collect(),
+        hidden:   entries
+            .iter()
+            .filter(|entry| entry.category == CleanupCategory::Removed)
+            .filter_map(found)
+            .collect(),
+    }
 }
 
 fn is_checkpoint_failure(status: &Status) -> bool {
@@ -1815,6 +1881,14 @@ impl ExecutionHooks for FabroHooks {
         context: &HookContext,
         request: AdmitAttempt,
     ) -> AttemptDecision {
+        if let Err(reason) = self.renew_isolation(context, request.view.scope).await {
+            return AttemptDecision {
+                admission: Admission::Block {
+                    reason: reason.into(),
+                },
+                notes:     Vec::new(),
+            };
+        }
         self.inner.before_attempt(context, request).await
     }
 
@@ -2182,6 +2256,7 @@ mod tests {
                 artifact_writer,
                 source: None,
                 folder:          None,
+                provenance:      None,
                 publisher: None,
             },
             Arc::new(NoHooks),

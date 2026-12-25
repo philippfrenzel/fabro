@@ -25,7 +25,8 @@ use fabro_petri::platform_records::{PlatformRecordError, PlatformRecords};
 use fabro_petri::providers::SandboxProviderConfig;
 use fabro_petri::runtime::RuntimeSpec;
 use fabro_petri::source::{RunSource, SourceRevision};
-use fabro_petri::test_support::{MemoryBlobs, MemoryPlatformRecords};
+use fabro_petri::cleanup::provenance::Provenance;
+use fabro_petri::test_support::{MemoryBlobs, MemoryPlatformRecords, MemoryProvenance};
 use fabro_store::platform_records::{
     CleanupCategory, CleanupOutcome, CleanupReason, PlanningOutputRecord, WorkspaceCleanupRecord,
 };
@@ -207,6 +208,7 @@ struct Harness {
     reject:    bool,
     reject_content: bool,
     artifacts: ArtifactStore,
+    provenance: Option<Arc<MemoryProvenance>>,
 }
 
 impl Harness {
@@ -223,6 +225,7 @@ impl Harness {
             reject: false,
             reject_content: false,
             artifacts: ArtifactStore::new(Arc::new(InMemory::new()), "cleanup-test"),
+            provenance: None,
         }
     }
 
@@ -265,6 +268,10 @@ impl Harness {
             },
             source: self.source.clone(),
             folder: self.folder.clone(),
+            provenance: self
+                .provenance
+                .clone()
+                .map(|provenance| provenance as Arc<dyn Provenance>),
             // A run with no repository has nothing to publish.
             publisher: self
                 .source
@@ -524,4 +531,133 @@ async fn register_nothing_without_the_kept_content_and_let_the_node_go_on() {
 
     assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
     assert_eq!(harness.outputs(), Vec::new());
+}
+
+const PLAN: &str = "# Old plan\n";
+const TODO: &str = "- [x] old\n";
+
+/// Files cleanup must leave byte for byte, some beside the handover files.
+const KEPT: &[(&str, &str)] = &[
+    ("tasks/adr/0001-keep.md", "adr\n"),
+    ("tasks/notes.md", "notes\n"),
+    ("SPEC.md", "spec\n"),
+    ("CLAUDE.md", "instructions\n"),
+    ("src/main.rs", "fn main() {}\n"),
+];
+
+/// Run A leaves a plan and a TODO list; the returned harness is run B of the
+/// same project, over a repository that carries them, plus `extra`.
+async fn after_a_run(sandboxed: bool, a_ended: bool, extra: &[(&str, &str)]) -> (Harness, RunId) {
+    let mut a = Harness::new(sandboxed);
+    a.run(
+        &workflow(
+            "  plan [shape=parallelogram, script=\"mkdir -p tasks && printf '# Old plan\\\\n' > \
+             tasks/plan.md && printf -- '- [x] old\\\\n' > tasks/todo.md\"]",
+            "  start -> plan -> exit",
+        ),
+        SETTINGS,
+    )
+    .await;
+    assert_eq!(a.outputs().len(), 2, "{:?}", a.outputs());
+
+    let mut files = vec![("tasks/plan.md", PLAN), ("tasks/todo.md", TODO)];
+    files.retain(|(path, _)| !extra.iter().any(|(other, _)| other == path));
+    files.extend_from_slice(KEPT);
+    files.extend_from_slice(extra);
+    let mut b = Harness::with_upstream(sandboxed, &files).await;
+    b.records = Arc::clone(&a.records);
+    b.artifacts = a.artifacts.clone();
+    let provenance = Arc::new(MemoryProvenance::new(
+        Arc::clone(&b.records),
+        b.artifacts.clone(),
+    ));
+    provenance.set_run(a.run_id, "project", a_ended);
+    provenance.set_run(b.run_id, "project", false);
+    b.provenance = Some(provenance);
+    a.source = None;
+    (b, a.run_id)
+}
+
+/// B neither sees A's files nor deletes them from the project, and writes its
+/// own at the same path.
+#[tokio::test]
+async fn stale_outputs_of_a_finished_run_are_hidden_without_a_deletion() {
+    for sandboxed in [false, true] {
+        let (b, a) = after_a_run(sandboxed, true, &[]).await;
+        let workflow = workflow(
+            "  work [shape=parallelogram, goal_gate=true, script=\"test ! -e tasks/plan.md && test ! \
+             -e tasks/todo.md && test -z \\\"$(git status --porcelain)\\\" && mkdir -p tasks && \
+             echo mine > tasks/plan.md\"]",
+            "  start -> work -> exit",
+        );
+
+        let outcome = b.run(&workflow, SETTINGS).await;
+
+        assert_eq!(outcome.status, RunStatus::Success, "sandboxed={sandboxed}: {outcome:?}");
+        let decision = &b.decisions()[0];
+        assert_eq!(
+            (decision.outcome, decision.removed, decision.unclear),
+            (CleanupOutcome::Cleared, 2, 0),
+            "{decision:?}"
+        );
+        assert!(decision.entries.iter().all(|entry| entry.source_run == Some(a)));
+        let workspace = b.workspace();
+        let initial = git(&workspace, &["rev-list", "--max-parents=0", "HEAD"]).await;
+        assert_eq!(
+            git(&workspace, &["diff", "--name-status", &initial, "HEAD"]).await,
+            "M\ttasks/plan.md",
+            "the only change of the run is its own plan"
+        );
+        assert_eq!(git(&workspace, &["show", "HEAD:tasks/todo.md"]).await, TODO.trim());
+        for (path, content) in KEPT {
+            assert_eq!(b.read(path).as_deref(), Some(*content), "{path}");
+        }
+    }
+}
+
+/// One candidate that cannot be proven stale keeps every file in place.
+#[tokio::test]
+async fn stale_files_stay_when_any_candidate_is_unclear() {
+    type Case = (bool, &'static [(&'static str, &'static str)], CleanupReason);
+    let cases: [Case; 3] = [
+        (true, &[("tasks/plan.md", "edited by hand\n")], CleanupReason::ContentChanged),
+        (true, &[("tasks/review.md", "whose?\n")], CleanupReason::NoProvenance),
+        (false, &[], CleanupReason::SourceRunActive),
+    ];
+    for (a_ended, extra, reason) in cases {
+        let (b, _) = after_a_run(false, a_ended, extra).await;
+
+        let outcome = b.run(&marker_workflow(), SETTINGS).await;
+
+        assert_eq!(outcome.status, RunStatus::Failed, "{reason}: {outcome:?}");
+        assert_eq!(b.read("marker.txt"), None);
+        assert_eq!(b.read("tasks/todo.md").as_deref(), Some(TODO), "{reason}");
+        let decision = &b.decisions()[0];
+        assert_eq!(decision.removed, 0, "{decision:?}");
+        assert!(
+            decision.entries.iter().any(|entry| entry.reason == reason),
+            "{decision:?}"
+        );
+    }
+}
+
+/// A version artifact storage no longer holds is not hidden.
+#[tokio::test]
+async fn stale_files_without_their_saved_version_block() {
+    let (b, a) = after_a_run(false, true, &[]).await;
+    b.artifacts
+        .delete_capture(&a, &BlobHash::new(PLAN.as_bytes()))
+        .await
+        .expect("the capture is deleted");
+
+    let outcome = b.run(&marker_workflow(), SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
+    assert_eq!(b.read("tasks/plan.md").as_deref(), Some(PLAN));
+    assert!(
+        b.decisions()[0]
+            .entries
+            .iter()
+            .any(|entry| entry.reason == CleanupReason::ArchiveUnavailable)
+    );
 }

@@ -58,11 +58,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo build -p fabro-api`; `cargo nextest run -p fabro-server` (mit Konformitätstest); `cd lib/packages/fabro-api-client && bun run generate`
   - Dateien: `docs/public/api-reference/fabro-api.yaml`, `lib/apps/fabro-server/src/server/handler/petri.rs`, `lib/components/fabro-store/src/platform_records.rs`, `lib/components/fabro-petri/src/cleanup/provenance.rs`, `lib/apps/fabro-server/tests/it/api/petri_store.rs`, dazu generierter Client
 
-- [ ] **Aufgabe 6: Veraltete Ausgaben ausblenden** (M, abhängig von: 1, 3b, 5)
+- [x] **Aufgabe 6: Veraltete Ausgaben ausblenden** (M, abhängig von: 1, 3b, 5)
   - Akzeptanz:
-    - [ ] Lauf B sieht unveränderte Ausgaben des beendeten Laufs A nicht mehr im Arbeitsbaum. A's Versionen bleiben abrufbar, B's Diff enthält keine Löschung. Status `failed` und `dead` sind ebenso abgedeckt wie `succeeded`.
-    - [ ] Geänderter Inhalt, laufender oder pausierter Ursprungslauf und widersprüchliche Treffer blockieren. Erst wird das ganze Inventar geprüft, dann geändert: Bei einem unklaren Eintrag wird nichts entfernt.
-    - [ ] Vor jeder Änderung ist die gesicherte Version vorhanden und der Fingerabdruck erneut geprüft.
+    - [x] Lauf B sieht unveränderte Ausgaben des beendeten Laufs A nicht mehr im Arbeitsbaum. A's Versionen bleiben abrufbar, B's Diff enthält keine Löschung. Status `failed` und `dead` sind ebenso abgedeckt wie `succeeded`.
+    - [x] Geänderter Inhalt, laufender oder pausierter Ursprungslauf und widersprüchliche Treffer blockieren. Erst wird das ganze Inventar geprüft, dann geändert: Bei einem unklaren Eintrag wird nichts entfernt.
+    - [x] Vor jeder Änderung ist die gesicherte Version vorhanden und der Fingerabdruck erneut geprüft.
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup -- stale`
   - Dateien: `lib/components/fabro-petri/src/cleanup/{classify,mod}.rs`, `src/hooks.rs`, `tests/cleanup.rs`
 

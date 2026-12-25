@@ -4,6 +4,7 @@
 //! and blocks the run.
 //!
 //! - [`inventory`]: which files a decision is about;
+//! - [`classify`]: the decision about each of them, changing nothing;
 //! - [`files`]: reading and removing single workspace files, on the host or
 //!   in a sandbox, without following symlinks;
 //! - [`isolation`]: hiding a versioned file from the working tree without a
@@ -11,94 +12,81 @@
 //! - [`register`]: the outputs a run leaves, which later runs may hide;
 //! - [`provenance`]: which finished runs of the project wrote a file.
 
+pub mod classify;
 pub mod files;
 pub mod inventory;
 pub mod isolation;
 pub mod provenance;
 pub mod register;
 
-use std::path::Path;
-
 use fabro_store::platform_records::{CleanupCategory, CleanupEntry, CleanupReason};
-
 use fabro_types::BlobHash;
 
+pub use self::classify::Workspace;
 use self::files::Found;
+use self::isolation::IsolationError;
 use crate::checkpoint::{RunWorkspaces, Site};
 
 /// The failure class of a run whose workspace cleanup did not release: no
 /// node works, nothing is committed and nothing is pushed.
 pub const CLEANUP_BLOCKED_CLASS: &str = "cleanup_blocked";
 
-/// The workspace one decision is about.
-pub struct Workspace<'a> {
-    pub workspaces: &'a RunWorkspaces,
-    pub site:       &'a Site,
-    /// Temporary outputs the run declares beside the known paths.
-    pub declared:   &'a [String],
-    /// Whether the workspace's `git` is Fabro's to ask: it is not in a
-    /// sandbox with no repository of the run, whose image may lack `git`.
-    pub git:        bool,
-    /// The local folder a fresh run was started from. The workspace is a
-    /// clone of its `HEAD`, so what is uncommitted there never arrives: the
-    /// folder is read, never changed, and its changes block in the
-    /// workspace's place.
-    pub folder:     Option<&'a Path>,
-}
-
-/// Decide about every candidate of the workspace, changing nothing. A
-/// failed check is an unclear entry, never a released workspace.
-pub async fn inspect(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
-    let mut entries = Vec::new();
-    for (path, found) in inventory::inventory(workspace.site, workspace.declared).await {
-        let mut fingerprint = None;
-        let reason = match found {
-            Ok(Found::File(content)) => {
-                fingerprint = Some(BlobHash::new(&content));
-                CleanupReason::NoProvenance
-            }
-            Ok(Found::Unsafe) => CleanupReason::UnsafePath,
-            Ok(Found::Missing) => continue,
-            Err(_) => CleanupReason::CheckFailed,
-        };
-        entries.push(CleanupEntry {
-            fingerprint,
-            ..unclear(&path, reason)
-        });
+/// Check the whole inventory, then hide what is proven stale, only when
+/// nothing is unclear. The entries are what happened.
+pub async fn decide(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
+    let mut decision = classify::classify(workspace).await;
+    let blocked = decision
+        .entries
+        .iter()
+        .any(|entry| entry.category == CleanupCategory::Unclear);
+    if blocked {
+        return decision.entries;
     }
-    let folder = workspace.folder.map(|path| Site::Host(path.to_path_buf()));
-    let dirty_site = folder
-        .as_ref()
-        .or_else(|| workspace.git.then_some(workspace.site));
-    if let Some(site) = dirty_site {
-        match workspace.workspaces.changed_paths(site).await {
-            Ok(changed) => {
-                for path in changed {
-                    if !entries.iter().any(|entry| entry.path == safe(&path)) {
-                        entries.push(unclear(&path, CleanupReason::UncommittedChanges));
-                    }
-                }
+    if let Err(error) = isolation::hide(workspace.workspaces, workspace.site, &decision.stale).await
+    {
+        let reason = match error {
+            IsolationError::SparseCheckoutInUse => CleanupReason::SparseCheckout,
+            IsolationError::Git(_) | IsolationError::Patterns(_) | IsolationError::File(_) => {
+                CleanupReason::CheckFailed
             }
-            Err(_) => entries.push(unclear(".", CleanupReason::CheckFailed)),
+        };
+        decision
+            .entries
+            .push(classify::unclear(".", reason, None));
+        return decision.entries;
+    }
+    for entry in &mut decision.entries {
+        if entry.reason == CleanupReason::Stale {
+            entry.category = CleanupCategory::Removed;
         }
     }
-    entries
+    decision.entries
+}
+
+/// Hide again whichever of `hidden` Git brought back with its old content:
+/// a `reset --hard` or a `checkout` restores them. Other content at the path
+/// is the run's own and stays.
+pub async fn renew(
+    workspaces: &RunWorkspaces,
+    site: &Site,
+    hidden: &[(String, BlobHash)],
+) -> Result<(), IsolationError> {
+    let mut back = Vec::new();
+    for (path, fingerprint) in hidden {
+        match files::probe(site, path).await? {
+            Found::File(content) if BlobHash::new(&content) == *fingerprint => {
+                back.push((path.clone(), *fingerprint));
+            }
+            Found::File(_) | Found::Missing | Found::Unsafe => {}
+        }
+    }
+    isolation::hide(workspaces, site, &back).await
 }
 
 /// A path as records and logs may name it: nothing secret-like in it.
 #[must_use]
 pub fn safe(path: &str) -> String {
     fabro_redact::redact_string(path)
-}
-
-fn unclear(path: &str, reason: CleanupReason) -> CleanupEntry {
-    CleanupEntry {
-        path: safe(path),
-        category: CleanupCategory::Unclear,
-        source_run: None,
-        reason,
-        fingerprint: None,
-    }
 }
 
 /// The one-line message of a blocked run: the files and the next step.
