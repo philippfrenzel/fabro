@@ -24,6 +24,9 @@ use fabro_types::RunId;
 use tokio::net::TcpListener;
 use tokio::runtime::Handle;
 use tokio::task;
+use tower::ServiceExt as _;
+
+use crate::helpers;
 
 /// A loopback server over `state`, its router wrapped by `wrap`.
 async fn serve(state: Arc<AppState>, wrap: impl FnOnce(Router) -> Router) -> String {
@@ -433,4 +436,124 @@ fn checkpoint_operation(
     record: &fabro_store::PlatformRecord,
 ) -> Option<fabro_store::platform_records::OperationKey> {
     record.operation().cloned()
+}
+
+/// A run created over the API for the folder `workspace`.
+async fn folder_run(app: &Router, workspace: &std::path::Path) -> RunId {
+    let intent = helpers::minimal_intent_json(
+        app,
+        "digraph W { start [shape=Mdiamond] exit [shape=Msquare] start -> exit }",
+        workspace,
+    )
+    .await;
+    let request = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri(helpers::api("/runs"))
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(intent.to_string()))
+        .expect("the create request builds");
+    let created = helpers::response_json(
+        app.clone()
+            .oneshot(request)
+            .await
+            .expect("the router answers"),
+        StatusCode::CREATED,
+        "POST /api/v1/runs",
+    )
+    .await;
+    created["id"]
+        .as_str()
+        .expect("the run has an id")
+        .parse()
+        .expect("a run id")
+}
+
+/// A worker asks who wrote a file: only finished-or-not runs of its own
+/// project answer, and nobody but that run's worker may ask.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn planning_provenance_answers_only_for_the_asking_runs_project() {
+    use fabro_petri::artifacts::{ArtifactWriter as _, ClientArtifactWriter};
+    use fabro_petri::cleanup::provenance::{HttpProvenance, Provenance as _};
+    use fabro_petri::platform_records::{HttpPlatformRecords, PlatformRecords as _};
+    use fabro_store::PlatformRecord;
+    use fabro_store::platform_records::PlanningOutputRecord;
+    use fabro_types::{BlobHash, PlanningFile};
+
+    let state = helpers::test_app_state();
+    let app = helpers::test_app_with_scheduler(Arc::clone(&state));
+    let base_url = serve(Arc::clone(&state), |router| router).await;
+    let project = tempfile::tempdir().expect("a project folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    let producer = folder_run(&app, project.path()).await;
+    let foreign = folder_run(&app, elsewhere.path()).await;
+    let asking = folder_run(&app, project.path()).await;
+
+    let content = b"old plan\n";
+    let fingerprint = BlobHash::new(content);
+    for run_id in [producer, foreign] {
+        let token = state.test_issue_worker_token(&run_id);
+        let client = worker_client(&base_url, &token, Duration::from_secs(5)).await;
+        ClientArtifactWriter::new(client.clone_for_reuse())
+            .write(&run_id, &fingerprint, content.to_vec().into())
+            .await
+            .expect("the content uploads");
+        HttpPlatformRecords::new(client)
+            .append(
+                &run_id,
+                &PlatformRecord::PlanningOutput(PlanningOutputRecord {
+                    execution: 0,
+                    firing: 1,
+                    attempt: 1,
+                    path: "tasks/plan.md".to_string(),
+                    fingerprint,
+                    bytes: 9,
+                    purpose: "plan".to_string(),
+                    issue: Some(38),
+                }),
+                None,
+            )
+            .await
+            .expect("the output registers");
+    }
+
+    let token = state.test_issue_worker_token(&asking);
+    let provenance =
+        HttpProvenance::new(worker_client(&base_url, &token, Duration::from_secs(5)).await);
+    let files = [PlanningFile {
+        path: "tasks/plan.md".to_string(),
+        fingerprint,
+    }];
+    let answers = provenance
+        .lookup(&asking, &files)
+        .await
+        .expect("the worker may ask about its own run");
+    assert_eq!(answers.len(), 1);
+    let producers: Vec<_> = answers[0].producers.iter().map(|p| p.run_id).collect();
+    assert_eq!(producers, vec![producer]);
+    assert!(!answers[0].producers[0].ended, "the producer has not run");
+    assert!(answers[0].producers[0].archived);
+    assert_eq!(answers[0].producers[0].issue, Some(38));
+
+    // Another run's worker token is refused, and so is a user's.
+    let other = state.test_issue_worker_token(&RunId::new());
+    let refused =
+        HttpProvenance::new(worker_client(&base_url, &other, Duration::from_secs(5)).await);
+    assert!(refused.lookup(&asking, &files).await.is_err());
+    let request = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri(helpers::api(&format!(
+            "/runs/{asking}/petri/planning-provenance"
+        )))
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(r#"{"files":[]}"#))
+        .expect("the request builds");
+    let status = app
+        .oneshot(request)
+        .await
+        .expect("the router answers")
+        .status();
+    assert!(
+        matches!(status, StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED),
+        "{status}"
+    );
 }

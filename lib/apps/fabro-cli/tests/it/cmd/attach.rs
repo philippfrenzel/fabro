@@ -1144,6 +1144,30 @@ fn attach_json_errors_without_prompting_for_human_input() {
           "seq": 7,
           "recorded_at": "[EPOCH_MS]",
           "record": {
+            "kind": "workspace.cleanup",
+            "workspace": "invocation-0-scope-0",
+            "outcome": "cleared",
+            "removed": 0,
+            "kept": 0,
+            "unclear": 0,
+            "entries": []
+          },
+          "position": {
+            "execution": 0,
+            "firing": 1
+          }
+        }
+      },
+      {
+        "run_id": "[ULID]",
+        "stream_seq": "[STREAM_SEQ]",
+        "kind": "platform",
+        "id": "[EVENT_ID]",
+        "recorded_at": "[EPOCH_MS]",
+        "item": {
+          "seq": 8,
+          "recorded_at": "[EPOCH_MS]",
+          "record": {
             "kind": "run.branch",
             "run_branch": "fabro/run/[ULID]",
             "base_sha": "[DIGEST]",
@@ -1162,7 +1186,7 @@ fn attach_json_errors_without_prompting_for_human_input() {
         "id": "[EVENT_ID]",
         "recorded_at": "[EPOCH_MS]",
         "item": {
-          "seq": 8,
+          "seq": 9,
           "recorded_at": "[EPOCH_MS]",
           "record": {
             "kind": "git.identity",
@@ -1183,7 +1207,7 @@ fn attach_json_errors_without_prompting_for_human_input() {
         "id": "[EVENT_ID]",
         "recorded_at": "[EPOCH_MS]",
         "item": {
-          "seq": 9,
+          "seq": 10,
           "recorded_at": "[EPOCH_MS]",
           "record": {
             "kind": "checkpoint",

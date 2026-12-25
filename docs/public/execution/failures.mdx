@@ -355,6 +355,30 @@ digraph Example {
 }
 ```
 
+## Blocked workspace cleanup
+
+A run fails before its first node with `workspace cleanup blocked the run`, class `cleanup_blocked`, when its [workspace cleanup](/execution/checkpoints#workspace-cleanup) finds a file it cannot prove stale. Failure edges and retries do not apply. The message names each file and why:
+
+| Reason | What to do |
+|---|---|
+| `no_provenance` | No run of this project is recorded as the writer. Keep the content elsewhere if you need it, then remove the file from the branch the run starts from. |
+| `content_changed` | Someone edited the file after a run wrote it. Move the edits into lasting documentation, then remove the file. |
+| `source_run_active`, `conflicting_provenance` | A run that wrote this content has not ended. Finish or cancel it. |
+| `uncommitted_changes` | Commit, stash or remove the changes. |
+| `unsafe_path` | A symlink, a directory or a file over 10 MB is at the handover path. Move it away. |
+| `sparse_checkout` | The project uses sparse checkout, so a versioned file cannot be hidden. Remove the file instead. |
+| `archive_unavailable`, `check_failed` | Restore access to storage or the workspace, then try again. |
+
+After clearing the cause, start the run again. The check runs anew.
+
+A repository that committed `tasks/*.md` before Fabro recorded their origin is blocked on the first run. Move anything worth keeping into your documentation, then remove the files once:
+
+```bash
+git rm tasks/plan.md tasks/todo.md
+git commit -m "Remove handover files of earlier runs"
+git push
+```
+
 ## When failures become fatal
 
 A node failure does **not** automatically terminate the run. Fabro follows this escalation path:

@@ -222,6 +222,26 @@ describe("platform records", () => {
     expect(debugRowSearchText(row)).toContain("10 mib limit");
   });
 
+  test("a workspace cleanup record is listed with its paths", () => {
+    const record = {
+      kind: "workspace.cleanup",
+      workspace: "invocation-0-scope-0",
+      outcome: "blocked",
+      removed: 0,
+      kept: 0,
+      unclear: 1,
+      entries: [{ path: "tasks/plan.md", category: "unclear", reason: "no_provenance" }],
+    };
+    const item: RunStreamItem = {
+      run_id: "run", stream_seq: 1, kind: "platform", id: "1", recorded_at: 0,
+      item: { seq: 1, recorded_at: 0, record },
+    };
+    const [row] = debugRowsFromStream([item]);
+    expect(row.event).toBe("workspace.cleanup");
+    expect(row.category).toBe("platform");
+    expect(debugRowSearchText(row)).toContain("tasks/plan.md");
+  });
+
   test("the debug rows name every item and carry its stage", () => {
     const rows = debugRowsFromStream(parallel.stream);
     expect(rows).toHaveLength(parallel.stream.length);

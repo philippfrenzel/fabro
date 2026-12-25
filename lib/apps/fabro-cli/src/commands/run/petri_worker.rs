@@ -78,6 +78,7 @@ use fabro_llm::credentials::{CredentialProvider, readiness};
 use fabro_llm::lithos_catalog::Catalog;
 use fabro_petri::artifacts::ClientArtifactWriter;
 use fabro_petri::blobs::ClientBlobs;
+use fabro_petri::cleanup::provenance::HttpProvenance;
 use fabro_petri::controls::{RunControls, SteerError};
 use fabro_petri::engine::{self, Conclusion, Execution, RunRequest};
 use fabro_petri::hooks::{HooksSpec, RunPublisher};
@@ -248,6 +249,10 @@ pub(super) async fn execute(worker: PetriWorker<'_>) -> Result<()> {
         Arc::new(ClientArtifactWriter::new(worker.client.clone_for_reuse())),
     )
     .with_source(source)
+    .with_target(worker.run_state.spec.target.as_ref())
+    .with_provenance(Arc::new(HttpProvenance::new(
+        worker.client.clone_for_reuse(),
+    )))
     .with_publisher(publisher)
     .with_test_gates(test_checkpoint_gates());
     let environment = &worker.run_state.spec.settings.run.environment;

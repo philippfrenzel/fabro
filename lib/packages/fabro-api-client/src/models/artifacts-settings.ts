@@ -16,4 +16,8 @@
 
 export interface ArtifactsSettings {
     'include': Array<string>;
+    /**
+     * Extra files that hold one run\'s handover.
+     */
+    'temporary'?: Array<string>;
 }

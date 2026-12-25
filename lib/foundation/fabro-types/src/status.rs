@@ -34,6 +34,12 @@ pub enum RunStatusKind {
 }
 
 impl RunStatusKind {
+    /// Whether a run of this status has reached a terminal outcome.
+    #[must_use]
+    pub fn is_terminal(self) -> bool {
+        matches!(self, Self::Succeeded | Self::Failed | Self::Dead)
+    }
+
     /// Position of this status in the run-board column order. Ranks mirror
     /// the API `BoardColumn` enum: pending 0, runnable 1, initializing 2,
     /// running 3, blocked 4, succeeded 5, failed 6, archived 7, removing 8.
@@ -78,10 +84,7 @@ impl RunStatus {
     /// Whether the run has reached a terminal outcome and stops poll loops,
     /// finalization, and similar "done" handling.
     pub fn is_terminal(self) -> bool {
-        matches!(
-            self,
-            Self::Succeeded { .. } | Self::Failed { .. } | Self::Dead
-        )
+        self.kind().is_terminal()
     }
 
     /// Whether the run's status is frozen and cannot transition outbound

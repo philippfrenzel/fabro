@@ -500,7 +500,8 @@ mod run_namespace_variable_substitution_tests {
                 ..RunEnvironmentSettings::default()
             },
             artifacts: ArtifactsSettings {
-                include: vec!["reports/{{ vars.ENV }}/**".to_string()],
+                temporary: Vec::new(),
+                include:   vec!["reports/{{ vars.ENV }}/**".to_string()],
             },
             ..RunNamespace::default()
         };
@@ -1998,7 +1999,69 @@ impl Default for PullRequestSettings {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ArtifactsSettings {
-    pub include: Vec<String>,
+    pub include:   Vec<String>,
+    /// Extra files that hold one run's handover, as [`temporary_path`]
+    /// accepts them.
+    #[serde(default)]
+    pub temporary: Vec<String>,
+}
+
+/// Which paths `[run.artifacts] temporary` may name. A declared file may be
+/// hidden from a later run, so a project's lasting files are refused.
+pub mod temporary_path {
+    /// Why a path cannot be declared temporary.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+    pub enum TemporaryPathError {
+        #[error("a temporary output is one exact file: globs and variables are not supported")]
+        Pattern,
+        #[error(
+            "a temporary output is a relative file path inside the workspace, without `.`, `..` \
+             or `.git`"
+        )]
+        NotInside,
+        #[error(
+            "specs, ADRs, `.fabro/`, `.claude/`, `AGENTS.md` and `CLAUDE.md` are never temporary"
+        )]
+        Protected,
+        /// Records name a path redacted, and it must still be found by that
+        /// name. The path is not repeated here.
+        #[error("the path looks like it contains a secret; choose another file name")]
+        SecretLike,
+    }
+
+    pub fn check(path: &str) -> Result<(), TemporaryPathError> {
+        if path.contains(['*', '?', '[', ']', '{', '}']) {
+            return Err(TemporaryPathError::Pattern);
+        }
+        let parts: Vec<String> = path.split('/').map(str::to_ascii_lowercase).collect();
+        if path.contains(['\0', '\n', '\\'])
+            || parts
+                .iter()
+                .any(|part| matches!(part.as_str(), "" | "." | ".." | ".git"))
+        {
+            return Err(TemporaryPathError::NotInside);
+        }
+        let Some((name, directories)) = parts.split_last() else {
+            return Err(TemporaryPathError::NotInside);
+        };
+        let protected_directory = directories.iter().any(|part| {
+            matches!(
+                part.as_str(),
+                ".fabro" | ".claude" | "adr" | "adrs" | "spec" | "specs"
+            )
+        });
+        let protected_name = matches!(
+            name.as_str(),
+            ".fabro" | ".claude" | "agents.md" | "claude.md" | "spec.md"
+        );
+        if protected_directory || protected_name {
+            return Err(TemporaryPathError::Protected);
+        }
+        if fabro_redact::redact_string(path) != path {
+            return Err(TemporaryPathError::SecretLike);
+        }
+        Ok(())
+    }
 }
 /// Outcome of resolving a [`RunGoal`] to its final goal text.
 ///

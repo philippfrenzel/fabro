@@ -17,8 +17,8 @@ for n in triage triage_gate route reproduce; do need "$G" "^\s*$n\s*\[" "node $n
 # original model_stylesheet; check that instead of the `.triage` style class.
 need "$G" 'backend="acp"' 'graph backend acp'
 need "$G" 'acp\.command="claude-agent-acp"' 'graph default agent claude-agent-acp'
-for n in spec plan; do need "$G" "^\s*$n\s*\[acp\.command=\"codex-acp\"" "$n runs on codex-acp"; done
-for n in review code_reviewer security_auditor test_engineer decision; do need "$G" "^\s*$n\s*\[acp\.command=\"agy acp\"" "$n runs on agy acp"; done
+for n in spec; do need "$G" "^\s*$n\s*\[acp\.command=\"codex-acp\"" "$n runs on codex-acp"; done
+for n in review security_auditor test_engineer decision; do need "$G" "^\s*$n\s*\[acp\.command=\"agy acp\"" "$n runs on agy acp"; done
 need "$G" 'setup\s*->\s*triage' 'edge setup -> triage'
 need "$G" 'triage\s*->\s*triage_gate' 'edge triage -> triage_gate'
 for k in A F B K; do need "$G" "triage_gate\s*->\s*route\s*\[label=\"\[$k\]" "gate option [$k] -> route"; done
@@ -37,7 +37,10 @@ need "$G" 'review\s*->\s*adr\s*\[label="Approve small"\]' 'edge review -> adr (A
 forbid "$G" 'setup\s*->\s*spec' 'setup must no longer lead straight to spec'
 
 # Rules added after the final review (ledger: Final: fixed I1-I5).
-need "$G" 'rm -f tasks/triage\.md' 'setup removes a stale tasks/triage.md'
+# Fabro's workspace cleanup hides an earlier run's handover files before the first
+# node, so the workflow itself deletes nothing under tasks/.
+forbid "$G" 'rm [^;"]*tasks/' 'setup must not delete anything under tasks/'
+need "$P/prompts/docs.md" 'skip-worktree' 'docs.md leaves the files Fabro hid alone'
 need "$G" 'review\s*->\s*adr\s*\[label="Approve", weight=10\]' 'review -> adr is the safe fallback'
 need "$P/prompts/reproduce.md" 'Unclear from reproduce:' 'reproduce.md records why it is Unclear'
 need "$P/prompts/triage.md" 'read it first' 'triage.md reads an existing record before re-classifying'

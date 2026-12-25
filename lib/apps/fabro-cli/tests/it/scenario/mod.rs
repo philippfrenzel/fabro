@@ -9,6 +9,7 @@ mod auth;
 mod exec;
 mod lifecycle;
 mod petri;
+mod petri_cleanup;
 mod petri_controls;
 mod petri_docker;
 mod petri_fork;

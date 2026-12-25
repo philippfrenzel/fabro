@@ -19,6 +19,7 @@ use petri_runtime::ir::LogStream;
 use tokio::process::Command;
 use tokio::{fs, time};
 
+use crate::cleanup::isolation;
 use crate::source::{RunSource, SourceRevision};
 
 /// The failure class of a stage whose checkpoint commit failed: fatal to
@@ -264,10 +265,10 @@ impl Site {
 }
 
 /// What one `git` run produced, on either site.
-struct GitOutput {
-    success: bool,
-    stdout:  Vec<u8>,
-    stderr:  Vec<u8>,
+pub(crate) struct GitOutput {
+    pub(crate) success: bool,
+    pub(crate) stdout:  Vec<u8>,
+    pub(crate) stderr:  Vec<u8>,
 }
 
 /// A checkpoint commit: the commit, whether an earlier attempt of the same
@@ -501,12 +502,17 @@ impl RunWorkspaces {
                 branched,
             });
         }
-        let mut add = vec![
-            "add".to_string(),
-            "-A".to_string(),
-            "--".to_string(),
-            ".".to_string(),
-        ];
+        let mut add = vec!["add".to_string(), "-A".to_string()];
+        // Git refuses `.` when it matches only files cleanup hid. Not passed
+        // elsewhere: Git before 2.34 does not know the option.
+        let hides_files = self
+            .git_status(site, "config", &["config", "--get", isolation::MARKER])
+            .await?
+            .is_some();
+        if hides_files {
+            add.push("--sparse".to_string());
+        }
+        add.extend(["--".to_string(), ".".to_string()]);
         add.extend(
             EXCLUDE_DIRS
                 .iter()
@@ -794,13 +800,75 @@ impl RunWorkspaces {
             .await
     }
 
+    /// The paths with uncommitted changes, untracked ones included and the
+    /// excluded caches left out. Empty where there is no repository, and,
+    /// unless `enclosing` asks for it, where the repository only encloses
+    /// the site.
+    pub(crate) async fn changed_paths(
+        &self,
+        site: &Site,
+        enclosing: bool,
+    ) -> Result<Vec<String>, CheckpointError> {
+        if let Site::Host(path) = site
+            && !fs::try_exists(path).await.unwrap_or(false)
+        {
+            return Ok(Vec::new());
+        }
+        if !self.has_repository(site).await? {
+            return Ok(Vec::new());
+        }
+        let cdup = self
+            .git(site, "rev-parse", &["rev-parse", "--show-cdup"])
+            .await?;
+        if !enclosing && !cdup.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut args: Vec<String> = [
+            "-c",
+            "core.fsmonitor=false",
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+            "--",
+            ":/",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        args.extend(
+            EXCLUDE_DIRS
+                .iter()
+                .map(|dir| format!(":(glob,exclude)**/{dir}/**")),
+        );
+        args.extend(
+            self.exclude_globs
+                .iter()
+                .map(|glob| format!(":(glob,exclude){glob}")),
+        );
+        let output = self.run(site, "status", &args).await?;
+        if !output.success {
+            return Err(CheckpointError::Command {
+                action: "status".to_string(),
+                status: "non-zero exit".to_string(),
+                detail: detail(&output.stderr),
+            });
+        }
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .split('\0')
+            .filter_map(|entry| entry.get(3..))
+            .map(str::to_owned)
+            .collect())
+    }
+
     async fn is_clean(&self, site: &Site) -> Result<bool, CheckpointError> {
         let status = self.git(site, "status", &["status", "--porcelain"]).await?;
         Ok(status.trim().is_empty())
     }
 
     /// Run `git` at `site`; a non-zero exit is the error.
-    async fn git<S: AsRef<str>>(
+    pub(crate) async fn git<S: AsRef<str>>(
         &self,
         site: &Site,
         action: &str,
@@ -818,9 +886,41 @@ impl RunWorkspaces {
         }
     }
 
+    /// Whether a `.git` stands at `site` or above it. Asked of the file
+    /// system, so a repository Git cannot read still counts and a sandbox
+    /// without `git` and without a repository needs none.
+    pub(crate) async fn has_repository(&self, site: &Site) -> Result<bool, CheckpointError> {
+        match site {
+            Site::Host(path) => Ok(path.ancestors().any(|dir| dir.join(".git").exists())),
+            Site::Sandbox(env) => {
+                let output = Self::run_sandbox(
+                    env,
+                    "sh",
+                    &[
+                        "-c",
+                        r#"d=$(pwd -P); while :; do if [ -e "$d/.git" ]; then echo yes; exit 0; fi; if [ "$d" = / ]; then echo no; exit 0; fi; d=$(dirname "$d"); done"#,
+                    ],
+                    "find repository",
+                    &[],
+                    self.timeout,
+                )
+                .await?;
+                match String::from_utf8_lossy(&output.stdout).trim() {
+                    "yes" => Ok(true),
+                    "no" => Ok(false),
+                    _ => Err(CheckpointError::Command {
+                        action: "find repository".to_string(),
+                        status: "non-zero exit".to_string(),
+                        detail: detail(&output.stderr),
+                    }),
+                }
+            }
+        }
+    }
+
     /// Run `git` at `site`; a non-zero exit is `None`, for the queries whose
     /// answer it is (an unborn `HEAD`, a missing ref, no repository).
-    async fn git_status<S: AsRef<str>>(
+    pub(crate) async fn git_status<S: AsRef<str>>(
         &self,
         site: &Site,
         action: &str,
@@ -912,7 +1012,7 @@ impl RunWorkspaces {
 
     /// Run `program` inside the sandbox, in its workspace, with the
     /// checkpoint's deadline on the process and both streams captured.
-    async fn run_sandbox(
+    pub(crate) async fn run_sandbox(
         env: &Arc<dyn ExecEnv>,
         program: &str,
         args: &[&str],

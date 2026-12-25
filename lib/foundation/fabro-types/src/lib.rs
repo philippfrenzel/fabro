@@ -27,6 +27,7 @@ pub mod notice;
 pub mod outcome;
 pub mod pair;
 pub mod parallel;
+pub mod planning;
 pub mod principal;
 pub mod pull_request;
 pub mod reference;
@@ -129,6 +130,10 @@ pub use pebble_coding_agent::events::{
     LlmOutputKind, LlmRetryPhase, MemoryFileSummary, PermissionLevel, SkillActivationSource,
     SkillSummary, TodoCreatedProps, TodoDeletedProps, TodoListKind, TodoListProjection,
     TodoProjection, TodoStatus, TodoUpdatedProps, ToolCategory, ToolSource, ToolSummary,
+};
+pub use planning::{
+    PlanningFile, PlanningFileProvenance, PlanningProducer, PlanningProvenanceRequest,
+    PlanningProvenanceResponse,
 };
 pub use principal::{AuthMethod, Principal, SystemActorKind, UserPrincipal};
 pub use pull_request::{

@@ -442,7 +442,7 @@ fn format_item(
                 .get("executed")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            let status = outcome.get("status").and_then(Value::as_str).unwrap_or("?");
+            let status = status_tag(outcome);
             let duration = format_duration_ms(elapsed.unwrap_or(0));
             if !executed || status == "skipped" {
                 let presentation = StagePresentation::new(StageOutcome::Skipped, styles);
@@ -482,10 +482,7 @@ fn format_item(
                         },
                         styles,
                     );
-                    let error = outcome
-                        .pointer("/failure/message")
-                        .and_then(Value::as_str)
-                        .unwrap_or(other);
+                    let error = failure_message(outcome).unwrap_or(other);
                     Some(format!(
                         "{ts} {} {}  {}",
                         presentation.glyph,
@@ -559,7 +556,7 @@ fn format_item(
                 .pointer("/node/name")
                 .and_then(Value::as_str)
                 .unwrap_or(label);
-            let status = result.get("status").and_then(Value::as_str).unwrap_or("?");
+            let status = status_tag(result);
             let (glyph, style) = if status == "success" {
                 ("\u{2713}", &styles.green)
             } else {
@@ -674,6 +671,22 @@ fn format_item(
         }
         _ => None,
     }
+}
+
+/// The tag of the engine status `result` ended with. The engine writes a
+/// status without a detail as a string (`"success"`) and one with a detail
+/// as an object under its tag (`{"failure": {"message": ...}}`).
+pub(crate) fn status_tag(result: &Value) -> &str {
+    match result.get("status") {
+        Some(Value::String(tag)) => tag,
+        Some(Value::Object(status)) => status.keys().next().map_or("?", String::as_str),
+        _ => "?",
+    }
+}
+
+/// Why `result` failed, when its status says so.
+pub(crate) fn failure_message(result: &Value) -> Option<&str> {
+    result.pointer("/status/failure/message")?.as_str()
 }
 
 /// The token and cost summary of a finished visit, from the Pebble or
@@ -987,6 +1000,7 @@ fn format_platform_record(ts: &str, record: &Value, styles: &Styles) -> Option<S
                 count("files_changed")
             ))
         }
+        "workspace.cleanup" => Some(format_cleanup(ts, record, styles)),
         "artifact.collected" => {
             let path = record.get("path").and_then(Value::as_str).unwrap_or("?");
             let bytes = record.get("bytes").and_then(Value::as_u64).unwrap_or(0);
@@ -1001,6 +1015,45 @@ fn format_platform_record(ts: &str, record: &Value, styles: &Styles) -> Option<S
             styles.dim.apply_to(format!("\u{00b7} {other}"))
         )),
     }
+}
+
+/// The cleanup decision of one workspace; a blocked one names the files and
+/// what to do about them.
+fn format_cleanup(ts: &str, record: &Value, styles: &Styles) -> String {
+    let text = |key: &str| record.get(key).and_then(Value::as_str).unwrap_or("?");
+    let count = |key: &str| record.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let outcome = text("outcome");
+    let mut line = format!(
+        "{ts}   Cleanup: {outcome} (removed {}, kept {}, unclear {})",
+        count("removed"),
+        count("kept"),
+        count("unclear"),
+    );
+    if outcome != "blocked" {
+        return line;
+    }
+    let entries = record.get("entries").and_then(Value::as_array);
+    for entry in entries.into_iter().flatten() {
+        if entry.get("category").and_then(Value::as_str) != Some("unclear") {
+            continue;
+        }
+        let field = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or("?");
+        let _ = write!(
+            line,
+            "\n            {} ({})",
+            field("path"),
+            field("reason")
+        );
+    }
+    let _ = write!(
+        line,
+        "\n            {}",
+        styles.dim.apply_to(
+            "Commit or stash your own changes, finish runs still working, move or remove the other \
+             files, then start the run again."
+        )
+    );
+    line
 }
 
 fn short_sha(sha: &str) -> String {
@@ -1263,6 +1316,33 @@ mod tests {
         assert_eq!(exit_code_of(&finished), Some(0));
         let line = format_pretty(&finished, &styles, &mut state).expect("a lifecycle line");
         assert!(line.contains("\u{00b7} succeeded"), "{line}");
+    }
+
+    #[test]
+    fn a_cleanup_record_renders_its_outcome_and_what_blocks_it() {
+        let styles = Styles::new(false);
+        let mut state = PrettyState::default();
+        let cleared = platform(
+            2,
+            &json!({"kind": "workspace.cleanup", "workspace": "w", "outcome": "cleared",
+                "removed": 2, "kept": 1, "unclear": 0, "entries": []}),
+        );
+        let line = format_pretty(&cleared, &styles, &mut state).expect("a cleanup line");
+        assert!(
+            line.contains("Cleanup: cleared (removed 2, kept 1, unclear 0)"),
+            "{line}"
+        );
+
+        let blocked = platform(
+            3,
+            &json!({"kind": "workspace.cleanup", "workspace": "w", "outcome": "blocked",
+                "removed": 0, "kept": 0, "unclear": 1, "entries": [
+                {"path": "tasks/plan.md", "category": "unclear", "reason": "no_provenance"}]}),
+        );
+        let line = format_pretty(&blocked, &styles, &mut state).expect("a cleanup line");
+        assert!(line.contains("Cleanup: blocked"), "{line}");
+        assert!(line.contains("tasks/plan.md (no_provenance)"), "{line}");
+        assert!(line.contains("start the run again"), "{line}");
     }
 
     #[test]

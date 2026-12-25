@@ -248,7 +248,7 @@ For local sandboxes, syncing is a no-op since the agent can already access the h
 
 ## Automatic asset capture
 
-When `[run.artifacts]` contains include patterns, Fabro scans the sandbox after each stage and captures matching files. Artifact collection is opt-in; no scan runs when the include list is empty.
+When `[run.artifacts]` contains include patterns, Fabro scans the sandbox after each stage and captures matching files. Collection by pattern is opt-in; no scan runs when the include list is empty. The versions a run writes at the [handover paths](/execution/checkpoints#workspace-cleanup), such as `tasks/plan.md`, are always stored as artifacts.
 
 ### How asset capture works
 

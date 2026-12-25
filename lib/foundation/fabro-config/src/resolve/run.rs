@@ -10,7 +10,7 @@ use fabro_types::settings::run::{
     RunBranchSettings, RunCheckpointSettings, RunCloneSettings, RunExecutionSettings,
     RunGitSettings, RunGoal, RunIntegrationsGithubSettings, RunIntegrationsSettings,
     RunInterviewsSettings, RunModelControls, RunModelSettings, RunNamespace, RunScmSettings,
-    ScmGitHubSettings, TlsMode,
+    ScmGitHubSettings, TlsMode, temporary_path,
 };
 use fabro_util::workspace_glob::WorkspaceGlob;
 
@@ -718,11 +718,22 @@ fn resolve_artifacts(
                 });
             }
         }
+        for (index, path) in artifacts.temporary.iter().enumerate() {
+            if let Err(error) = temporary_path::check(path) {
+                errors.push(ResolveError::Invalid {
+                    path:   format!("run.artifacts.temporary[{index}]"),
+                    reason: error.to_string(),
+                });
+            }
+        }
     }
 
     ArtifactsSettings {
-        include: artifacts
+        include:   artifacts
             .map(|artifacts| artifacts.include.clone())
+            .unwrap_or_default(),
+        temporary: artifacts
+            .map(|artifacts| artifacts.temporary.clone())
             .unwrap_or_default(),
     }
 }

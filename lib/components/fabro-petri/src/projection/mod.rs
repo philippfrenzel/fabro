@@ -57,6 +57,7 @@ use serde_json::Value;
 use tracing::debug;
 
 use crate::checkpoint::CHECKPOINT_FAILED_CLASS;
+use crate::cleanup::CLEANUP_BLOCKED_CLASS;
 
 /// One item the projector hands the fold, with its delivery sequence.
 pub enum Item<'a> {
@@ -422,6 +423,18 @@ pub fn is_publish_failure(failure: &FinalizationFailure) -> bool {
 #[must_use]
 pub fn checkpoint_failure(message: impl Into<String>) -> FinalizationFailure {
     FinalizationFailure::new(CHECKPOINT_FAILED_CLASS, message)
+}
+
+/// The finalization failure of a run whose workspace cleanup blocked it.
+#[must_use]
+pub fn cleanup_failure(message: impl Into<String>) -> FinalizationFailure {
+    FinalizationFailure::new(CLEANUP_BLOCKED_CLASS, message)
+}
+
+/// Whether a required-finalization failure is a blocked cleanup.
+#[must_use]
+pub fn is_cleanup_failure(failure: &FinalizationFailure) -> bool {
+    failure.code == CLEANUP_BLOCKED_CLASS
 }
 
 /// Whether a required-finalization failure is a failed checkpoint.

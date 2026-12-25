@@ -99,6 +99,74 @@ include = ["/tmp/*.md", "../reports/*.md", "src/[abc"]
 }
 
 #[test]
+fn accepts_declared_temporary_outputs() {
+    let settings = workflow_settings_from_toml(
+        r#"
+_version = 1
+
+[run.artifacts]
+temporary = ["notes/handover.md", "docs/spec-notes.md"]
+"#,
+    )
+    .expect("plain file paths resolve")
+    .run;
+
+    assert_eq!(settings.artifacts.temporary, vec![
+        "notes/handover.md",
+        "docs/spec-notes.md"
+    ]);
+}
+
+/// A declaration can never cover globs, paths outside the workspace or the
+/// files a project keeps for good.
+#[test]
+fn rejects_temporary_outputs_that_are_not_single_removable_files() {
+    let refused = [
+        "tasks/*.md",
+        "tasks/{a,b}.md",
+        "/etc/passwd",
+        "../notes.md",
+        "tasks/",
+        ".git/config",
+        ".fabro/workflows/x.md",
+        ".claude/settings.json",
+        "AGENTS.md",
+        "docs/claude.md",
+        "SPEC.md",
+        "specs/api.md",
+        "docs/adr/0001-x.md",
+        "tasks/ADR/0001-x.md",
+        "{{ vars.name }}.md",
+    ];
+    for path in refused {
+        let error = workflow_settings_from_toml(&format!(
+            "_version = 1\n\n[run.artifacts]\ntemporary = [\"{path}\"]\n"
+        ))
+        .expect_err(path);
+        let message = format!("{error:?}");
+        assert!(
+            message.contains("run.artifacts.temporary[0]"),
+            "{path}: {message}"
+        );
+    }
+}
+
+/// Records name paths redacted, so a redacted path could never be found
+/// again. The error does not repeat the secret either.
+#[test]
+fn rejects_a_temporary_output_named_like_a_secret() {
+    let secret = "ghp_R7kQ2mXv9TnB4cLpW8sZyH3dFgJ6aE1uVo5i";
+    let error = workflow_settings_from_toml(&format!(
+        "_version = 1\n\n[run.artifacts]\ntemporary = [\"notes/{secret}.md\"]\n"
+    ))
+    .expect_err("a secret-like name is refused");
+
+    let message = format!("{error:?}");
+    assert!(message.contains("run.artifacts.temporary[0]"), "{message}");
+    assert!(!message.contains(secret), "{message}");
+}
+
+#[test]
 fn resolves_run_defaults_from_empty_settings() {
     let settings = super::workflow_settings_from_layer(SettingsLayer::default())
         .expect("empty settings should resolve")

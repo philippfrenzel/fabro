@@ -7,13 +7,13 @@ use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use chrono::{DateTime, Utc};
-use fabro_types::{Run, RunId, RunSize, RunStatusKind, RunTiming, timing};
+use fabro_types::{Run, RunId, RunSize, RunStatusKind, RunTarget, RunTiming, timing};
 use sqlx::query::Query;
 use sqlx::sqlite::{SqliteArguments, SqliteConnection, SqliteRow};
 use sqlx::{QueryBuilder, Row as _, Sqlite, SqlitePool};
 use strum::VariantArray as _;
 
-use crate::platform_records::{PlatformRecordHook, PlatformRecordStore};
+use crate::platform_records::{PlatformRecordHook, PlatformRecordKind, PlatformRecordStore};
 use crate::run_summary::{build_summary, projected_usage};
 use crate::{Error, Result, RunProjection};
 
@@ -51,6 +51,22 @@ const SELECT_RUN_SUMMARIES_SQL: &str = r"
 SELECT runs.id, runs.summary_json,
        (SELECT COUNT(*) FROM runs AS child WHERE child.parent_id = runs.id) AS children_count
 FROM runs";
+
+/// Reads only the target out of the creation record, which holds the whole
+/// run spec. The ids arrive as one JSON array, so any number fits one query.
+const SELECT_RUN_ORIGINS_SQL: &str = r"
+SELECT runs.id, runs.status, json_extract(created.record_json, '$.spec.target') AS target
+FROM runs
+LEFT JOIN platform_records AS created ON created.run_id = runs.id AND created.kind = ?
+WHERE runs.id IN (SELECT value FROM json_each(?))
+ORDER BY runs.id, created.seq";
+
+/// What a run was started on and how far it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunOrigin {
+    pub target: Option<RunTarget>,
+    pub status: RunStatusKind,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -252,6 +268,36 @@ impl RunSummaryStore {
             .push_bind(run_id.to_string());
         let row = query.build().fetch_optional(&self.pool).await?;
         row.map(|row| decode_run_row(&row, now)).transpose()
+    }
+
+    /// The origin of each of `run_ids`, read in one query. A run that is gone
+    /// is missing from the answer.
+    pub async fn origins(&self, run_ids: &[RunId]) -> Result<HashMap<RunId, RunOrigin>> {
+        if run_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let ids: Vec<String> = run_ids.iter().map(ToString::to_string).collect();
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(SELECT_RUN_ORIGINS_SQL)
+            .bind(PlatformRecordKind::RunCreated.to_string())
+            .bind(serde_json::to_string(&ids)?)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut origins = HashMap::new();
+        for (id, status, target) in rows {
+            let mismatch = |field| Error::RunSummaryMismatch {
+                run_id: id.clone(),
+                field,
+            };
+            let run_id: RunId = id.parse().map_err(|_| mismatch("id"))?;
+            let origin = RunOrigin {
+                target: target
+                    .map(|target| serde_json::from_str(&target))
+                    .transpose()?,
+                status: status.parse().map_err(|_| mismatch("status"))?,
+            };
+            origins.entry(run_id).or_insert(origin);
+        }
+        Ok(origins)
     }
 
     /// Every current run row, without the bounded HTTP-list visibility or

@@ -8,15 +8,16 @@
 pub mod finalization;
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use bytes::Bytes;
 use fabro_db::DbPool;
-use fabro_store::platform_records::{PlatformRecordStore, now_ms};
+use fabro_store::platform_records::{PlanningOutputRecord, PlatformRecordStore, now_ms};
 use fabro_store::{
-    PlatformRecord, PlatformRecordKind, RunProjection, StagePosition, StoredPlatformRecord,
+    ArtifactStore, PlatformRecord, PlatformRecordKind, RunProjection, StagePosition,
+    StoredPlatformRecord,
 };
 use fabro_types::{BlobHash, RunId};
 use fabro_util::error::collect_chain;
@@ -29,6 +30,7 @@ use tracing::warn;
 
 use crate::SqliteRunStore;
 use crate::blobs::Blobs;
+use crate::cleanup::provenance::{ProvenanceError, ProvenanceIndex, RunFacts};
 use crate::platform_records::{PlatformRecordError, PlatformRecords};
 use crate::projection::RunView;
 use crate::projector::{self, Positions, ProjectError, Projector, order, stream};
@@ -137,6 +139,69 @@ impl PlatformRecords for MemoryPlatformRecords {
             .into_iter()
             .filter(|record| record.record.kind() == kind)
             .collect())
+    }
+}
+
+/// Provenance over in-memory platform records: what each run is (its project
+/// and whether it ended) is told by the test.
+#[derive(Debug)]
+pub struct MemoryProvenance {
+    records:   Arc<MemoryPlatformRecords>,
+    artifacts: ArtifactStore,
+    runs:      Mutex<HashMap<RunId, RunFacts>>,
+}
+
+impl MemoryProvenance {
+    #[must_use]
+    pub fn new(records: Arc<MemoryPlatformRecords>, artifacts: ArtifactStore) -> Self {
+        Self {
+            records,
+            artifacts,
+            runs: Mutex::default(),
+        }
+    }
+
+    /// Say which project `run_id` belongs to and whether it ended.
+    pub fn set_run(&self, run_id: RunId, project: &str, ended: bool) {
+        sync::lock(&self.runs).insert(run_id, RunFacts {
+            project: Some(project.to_string()),
+            ended,
+        });
+    }
+}
+
+#[async_trait]
+impl ProvenanceIndex for MemoryProvenance {
+    async fn outputs(
+        &self,
+        paths: &[String],
+    ) -> Result<Vec<(RunId, PlanningOutputRecord)>, ProvenanceError> {
+        let runs: Vec<RunId> = sync::lock(&self.runs).keys().copied().collect();
+        Ok(runs
+            .into_iter()
+            .flat_map(|run_id| {
+                self.records
+                    .records(&run_id)
+                    .into_iter()
+                    .filter_map(move |stored| match stored.record {
+                        PlatformRecord::PlanningOutput(record) => Some((run_id, record)),
+                        _ => None,
+                    })
+            })
+            .filter(|(_, record)| paths.contains(&record.path))
+            .collect())
+    }
+
+    async fn runs(&self, run_ids: &[RunId]) -> Result<HashMap<RunId, RunFacts>, ProvenanceError> {
+        let runs = sync::lock(&self.runs);
+        Ok(run_ids
+            .iter()
+            .filter_map(|run_id| Some((*run_id, runs.get(run_id)?.clone())))
+            .collect())
+    }
+
+    async fn archived(&self, run_id: &RunId, hash: &BlobHash) -> Result<bool, ProvenanceError> {
+        Ok(self.artifacts.get_capture(run_id, hash).await?.is_some())
     }
 }
 

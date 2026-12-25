@@ -116,6 +116,8 @@ Each hook fires on a specific lifecycle event:
 | `post_tool_use` | After an agent tool call succeeds | No |
 | `post_tool_use_failure` | After an agent tool call fails | No |
 
+`sandbox_ready` hooks run before the [workspace cleanup](/execution/checkpoints#workspace-cleanup), so they can still see handover files an earlier run left behind.
+
 ## Configuration
 
 Hooks are defined as `[[run.hooks]]` entries in any of these TOML config files:

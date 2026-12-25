@@ -96,6 +96,12 @@ Every adapter the integration plan describes lands here.
   Petri run by `after` and `GET /runs/{id}/attach` follows it live. The
   version of Petri's event contract the stream carries is
   `petri::EVENT_CONTRACT_VERSION`.
+- `cleanup`: the mandatory check of a workspace before the first node works in
+  it. It hides the handover files a finished run of the project left behind
+  and blocks the run (`cleanup_blocked`) on anything it cannot prove stale.
+  `hooks` calls it when a scope is acquired, and for a fresh local folder run
+  once the root `start` stage has cloned the folder. The module docs name its
+  parts; ADR 0001 and ADR 0002 in `docs/decisions/` hold the reasons.
 - The platform adapters the plan adds after it: hooks and the run tools.
 
 ### What the hooks add to the records
@@ -109,11 +115,15 @@ stage's diff from its parent commit (`diff_summary`, and the patch as a
 text blob under `patch_blob`), `artifact.collected` for every file under
 `[run.artifacts] include` a stage left in its workspace (the bytes go to
 the configured local/S3 artifact store through a run-bound writer; a file
-unchanged since an earlier capture is not recorded again), and `run.diff`
+unchanged since an earlier capture is not recorded again), `run.diff`
 at the run's end (the run branch's last checkpoint
-against the base, summary and patch blob). The projection folds them into
+against the base, summary and patch blob), `workspace.cleanup` with the
+cleanup decision for each workspace, and `planning.output` for every handover
+file version a stage wrote (the bytes go to the artifact store first). The
+projection folds all but `workspace.cleanup` into
 `start`, `git_identity`, `checkpoints[].diff`, `StageProjection.diff`,
-`artifacts` and `Conclusion.diff`; a patch is carried as its
+`artifacts` (from `artifact.collected` and `planning.output`) and
+`Conclusion.diff`; a patch is carried as its
 `blob://sha256/<hex>` reference, which `fabro diff` and `dump` resolve.
 
 A stage's `output` and an agent's `response` are carried the same way when
@@ -132,8 +142,8 @@ there), a stage's `notes`, `StageCompletion` details for a `parsed.note`,
 the sandbox instance's clone fields and workspace roots (Petri's checkout
 is a copy of the bound repository, not a clone; the roots are the
 provider's, read live), `Run.ask_fabro`, the pull request `creation`
-state, and the run's notices, notifications and pairings (recorded, not
-shown).
+state, and the run's notices, notifications, pairings and workspace cleanup
+decisions (recorded and on the stream, not in the projection).
 
 Three facts the views once lacked a source for are read now. A stage's
 `agent_tools` is the union, by name, of the `attractor.tools` payloads its
@@ -208,6 +218,11 @@ Integration tests live under `tests/`:
   branch, identity, artifacts, per-checkpoint diffs and the run diff are
   recorded, and the Docker and Daytona variants commit inside their
   sandboxes.
+- `cleanup.rs` runs bundles in sequence over one project: a finished run's
+  handover files are hidden without a deletion, on the host and in a Docker
+  container (that test clones a public GitHub repository), an unclear file or
+  a decision that cannot be stored blocks before the first node, and resume,
+  fork, shared and child workspaces keep their decision.
 - `interview.rs` runs human gates through the engine assembly with the
   interview adapter over a control interviewer: a gate answered under the
   posted id, two parallel gates each bound to their own answer, an expiry

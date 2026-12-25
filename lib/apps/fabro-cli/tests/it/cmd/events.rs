@@ -183,6 +183,7 @@ fn events_pretty_formats_small_run() {
     [CLOCK]   Engine: petri run started
     [CLOCK] ▶ Start
     [CLOCK] ✓ Start  [DURATION]
+    [CLOCK]   Cleanup: cleared (removed 0, kept 0, unclear 0)
     [CLOCK]   Branch: fabro/run/[ULID] from [SHA]
     [CLOCK]   Git identity: Fabro <noreply@fabro.sh>  default
     [CLOCK]    ⎘ Checkpoint [SHA]

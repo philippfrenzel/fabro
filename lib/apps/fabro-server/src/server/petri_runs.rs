@@ -46,6 +46,7 @@ use fabro_config::{
 };
 use fabro_interview::ControlInterviewer;
 use fabro_petri::artifacts::StoreArtifactWriter;
+use fabro_petri::cleanup::provenance::StoreProvenance;
 use fabro_petri::controls::RunControls;
 use fabro_petri::engine::{self, Conclusion, Execution, RunRequest};
 use fabro_petri::hooks::HooksSpec;
@@ -503,7 +504,12 @@ pub(crate) async fn execute(state: Arc<AppState>, run_id: RunId) {
         &run_state.spec.settings.run,
         Arc::new(StoreArtifactWriter::new(state.artifact_store.clone())),
     )
-    .with_source(source);
+    .with_source(source)
+    .with_target(run_state.spec.target.as_ref())
+    .with_provenance(Arc::new(StoreProvenance::new(
+        Arc::clone(&state.stores.run_summaries),
+        state.artifact_store.clone(),
+    )));
     let runtime = runtime_spec(
         &state,
         &eligible,

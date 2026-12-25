@@ -2036,6 +2036,25 @@ impl Client {
         Ok(response.into_inner())
     }
 
+    /// Which other runs of the run's project registered each file.
+    pub async fn lookup_petri_planning_provenance(
+        &self,
+        run_id: &RunId,
+        body: types::PlanningProvenanceRequest,
+    ) -> Result<types::PlanningProvenanceResponse> {
+        let response = self
+            .send_api(|client| async move {
+                client
+                    .lookup_petri_planning_provenance()
+                    .id(run_id.to_string())
+                    .body(body.clone())
+                    .send()
+                    .await
+            })
+            .await?;
+        Ok(response.into_inner())
+    }
+
     /// The run's platform records in `seq` order, of one kind when `kind`
     /// names it.
     pub async fn list_petri_platform_records(

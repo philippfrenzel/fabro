@@ -43,7 +43,10 @@
 //!   from inside the scope ([`crate::source`]); a resumed run uses its
 //!   surviving workspace, while an explicit fork fetches the source run's
 //!   branch from GitHub. A checkout that fails fails the scope's firings with
-//!   the reason.
+//!   the reason. Then the mandatory cleanup ([`crate::cleanup`]): one recorded
+//!   decision per workspace, and a blocked one ends the run with class
+//!   `cleanup_blocked` before any node works, with no commit, no push and no
+//!   route.
 //! - `scope_released`: forwarded, so the local service runs `sandbox_cleanup`
 //!   with the sandbox in place. Fabro's own end-of-run work (the terminal
 //!   lifecycle event, notifications on it) is the run lifecycle path's, on the
@@ -83,18 +86,21 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
 use fabro_store::platform_records::{
-    ArtifactCollectedRecord, CheckpointRecord, GitIdentityRecord, OperationKey, RunBranchRecord,
-    RunDiffRecord, RunNoticeRecord,
+    ArtifactCollectedRecord, CheckpointRecord, CleanupCategory, CleanupEntry, CleanupOutcome,
+    GitIdentityRecord, OperationKey, PlanningOutputRecord, RunBranchRecord, RunDiffRecord,
+    RunNoticeRecord, WorkspaceCleanupRecord,
 };
 use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition};
 use fabro_types::settings::run::RunNamespace;
 use fabro_types::{
     ArtifactSource, BlobHash, DiffSummary, GitIdentity, RunId, RunNoticeCode, RunNoticeLevel,
+    RunTarget,
 };
 use fabro_util::error::collect_chain;
 use fabro_util::sync;
@@ -105,6 +111,7 @@ use petri_runtime::driver::lifecycle::{
     Prepared, Recorded, ResultOrigin, RunFinished, ScopeAcquired, ScopeAcquiredError,
     ScopeReleased, Transition, TransitionError, TransitionReport,
 };
+use petri_runtime::engine::Admission;
 use petri_runtime::executor::{EnvError, ExecEnv};
 use petri_runtime::ir::{
     ExecutionId, FailureInfo, FinalizationFailure, RunStatus, ScopeId, Status,
@@ -120,6 +127,8 @@ use crate::checkpoint::{
     CHECKPOINT_FAILED_CLASS, CheckpointError, CheckpointKey, EXCLUDE_DIRS, RunGitSettings,
     RunWorkspaces, Site, Snapshot, WorkspaceDiff,
 };
+use crate::cleanup::provenance::Provenance;
+use crate::cleanup::{self, CLEANUP_BLOCKED_CLASS};
 use crate::fork::{self, ForkError};
 use crate::platform_records::{PlatformRecordError, PlatformRecords};
 use crate::projection;
@@ -239,6 +248,9 @@ pub struct HooksSpec {
     /// The `[run.artifacts] include` patterns: which files of a stage's
     /// workspace are collected after the stage.
     pub artifacts:       Vec<String>,
+    /// The `[run.artifacts] temporary` paths: registered and checked like the
+    /// known handover files.
+    pub temporary:       Vec<String>,
     /// A test's gate directory: a checkpoint point named by a `.hold` file
     /// there waits for its `.release` file. `None` outside tests.
     pub test_gates:      Option<PathBuf>,
@@ -247,6 +259,12 @@ pub struct HooksSpec {
     /// Where a Git target's workspaces are checked out from, when a fresh
     /// run first acquires them. `None` for a run with no remote repository.
     pub source:          Option<RunSource>,
+    /// The local folder the run targets; Petri clones it into the workspace
+    /// in the root `start` stage.
+    pub folder:          Option<PathBuf>,
+    /// Which runs of the project wrote a file; `None` proves nothing stale,
+    /// so a known handover file blocks.
+    pub provenance:      Option<Arc<dyn Provenance>>,
     /// What a successful run's work does when it ends; `None` publishes
     /// nothing.
     pub publisher:       Option<Arc<dyn RunPublisher>>,
@@ -289,11 +307,31 @@ impl HooksSpec {
             records,
             git: RunGitSettings::from(settings),
             artifacts: settings.artifacts.include.clone(),
+            temporary: settings.artifacts.temporary.clone(),
             test_gates: None,
             artifact_writer,
             source: None,
+            folder: None,
+            provenance: None,
             publisher: None,
         }
+    }
+
+    /// Ask `provenance` which runs wrote the files cleanup finds.
+    #[must_use]
+    pub fn with_provenance(mut self, provenance: Arc<dyn Provenance>) -> Self {
+        self.provenance = Some(provenance);
+        self
+    }
+
+    /// The run's target, for the local folder it may name.
+    #[must_use]
+    pub fn with_target(mut self, target: Option<&RunTarget>) -> Self {
+        self.folder = match target {
+            Some(RunTarget::Folder { path }) => Some(PathBuf::from(path)),
+            Some(RunTarget::Git(_) | RunTarget::None {}) | None => None,
+        };
+        self
     }
 
     /// Publish a successful run's work through `publisher` when it ends.
@@ -443,6 +481,53 @@ impl ScopeEnvs {
     }
 }
 
+/// Candidate files by path and fingerprint.
+type Baseline = HashSet<(String, BlobHash)>;
+
+/// What a released workspace's decision left behind.
+#[derive(Clone)]
+struct Released {
+    /// What the candidate paths held then: files the run never claims as its
+    /// own.
+    baseline: Baseline,
+    /// The files hidden from the working tree, hidden again before each
+    /// node.
+    hidden:   Vec<(String, BlobHash)>,
+}
+
+/// What the records say about a workspace.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Settled {
+    /// Nothing is to be decided.
+    Released,
+    /// A blocked decision stands: it is checked again at once, since the
+    /// clone it waited for has happened.
+    Recheck,
+    Unchecked,
+}
+
+/// The cleanup decisions of the run's workspaces, as this process knows
+/// them.
+#[derive(Default)]
+struct CleanupGate {
+    /// The local folder the run targets, when it does.
+    folder:     Option<PathBuf>,
+    provenance: Option<Arc<dyn Provenance>>,
+    /// The run's declared temporary outputs.
+    declared:   Vec<String>,
+    /// The workspaces released to the run's nodes.
+    released:   Mutex<HashMap<String, Released>>,
+    /// Every output version registered so far, read from the store once.
+    outputs:    OnceCell<Mutex<HashSet<(String, BlobHash)>>>,
+    /// A folder run's workspaces that are decided once the root `start`
+    /// stage has cloned the folder into them.
+    deferred:   Mutex<HashMap<String, Site>>,
+    /// Whether the root `start` stage's workspace was already set aside.
+    started:    AtomicBool,
+    /// Why cleanup blocked the run, when it did.
+    blocked:    Mutex<Option<String>>,
+}
+
 /// Fabro's `ExecutionHooks`, around the hooks the runtime installed.
 pub struct FabroHooks {
     inner:              Arc<dyn ExecutionHooks>,
@@ -462,6 +547,7 @@ pub struct FabroHooks {
     checkpoints:        CheckpointLedger,
     artifacts:          ArtifactLedger,
     scopes:             ScopeEnvs,
+    cleanup:            CleanupGate,
     /// The checkpoint failure that ended the run, when one did.
     failure:            Mutex<Option<String>>,
     publisher:          Option<Arc<dyn RunPublisher>>,
@@ -531,6 +617,12 @@ impl FabroHooks {
                 size_notices: AsyncMutex::new(()),
             },
             scopes: ScopeEnvs::default(),
+            cleanup: CleanupGate {
+                folder: spec.folder,
+                declared: spec.temporary,
+                provenance: spec.provenance,
+                ..CleanupGate::default()
+            },
             failure: Mutex::default(),
             publisher: spec.publisher,
             resumed,
@@ -566,13 +658,33 @@ impl FabroHooks {
             *failure = Some(message.to_string());
         }
         drop(failure);
+        self.cancel_run();
+    }
+
+    /// Why cleanup blocked the run, when it did.
+    fn cleanup_blocked(&self) -> Option<String> {
+        sync::lock(&self.cleanup.blocked).clone()
+    }
+
+    /// End the run without releasing the workspace: nothing is committed,
+    /// pushed or routed from here on.
+    fn block_run(&self, message: &str) -> ScopeAcquiredError {
+        // Git and store errors may quote a file name or a remote's answer.
+        let message = cleanup::safe(message);
+        warn!(run_id = %self.run_id, error = %message, "cleanup blocked the run");
+        sync::lock(&self.cleanup.blocked).get_or_insert_with(|| message.clone());
+        self.cancel_run();
+        ScopeAcquiredError::new(message)
+    }
+
+    fn cancel_run(&self) {
         if let Some(handle) = self.handle.get() {
-            info!(run_id = %self.run_id, "cancelling the Petri run after a failed checkpoint");
+            info!(run_id = %self.run_id, "cancelling the Petri run");
             handle.cancel_root_for(CancelReason::Control);
         } else {
             warn!(
                 run_id = %self.run_id,
-                "no coordinator handle is attached; the failed checkpoint cannot cancel the run"
+                "no coordinator handle is attached; the run cannot be cancelled"
             );
         }
     }
@@ -875,6 +987,260 @@ impl FabroHooks {
                     "the run's repository could not be checked out: {error}"
                 )))
             }
+        }
+    }
+
+    /// Whether the records already settle `workspace`, so nothing is to be
+    /// decided: a recorded release is taken up again, with its hidden files
+    /// and without a new check, and a run resumed from before the check
+    /// existed goes on as it started.
+    async fn settled(&self, workspace: &str) -> Result<Settled, ScopeAcquiredError> {
+        let read = |kind| async move {
+            self.records
+                .read_kind(&self.run_id, kind)
+                .await
+                .map_err(|source| {
+                    let error = HookError::Read {
+                        kind: "workspace cleanup",
+                        source,
+                    };
+                    self.block_run(&format!("workspace cleanup: {}", error.render()))
+                })
+        };
+        let decisions = read(PlatformRecordKind::WorkspaceCleanup).await?;
+        let latest = decisions
+            .iter()
+            .rev()
+            .find_map(|stored| match &stored.record {
+                PlatformRecord::WorkspaceCleanup(record) if record.workspace == workspace => {
+                    Some(record)
+                }
+                _ => None,
+            });
+        if let Some(record) = latest {
+            if record.outcome != CleanupOutcome::Cleared {
+                return Ok(Settled::Recheck);
+            }
+            sync::lock(&self.cleanup.released)
+                .entry(workspace.to_string())
+                .or_insert_with(|| released_of(&record.entries));
+            return Ok(Settled::Released);
+        }
+        // Every run since the check records a decision before its first
+        // checkpoint.
+        let older = self.resumed
+            && decisions.is_empty()
+            && !read(PlatformRecordKind::Checkpoint).await?.is_empty();
+        Ok(if older {
+            Settled::Released
+        } else {
+            Settled::Unchecked
+        })
+    }
+
+    /// The mandatory check of a workspace before the first node works in
+    /// it: a recorded decision releases it or ends the run. The decision is
+    /// durable before anything runs. `position` is the stage the decision
+    /// waited for, when it did.
+    async fn cleanup(
+        &self,
+        workspace: &str,
+        site: &Site,
+        position: Option<StagePosition>,
+    ) -> Result<(), ScopeAcquiredError> {
+        let serialized = self.scopes.lock_for(workspace);
+        let _held = serialized.lock().await;
+        if let Some(message) = self.cleanup_blocked() {
+            return Err(ScopeAcquiredError::new(message));
+        }
+        if sync::lock(&self.cleanup.released).contains_key(workspace) {
+            return Ok(());
+        }
+        let entries = cleanup::decide(&cleanup::Workspace {
+            run_id: self.run_id,
+            workspaces: &self.workspaces,
+            site,
+            declared: &self.cleanup.declared,
+            git: self.checkpoint_enabled && self.cleanup.folder.is_none(),
+            folder: self.cleanup.folder.as_deref(),
+            provenance: self.cleanup.provenance.as_deref(),
+        })
+        .await;
+        let record = WorkspaceCleanupRecord::new(workspace.to_string(), entries);
+        let outcome = record.outcome;
+        let message = cleanup::blocked_message(&record.entries);
+        let released = released_of(&record.entries);
+        info!(
+            run_id = %self.run_id,
+            workspace,
+            outcome = %outcome,
+            removed = record.removed,
+            kept = record.kept,
+            unclear = record.unclear,
+            "workspace cleanup decided"
+        );
+        if let Err(error) = self
+            .records
+            .append(
+                &self.run_id,
+                &PlatformRecord::WorkspaceCleanup(record),
+                position,
+            )
+            .await
+        {
+            let error = HookError::Write {
+                kind:   "workspace cleanup",
+                source: error,
+            };
+            return Err(self.block_run(&format!("workspace cleanup: {}", error.render())));
+        }
+        if outcome == CleanupOutcome::Blocked {
+            return Err(self.block_run(&message));
+        }
+        sync::lock(&self.cleanup.released).insert(workspace.to_string(), released);
+        Ok(())
+    }
+
+    /// Keep every new version of a temporary output the stage left: its
+    /// content in artifact storage, then its record. A version that could
+    /// not be kept has no record, so no later run hides it.
+    async fn register_outputs(
+        &self,
+        context: &HookContext,
+        scope: ScopeId,
+        key: CheckpointKey,
+    ) -> Result<(), HookError> {
+        let Some((workspace, env)) = self.env_of(context, scope) else {
+            return Ok(());
+        };
+        let baseline = sync::lock(&self.cleanup.released)
+            .get(&workspace)
+            .map(|released| released.baseline.clone());
+        // Only a released workspace holds outputs this run can claim.
+        let Some(baseline) = baseline else {
+            return Ok(());
+        };
+        let site = if self.host_workspaces {
+            self.workspaces.host(&workspace)
+        } else {
+            Site::Sandbox(env)
+        };
+        let registered = self
+            .cleanup
+            .outputs
+            .get_or_try_init(|| async {
+                let stored = self
+                    .records
+                    .read_kind(&self.run_id, PlatformRecordKind::PlanningOutput)
+                    .await
+                    .map_err(|source| HookError::Read {
+                        kind: "planning output",
+                        source,
+                    })?;
+                Ok::<_, HookError>(Mutex::new(
+                    stored
+                        .into_iter()
+                        .filter_map(|stored| match stored.record {
+                            PlatformRecord::PlanningOutput(record) => {
+                                Some((record.path, record.fingerprint))
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                ))
+            })
+            .await?;
+        for output in cleanup::register::outputs(&site, &self.cleanup.declared, &baseline).await {
+            let version = (output.path.clone(), output.fingerprint);
+            if sync::lock(registered).contains(&version) {
+                continue;
+            }
+            let record = PlatformRecord::PlanningOutput(PlanningOutputRecord {
+                execution:   key.execution,
+                firing:      key.firing,
+                attempt:     key.attempt,
+                path:        output.path.clone(),
+                fingerprint: output.fingerprint,
+                bytes:       u64::try_from(output.content.len()).unwrap_or(u64::MAX),
+                purpose:     cleanup::register::purpose(&output.path),
+                issue:       cleanup::register::source_issue(&output.content),
+            });
+            self.artifact_writer
+                .write(&self.run_id, &output.fingerprint, output.content.into())
+                .await
+                .map_err(HookError::Artifact)?;
+            self.records
+                .append(
+                    &self.run_id,
+                    &record,
+                    Some(StagePosition {
+                        execution: key.execution,
+                        firing:    key.firing,
+                    }),
+                )
+                .await
+                .map_err(|source| HookError::Write {
+                    kind: "planning output",
+                    source,
+                })?;
+            sync::lock(registered).insert(version);
+        }
+        Ok(())
+    }
+
+    /// Before a node works in a released workspace, hide again what Git
+    /// restored since the last one.
+    async fn renew_isolation(&self, context: &HookContext, scope: ScopeId) -> Result<(), String> {
+        if let Some(message) = self.cleanup_blocked() {
+            return Err(message);
+        }
+        let Some((workspace, env)) = self.env_of(context, scope) else {
+            return Ok(());
+        };
+        let site = if self.host_workspaces {
+            self.workspaces.host(&workspace)
+        } else {
+            Site::Sandbox(env)
+        };
+        self.hide_again(&workspace, &site).await
+    }
+
+    /// Hide whichever of a released workspace's stale files are back.
+    async fn hide_again(&self, workspace: &str, site: &Site) -> Result<(), String> {
+        let hidden = sync::lock(&self.cleanup.released)
+            .get(workspace)
+            .map(|released| released.hidden.clone());
+        let Some(hidden) = hidden.filter(|hidden| !hidden.is_empty()) else {
+            return Ok(());
+        };
+        let serialized = self.scopes.lock_for(workspace);
+        let _held = serialized.lock().await;
+        cleanup::renew(&self.workspaces, site, &hidden)
+            .await
+            .map_err(|error| {
+                let message = format!(
+                    "workspace cleanup: stale files could not be hidden again: {}",
+                    collect_chain(&error).join(": ")
+                );
+                self.block_run(&message).message
+            })
+    }
+
+    /// Decide about a folder run's workspace once the stage that cloned the
+    /// folder into it has finished. A block is kept on the gate. The record
+    /// takes that stage's position, so the stream places it after the stage's
+    /// finish and before its routes, not by the clock.
+    async fn decide_deferred(&self, context: &HookContext, scope: ScopeId, key: CheckpointKey) {
+        let Some((workspace, _)) = self.env_of(context, scope) else {
+            return;
+        };
+        let site = sync::lock(&self.cleanup.deferred).remove(&workspace);
+        if let Some(site) = site {
+            let position = StagePosition {
+                execution: key.execution,
+                firing:    key.firing,
+            };
+            let _ = self.cleanup(&workspace, &site, Some(position)).await;
         }
     }
 
@@ -1576,6 +1942,22 @@ struct ArtifactSelection {
     oversized: Vec<(String, u64)>,
 }
 
+/// What a cleared decision found and hid. An entry with a fingerprint is a
+/// candidate, whose path redaction never changes: the known paths hold
+/// nothing secret-like and `temporary_path::check` refuses such a declared
+/// one.
+fn released_of(entries: &[CleanupEntry]) -> Released {
+    let found = |entry: &CleanupEntry| Some((entry.path.clone(), entry.fingerprint?));
+    Released {
+        baseline: entries.iter().filter_map(found).collect(),
+        hidden:   entries
+            .iter()
+            .filter(|entry| entry.category == CleanupCategory::Removed)
+            .filter_map(found)
+            .collect(),
+    }
+}
+
 fn is_checkpoint_failure(status: &Status) -> bool {
     matches!(status, Status::Failure(info) if info.class.as_str() == CHECKPOINT_FAILED_CLASS)
 }
@@ -1587,6 +1969,14 @@ impl ExecutionHooks for FabroHooks {
         context: &HookContext,
         request: AdmitAttempt,
     ) -> AttemptDecision {
+        if let Err(reason) = self.renew_isolation(context, request.view.scope).await {
+            return AttemptDecision {
+                admission: Admission::Block {
+                    reason: reason.into(),
+                },
+                notes:     Vec::new(),
+            };
+        }
         self.inner.before_attempt(context, request).await
     }
 
@@ -1604,7 +1994,17 @@ impl ExecutionHooks for FabroHooks {
         };
         let original = request.outcome.status.clone();
         let origin = request.origin;
-        let mut prepared = self.inner.prepare_result(context, request).await?;
+        let prepared = self.inner.prepare_result(context, request).await;
+        // Also when that failed: no later node may work unchecked.
+        self.decide_deferred(context, scope, key).await;
+        let mut prepared = prepared?;
+        if let Some(message) = self.cleanup_blocked() {
+            prepared.adjustment.status = Some(Status::Failure(
+                FailureInfo::new(message.clone()).with_class(CLEANUP_BLOCKED_CLASS),
+            ));
+            prepared.adjustment.reason = Some(message);
+            return Ok(prepared);
+        }
         let effective = prepared.adjustment.status.clone().unwrap_or(original);
         if matches!(effective, Status::Cancelled) {
             return Ok(prepared);
@@ -1645,6 +2045,11 @@ impl ExecutionHooks for FabroHooks {
         context: &HookContext,
         transition: Transition,
     ) -> Result<TransitionReport, TransitionError> {
+        if self.cleanup_blocked().is_some() {
+            return Err(TransitionError::new(
+                "workspace cleanup blocked the run; no route is taken",
+            ));
+        }
         if is_checkpoint_failure(&transition.outcome.status) {
             return Err(TransitionError::new(
                 "the stage's checkpoint commit failed; no route is taken",
@@ -1669,6 +2074,20 @@ impl ExecutionHooks for FabroHooks {
                 "the checkpoint record was not written"
             );
             problems.push(problem.render());
+        }
+        if let Err(problem) = self.register_outputs(context, scope, key).await {
+            warn!(
+                run_id = %self.run_id,
+                node,
+                execution = key.execution,
+                firing = key.firing,
+                error = %cleanup::safe(&problem.render()),
+                "a temporary output was not registered"
+            );
+            problems.push(format!(
+                "temporary output registration failed: {}",
+                cleanup::safe(&problem.render())
+            ));
         }
         match self.collect_artifacts(context, scope, key).await {
             Ok(0) => {}
@@ -1716,6 +2135,9 @@ impl ExecutionHooks for FabroHooks {
             warn!(run_id = %self.run_id, error = %message, "the run's diff was not recorded");
             message
         });
+        if let Some(message) = self.cleanup_blocked() {
+            return Err(projection::cleanup_failure(message));
+        }
         // A failed checkpoint fails the run whatever its execution status,
         // and its work is never published.
         if let Some(message) = self.checkpoint_failure() {
@@ -1801,7 +2223,25 @@ impl ExecutionHooks for FabroHooks {
                 .await
                 .map_err(|error| ScopeAcquiredError::new(error.render()))?;
         }
-        self.check_out_source(&workspace, &site).await
+        self.check_out_source(&workspace, &site).await?;
+        let settled = self.settled(&workspace).await?;
+        if settled == Settled::Released {
+            // A restore brings hidden files back, and the first attempt may
+            // be admitted before this scope is known.
+            return self
+                .hide_again(&workspace, &site)
+                .await
+                .map_err(ScopeAcquiredError::new);
+        }
+        if self.cleanup.folder.is_some()
+            && settled == Settled::Unchecked
+            && context.invocation == InvocationId::ROOT
+            && !self.cleanup.started.swap(true, Ordering::SeqCst)
+        {
+            sync::lock(&self.cleanup.deferred).insert(workspace, site);
+            return Ok(());
+        }
+        self.cleanup(&workspace, &site, None).await
     }
 }
 
@@ -1912,9 +2352,12 @@ mod tests {
                 records,
                 git: RunGitSettings::default(),
                 artifacts: vec!["assets/**".to_string()],
+                temporary: Vec::new(),
                 test_gates: None,
                 artifact_writer,
                 source: None,
+                folder: None,
+                provenance: None,
                 publisher: None,
             },
             Arc::new(NoHooks),
