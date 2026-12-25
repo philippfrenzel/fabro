@@ -213,3 +213,166 @@ impl Provenance for HttpProvenance {
             .map_err(ProvenanceError::Api)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use fabro_store::platform_records::{RunCreatedRecord, RunLifecycleKind, RunLifecycleRecord};
+    use fabro_store::test_support;
+    use fabro_types::{FailureReason, RunStatus, SuccessReason, test_support as types_support};
+    use object_store::memory::InMemory;
+
+    use super::*;
+    use crate::projector::Projector;
+
+    const PATH: &str = "tasks/plan.md";
+    const PLAN: &[u8] = b"old plan\n";
+
+    /// Every ended status frees a run's outputs, a crash (`dead`) and a
+    /// failure like a success; a run that may still go on does not.
+    #[tokio::test]
+    async fn a_producer_has_ended_when_it_succeeded_failed_or_died() {
+        let running = [
+            (RunLifecycleKind::Runnable, RunStatus::Runnable),
+            (RunLifecycleKind::Starting, RunStatus::Starting),
+            (RunLifecycleKind::Running, RunStatus::Running),
+        ];
+        let failed = RunStatus::Failed {
+            reason: FailureReason::WorkflowError,
+        };
+        let succeeded = RunStatus::Succeeded {
+            reason: SuccessReason::Completed,
+        };
+        let paused = RunStatus::Paused { prior_block: None };
+        for (last, ended) in [
+            (None, false),
+            (Some((RunLifecycleKind::Paused, paused)), false),
+            (Some((RunLifecycleKind::Succeeded, succeeded)), true),
+            (Some((RunLifecycleKind::Failed, failed)), true),
+            (Some((RunLifecycleKind::Dead, RunStatus::Dead)), true),
+        ] {
+            let fixture = Fixture::new();
+            let asking = fixture.run(&[]).await;
+            let producer = fixture
+                .run(&running.into_iter().chain(last).collect::<Vec<_>>())
+                .await;
+            let status = last.map_or(RunStatus::Running, |(_, status)| status);
+            let stored = fixture
+                .provenance
+                .summaries
+                .get(&producer, Utc::now())
+                .await
+                .expect("the row reads")
+                .expect("the run is projected");
+            assert_eq!(stored.lifecycle.status, status);
+            fixture.write_plan(producer).await;
+
+            let answers = fixture
+                .provenance
+                .lookup(&asking, &[PlanningFile {
+                    path:        PATH.to_string(),
+                    fingerprint: BlobHash::new(PLAN),
+                }])
+                .await
+                .expect("the lookup answers");
+
+            assert_eq!(
+                answers[0].producers,
+                vec![PlanningProducer {
+                    run_id: producer,
+                    ended,
+                    issue: None,
+                    archived: true,
+                }],
+                "{status}"
+            );
+        }
+    }
+
+    /// The server's stores over one in-memory database.
+    struct Fixture {
+        projector:  Arc<Projector>,
+        provenance: StoreProvenance,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let pool = test_support::in_memory_pool_with(&[
+                fabro_db::BLOBS_MIGRATION_SQL,
+                fabro_db::RUNS_MIGRATION_SQL,
+                fabro_db::DROP_RUN_EVENTS_MIGRATION_SQL,
+                fabro_db::PETRI_RECORDS_MIGRATION_SQL,
+                fabro_db::PETRI_PROJECTION_MIGRATION_SQL,
+            ]);
+            Self {
+                projector:  Projector::new(pool.clone(), pool.clone()),
+                provenance: StoreProvenance::new(
+                    Arc::new(RunSummaryStore::new(pool)),
+                    ArtifactStore::new(Arc::new(InMemory::new()), "provenance-test"),
+                ),
+            }
+        }
+
+        async fn append(&self, run_id: RunId, record: &PlatformRecord) {
+            self.provenance
+                .summaries
+                .platform_records()
+                .append(&run_id, record, None)
+                .await
+                .expect("the record stores");
+        }
+
+        /// A projected run of the one project that went through `transitions`.
+        async fn run(&self, transitions: &[(RunLifecycleKind, RunStatus)]) -> RunId {
+            let run_id = RunId::new();
+            let mut spec = types_support::test_run_spec();
+            spec.run_id = run_id;
+            spec.target = Some(RunTarget::Folder {
+                path: "/project".to_string(),
+            });
+            self.append(
+                run_id,
+                &PlatformRecord::RunCreated(RunCreatedRecord {
+                    spec,
+                    title: None,
+                    parent_id: None,
+                    retried_from: None,
+                    web_url: None,
+                }),
+            )
+            .await;
+            for (kind, status) in transitions {
+                let record = RunLifecycleRecord::new(*kind).with_status(*status);
+                self.append(run_id, &PlatformRecord::RunLifecycle(record))
+                    .await;
+            }
+            self.projector
+                .project_run(run_id)
+                .await
+                .expect("the run projects");
+            run_id
+        }
+
+        async fn write_plan(&self, run_id: RunId) {
+            let fingerprint = BlobHash::new(PLAN);
+            self.provenance
+                .artifacts
+                .put_capture(&run_id, &fingerprint, PLAN.to_vec().into())
+                .await
+                .expect("the content is kept");
+            self.append(
+                run_id,
+                &PlatformRecord::PlanningOutput(PlanningOutputRecord {
+                    execution: 0,
+                    firing: 1,
+                    attempt: 1,
+                    path: PATH.to_string(),
+                    fingerprint,
+                    bytes: 9,
+                    purpose: "plan".to_string(),
+                    issue: None,
+                }),
+            )
+            .await;
+        }
+    }
+}
