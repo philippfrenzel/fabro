@@ -50,11 +50,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup -- register`
   - Dateien: `lib/components/fabro-petri/src/cleanup/register.rs`, `src/hooks.rs`, `lib/components/fabro-store/src/platform_records.rs`, `src/projection/platform.rs`, `tests/cleanup.rs`
 
-- [ ] **Aufgabe 5: Herkunft projektweit abfragen** (M, abhängig von: 4)
+- [x] **Aufgabe 5: Herkunft projektweit abfragen** (M, abhängig von: 4)
   - Akzeptanz:
-    - [ ] Der Endpunkt nimmt Pfade mit Fingerabdruck an und liefert Ursprungslauf, Status und Issue nur für Läufe desselben Projekts. Das Projekt leitet er aus der gespeicherten Spec des Aufrufers ab.
-    - [ ] Fremde Worker-Tokens und Nutzer-Tokens werden abgelehnt. Treffer aus anderen Projekten und von Läufen ohne Ziel erscheinen nie.
-    - [ ] Worker und In-Process-Pfad nutzen dieselbe Schnittstelle; für Tests gibt es einen Speicher-Double unter `test_support`.
+    - [x] Der Endpunkt nimmt Pfade mit Fingerabdruck an und liefert Ursprungslauf, Status und Issue nur für Läufe desselben Projekts. Das Projekt leitet er aus der gespeicherten Spec des Aufrufers ab.
+    - [x] Fremde Worker-Tokens und Nutzer-Tokens werden abgelehnt. Treffer aus anderen Projekten und von Läufen ohne Ziel erscheinen nie.
+    - [x] Worker und In-Process-Pfad nutzen dieselbe Schnittstelle; für Tests gibt es einen Speicher-Double unter `test_support`.
   - Prüfung: `cargo build -p fabro-api`; `cargo nextest run -p fabro-server` (mit Konformitätstest); `cd lib/packages/fabro-api-client && bun run generate`
   - Dateien: `docs/public/api-reference/fabro-api.yaml`, `lib/apps/fabro-server/src/server/handler/petri.rs`, `lib/components/fabro-store/src/platform_records.rs`, `lib/components/fabro-petri/src/cleanup/provenance.rs`, `lib/apps/fabro-server/tests/it/api/petri_store.rs`, dazu generierter Client
 

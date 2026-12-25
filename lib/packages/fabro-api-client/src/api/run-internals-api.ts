@@ -48,6 +48,10 @@ import type { PetriRecordList } from '../models';
 // @ts-ignore
 import type { PetriReleaseRequest } from '../models';
 // @ts-ignore
+import type { PlanningProvenanceRequest } from '../models';
+// @ts-ignore
+import type { PlanningProvenanceResponse } from '../models';
+// @ts-ignore
 import type { RunArtifactListResponse } from '../models';
 // @ts-ignore
 import type { RunProjection } from '../models';
@@ -751,6 +755,51 @@ export const RunInternalsApiAxiosParamCreator = function (configuration?: Config
             };
         },
         /**
+         * Which other runs of the same project registered each file as a temporary output. Only the run\'s worker may ask. The project is the GitHub repository or the local folder of the asking run\'s stored spec; a run with no target has none and matches nothing.
+         * @summary Look Up Planning Provenance
+         * @param {string} id Unique run identifier (ULID).
+         * @param {PlanningProvenanceRequest} planningProvenanceRequest
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        lookupPetriPlanningProvenance: async (id: string, planningProvenanceRequest: PlanningProvenanceRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('lookupPetriPlanningProvenance', 'id', id)
+            // verify required parameter 'planningProvenanceRequest' is not null or undefined
+            assertParamExists('lookupPetriPlanningProvenance', 'planningProvenanceRequest', planningProvenanceRequest)
+            const localVarPath = `/api/v1/runs/{id}/petri/planning-provenance`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication SessionCookie required
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(planningProvenanceRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Opens the run in the Petri run store for the worker. `create` inserts the run and takes its writer lease for `owner`; `write` takes the lease of an existing run; `read` takes no lease. The lease is idempotent per owner: a retry by the owner that holds it gets the same lease. Another live owner is refused with `petri_run_leased`. The lease ends when the worker releases it, when the server observes the worker exit, or by operator release, never by timeout.
          * @summary Open Petri Run
          * @param {string} id Unique run identifier (ULID).
@@ -1336,6 +1385,20 @@ export const RunInternalsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Which other runs of the same project registered each file as a temporary output. Only the run\'s worker may ask. The project is the GitHub repository or the local folder of the asking run\'s stored spec; a run with no target has none and matches nothing.
+         * @summary Look Up Planning Provenance
+         * @param {string} id Unique run identifier (ULID).
+         * @param {PlanningProvenanceRequest} planningProvenanceRequest
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async lookupPetriPlanningProvenance(id: string, planningProvenanceRequest: PlanningProvenanceRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<PlanningProvenanceResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.lookupPetriPlanningProvenance(id, planningProvenanceRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['RunInternalsApi.lookupPetriPlanningProvenance']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Opens the run in the Petri run store for the worker. `create` inserts the run and takes its writer lease for `owner`; `write` takes the lease of an existing run; `read` takes no lease. The lease is idempotent per owner: a retry by the owner that holds it gets the same lease. Another live owner is refused with `petri_run_leased`. The lease ends when the worker releases it, when the server observes the worker exit, or by operator release, never by timeout.
          * @summary Open Petri Run
          * @param {string} id Unique run identifier (ULID).
@@ -1626,6 +1689,17 @@ export const RunInternalsApiFactory = function (configuration?: Configuration, b
             return localVarFp.listStageArtifacts(id, stageId, options).then((request) => request(axios, basePath));
         },
         /**
+         * Which other runs of the same project registered each file as a temporary output. Only the run\'s worker may ask. The project is the GitHub repository or the local folder of the asking run\'s stored spec; a run with no target has none and matches nothing.
+         * @summary Look Up Planning Provenance
+         * @param {string} id Unique run identifier (ULID).
+         * @param {PlanningProvenanceRequest} planningProvenanceRequest
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        lookupPetriPlanningProvenance(id: string, planningProvenanceRequest: PlanningProvenanceRequest, options?: RawAxiosRequestConfig): AxiosPromise<PlanningProvenanceResponse> {
+            return localVarFp.lookupPetriPlanningProvenance(id, planningProvenanceRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Opens the run in the Petri run store for the worker. `create` inserts the run and takes its writer lease for `owner`; `write` takes the lease of an existing run; `read` takes no lease. The lease is idempotent per owner: a retry by the owner that holds it gets the same lease. Another live owner is refused with `petri_run_leased`. The lease ends when the worker releases it, when the server observes the worker exit, or by operator release, never by timeout.
          * @summary Open Petri Run
          * @param {string} id Unique run identifier (ULID).
@@ -1902,6 +1976,18 @@ export class RunInternalsApi extends BaseAPI {
      */
     public listStageArtifacts(id: string, stageId: string, options?: RawAxiosRequestConfig) {
         return RunInternalsApiFp(this.configuration).listStageArtifacts(id, stageId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Which other runs of the same project registered each file as a temporary output. Only the run\'s worker may ask. The project is the GitHub repository or the local folder of the asking run\'s stored spec; a run with no target has none and matches nothing.
+     * @summary Look Up Planning Provenance
+     * @param {string} id Unique run identifier (ULID).
+     * @param {PlanningProvenanceRequest} planningProvenanceRequest
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public lookupPetriPlanningProvenance(id: string, planningProvenanceRequest: PlanningProvenanceRequest, options?: RawAxiosRequestConfig) {
+        return RunInternalsApiFp(this.configuration).lookupPetriPlanningProvenance(id, planningProvenanceRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

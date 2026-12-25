@@ -322,6 +322,11 @@ models/petri-platform-record.ts
 models/petri-record-list.ts
 models/petri-record.ts
 models/petri-release-request.ts
+models/planning-file-provenance.ts
+models/planning-file.ts
+models/planning-producer.ts
+models/planning-provenance-request.ts
+models/planning-provenance-response.ts
 models/preflight-check-detail.ts
 models/preflight-check-report.ts
 models/preflight-check-result.ts

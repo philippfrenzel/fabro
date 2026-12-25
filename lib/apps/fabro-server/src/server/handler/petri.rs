@@ -20,8 +20,9 @@ use axum::routing::{get, post};
 use fabro_api::types::{
     PetriAccess, PetriAppendRequest, PetriOpenRequest, PetriOpenResponse, PetriPlatformRecord,
     PetriPlatformRecordAppendRequest, PetriPlatformRecordList, PetriRecord, PetriRecordList,
-    PetriReleaseRequest, WriteBlobResponse,
+    PetriReleaseRequest, PlanningProvenanceRequest, PlanningProvenanceResponse, WriteBlobResponse,
 };
+use fabro_petri::cleanup::provenance::{Provenance as _, StoreProvenance};
 use fabro_petri::petri::{Access, Digest, LogId, OwnerId, Record, StoreError};
 use fabro_petri::projection;
 use fabro_petri::run_store::{log_id_text, parse_log_id};
@@ -55,6 +56,10 @@ pub(super) fn routes() -> Router<Arc<AppState>> {
             post(write_blob).layer(DefaultBodyLimit::disable()),
         )
         .route("/runs/{id}/petri/blobs/{blobHash}", get(read_blob))
+        .route(
+            "/runs/{id}/petri/planning-provenance",
+            post(planning_provenance),
+        )
         .route(
             "/runs/{id}/petri/platform-records",
             get(list_platform_records).post(append_platform_record),
@@ -338,6 +343,43 @@ fn platform_store_error_response(run_id: RunId, err: &fabro_store::Error) -> Res
         "petri_store_failed",
     )
     .into_response()
+}
+
+/// The most files one provenance request may ask about.
+const PROVENANCE_FILE_LIMIT: usize = 1000;
+
+/// Which other runs of the asking run's project registered each file.
+async fn planning_provenance(
+    RequireWorkerRunScoped(id): RequireWorkerRunScoped,
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<PlanningProvenanceRequest>,
+) -> Response {
+    if request.files.len() > PROVENANCE_FILE_LIMIT {
+        return ApiError::bad_request(format!(
+            "At most {PROVENANCE_FILE_LIMIT} files can be looked up at once."
+        ))
+        .into_response();
+    }
+    let index = StoreProvenance::new(
+        Arc::clone(&state.stores.run_summaries),
+        state.artifact_store.clone(),
+    );
+    match index.lookup(&id, &request.files).await {
+        Ok(files) => Json(PlanningProvenanceResponse { files }).into_response(),
+        Err(err) => {
+            tracing::error!(
+                run_id = %id,
+                error = %collect_chain(&err).join(": "),
+                "planning provenance lookup failed"
+            );
+            ApiError::with_code(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The provenance lookup failed; see the server log.",
+                "petri_store_failed",
+            )
+            .into_response()
+        }
+    }
 }
 
 fn unknown_log(log: &str) -> Response {

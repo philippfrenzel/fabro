@@ -206,6 +206,23 @@ fn main() {
         ("RunRunnableSource", "fabro_types::RunRunnableSource", &[]),
         ("RunSize", "fabro_types::RunSize", &[]),
         ("DiffSummary", "fabro_types::DiffSummary", &[]),
+        ("PlanningFile", "fabro_types::PlanningFile", &[]),
+        (
+            "PlanningProvenanceRequest",
+            "fabro_types::PlanningProvenanceRequest",
+            &[],
+        ),
+        ("PlanningProducer", "fabro_types::PlanningProducer", &[]),
+        (
+            "PlanningFileProvenance",
+            "fabro_types::PlanningFileProvenance",
+            &[],
+        ),
+        (
+            "PlanningProvenanceResponse",
+            "fabro_types::PlanningProvenanceResponse",
+            &[],
+        ),
         ("RepositoryRef", "fabro_types::RepositoryRef", &[]),
         ("WorkflowSettings", "fabro_types::WorkflowSettings", &[]),
         // Run-level GitHub integration settings reuse the canonical resolved

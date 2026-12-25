@@ -854,6 +854,33 @@ impl PlatformRecordStore {
         rows.iter().map(decode_row).collect()
     }
 
+    /// Every run's registered temporary outputs at any of `paths`.
+    pub async fn planning_outputs(
+        &self,
+        paths: &[String],
+    ) -> Result<Vec<(RunId, PlanningOutputRecord)>> {
+        let paths = serde_json::to_string(paths)?;
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT run_id, record_json FROM platform_records WHERE kind = ? AND \
+             json_extract(record_json, '$.path') IN (SELECT value FROM json_each(?)) ORDER BY \
+             run_id, seq",
+        )
+        .bind(PlatformRecordKind::PlanningOutput.to_string())
+        .bind(paths)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut outputs = Vec::new();
+        for (run_id, record) in rows {
+            let Ok(run_id) = run_id.parse() else {
+                continue;
+            };
+            if let PlatformRecord::PlanningOutput(record) = serde_json::from_str(&record)? {
+                outputs.push((run_id, record));
+            }
+        }
+        Ok(outputs)
+    }
+
     /// The last seq stored for the run, or `None` when it has none.
     pub async fn head(&self, run_id: &RunId) -> Result<Option<u64>> {
         let head: Option<i64> =

@@ -8,11 +8,13 @@
 //!   in a sandbox, without following symlinks;
 //! - [`isolation`]: hiding a versioned file from the working tree without a
 //!   deletion in the project's history;
-//! - [`register`]: the outputs a run leaves, which later runs may hide.
+//! - [`register`]: the outputs a run leaves, which later runs may hide;
+//! - [`provenance`]: which finished runs of the project wrote a file.
 
 pub mod files;
 pub mod inventory;
 pub mod isolation;
+pub mod provenance;
 pub mod register;
 
 use std::path::Path;
