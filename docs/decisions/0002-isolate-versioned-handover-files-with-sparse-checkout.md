@@ -1,7 +1,7 @@
 # ADR-0002: Isolate Versioned Stale Handover Files via Sparse Checkout and skip-worktree
 
 ## Status
-Proposed
+Accepted
 
 ## Date
 2026-12-25

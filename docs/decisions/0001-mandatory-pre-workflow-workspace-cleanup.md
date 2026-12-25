@@ -1,7 +1,7 @@
 # ADR-0001: Mandatory Pre-Workflow Workspace Cleanup and Provenance Model
 
 ## Status
-Proposed
+Accepted
 
 ## Date
 2026-12-25
@@ -17,7 +17,7 @@ When multiple issues are worked sequentially in the same repository or workspace
 
 Requirements from `SPEC.md`, `tasks/plan.md`, and `tasks/questions.md` establish that cleanup must be a mandatory precondition before any workflow node executes, must never rely on filenames, ages, or issue numbers alone to justify removing a file, must preserve prior versions in artifact storage, and must fail closed without commits or pushes whenever any candidate is unclear or unsafe.
 
-*(Assumption: `SPEC.md` and `tasks/plan.md` adopt the default choices A for Q1, Q2, and Q3 from `tasks/questions.md`; no separate override from an earlier human interview was present in the repository.)*
+Three open questions were settled by approving the spec and plan with their default answers: Q1, how Fabro proves that a file is an earlier run's output; Q2, whether a fresh run may start with unrelated uncommitted changes; Q3, whether an API `retry` takes over the origin run's planning. The decision below names the chosen answer (A) and the alternatives section the rejected one (B).
 
 ## Decision
 
