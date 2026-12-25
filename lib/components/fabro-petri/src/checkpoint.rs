@@ -264,10 +264,10 @@ impl Site {
 }
 
 /// What one `git` run produced, on either site.
-struct GitOutput {
-    success: bool,
-    stdout:  Vec<u8>,
-    stderr:  Vec<u8>,
+pub(crate) struct GitOutput {
+    pub(crate) success: bool,
+    pub(crate) stdout:  Vec<u8>,
+    pub(crate) stderr:  Vec<u8>,
 }
 
 /// A checkpoint commit: the commit, whether an earlier attempt of the same
@@ -800,7 +800,7 @@ impl RunWorkspaces {
     }
 
     /// Run `git` at `site`; a non-zero exit is the error.
-    async fn git<S: AsRef<str>>(
+    pub(crate) async fn git<S: AsRef<str>>(
         &self,
         site: &Site,
         action: &str,
@@ -820,7 +820,7 @@ impl RunWorkspaces {
 
     /// Run `git` at `site`; a non-zero exit is `None`, for the queries whose
     /// answer it is (an unborn `HEAD`, a missing ref, no repository).
-    async fn git_status<S: AsRef<str>>(
+    pub(crate) async fn git_status<S: AsRef<str>>(
         &self,
         site: &Site,
         action: &str,
@@ -912,7 +912,7 @@ impl RunWorkspaces {
 
     /// Run `program` inside the sandbox, in its workspace, with the
     /// checkpoint's deadline on the process and both streams captured.
-    async fn run_sandbox(
+    pub(crate) async fn run_sandbox(
         env: &Arc<dyn ExecEnv>,
         program: &str,
         args: &[&str],

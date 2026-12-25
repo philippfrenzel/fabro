@@ -4,11 +4,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
 
 ## Phase 1: Grundlage
 
-- [ ] **Aufgabe 1: Versionierte Datei ohne Löschdiff ausblenden** (M, abhängig von: keine)
+- [x] **Aufgabe 1: Versionierte Datei ohne Löschdiff ausblenden** (M, abhängig von: keine)
   - Akzeptanz:
-    - [ ] Nach dem Ausblenden fehlt die Datei im Arbeitsbaum, `git status` ist leer, und ein Checkpoint-Commit enthält sie unverändert.
-    - [ ] Eine neue Datei am selben Pfad wird von `git add <pfad>` und vom Checkpoint erfasst.
-    - [ ] Nach `reset --hard` und `checkout -B` stellt ein erneuter Aufruf die Isolation her. Nutzt das Projekt schon Sparse Checkout, liefert die Funktion einen Fehler und ändert nichts.
+    - [x] Nach dem Ausblenden fehlt die Datei im Arbeitsbaum, `git status` ist leer, und ein Checkpoint-Commit enthält sie unverändert.
+    - [x] Eine neue Datei am selben Pfad wird von `git add <pfad>` und vom Checkpoint erfasst.
+    - [x] Nach `reset --hard` und `checkout -B` stellt ein erneuter Aufruf die Isolation her. Nutzt das Projekt schon Sparse Checkout, liefert die Funktion einen Fehler und ändert nichts.
   - Prüfung: `cargo nextest run -p fabro-petri -- cleanup::isolation` auf Host und über die Sandbox-Umgebung
   - Dateien: `lib/components/fabro-petri/src/cleanup/{mod,isolation}.rs`, `src/lib.rs`, `src/checkpoint.rs`
   - Rückfall: Hält der Ansatz nicht, blockieren versionierte Altdateien immer (Spec, Verhalten 4). Dann weiter mit Aufgabe 2 und das Ergebnis melden.
