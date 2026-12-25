@@ -151,6 +151,7 @@ impl Harness {
             test_gates:      None,
             artifact_writer: Arc::new(StoreArtifactWriter::new(self.artifact_store.clone())),
             source:          self.source.clone(),
+            folder:          None,
             publisher:       self.publisher.clone(),
         }
     }

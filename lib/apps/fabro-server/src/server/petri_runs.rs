@@ -503,7 +503,8 @@ pub(crate) async fn execute(state: Arc<AppState>, run_id: RunId) {
         &run_state.spec.settings.run,
         Arc::new(StoreArtifactWriter::new(state.artifact_store.clone())),
     )
-    .with_source(source);
+    .with_source(source)
+    .with_target(run_state.spec.target.as_ref());
     let runtime = runtime_spec(
         &state,
         &eligible,

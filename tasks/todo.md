@@ -28,11 +28,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup`; danach `--test hooks` und `--test resume`
   - Dateien: `lib/components/fabro-petri/src/cleanup/{mod,inventory}.rs`, `src/hooks.rs`, `tests/cleanup.rs`
 
-- [ ] **Aufgabe 3b: Lokale Ordner nach dem Petri-Klon prüfen** (S, abhängig von: 3)
+- [x] **Aufgabe 3b: Lokale Ordner nach dem Petri-Klon prüfen** (S, abhängig von: 3)
   - Akzeptanz:
-    - [ ] Bei einem Folder-Ziel läuft die Prüfung nach dem Klon und vor dem Checkpoint von `start`. Ein Altplan im Repository blockiert vor dem ersten Arbeitsknoten.
-    - [ ] Uncommittete Änderungen im Quellordner blockieren einen frischen Lauf (Q2). Die Prüfung liest den Ordner live und verändert dort nichts, auch nicht den Git-Index.
-    - [ ] Ein Ordner ohne Git startet wie bisher mit leerem Arbeitsbereich.
+    - [x] Bei einem Folder-Ziel läuft die Prüfung nach dem Klon und vor dem Checkpoint von `start`. Ein Altplan im Repository blockiert vor dem ersten Arbeitsknoten.
+    - [x] Uncommittete Änderungen im Quellordner blockieren einen frischen Lauf (Q2). Die Prüfung liest den Ordner live und verändert dort nichts, auch nicht den Git-Index.
+    - [x] Ein Ordner ohne Git startet wie bisher mit leerem Arbeitsbereich.
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup -- folder`
   - Dateien: `lib/components/fabro-petri/src/hooks.rs`, `src/cleanup/mod.rs`, `lib/apps/fabro-cli/src/commands/run/petri_worker.rs`, `lib/apps/fabro-server/src/server/petri_runs.rs`, `tests/cleanup.rs`
 

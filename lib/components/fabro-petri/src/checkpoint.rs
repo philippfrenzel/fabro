@@ -813,6 +813,8 @@ impl RunWorkspaces {
             return Ok(Vec::new());
         }
         let mut args: Vec<String> = [
+            "-c",
+            "core.fsmonitor=false",
             "--no-optional-locks",
             "status",
             "--porcelain",

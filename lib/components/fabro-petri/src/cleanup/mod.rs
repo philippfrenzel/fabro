@@ -13,6 +13,8 @@ pub mod files;
 pub mod inventory;
 pub mod isolation;
 
+use std::path::Path;
+
 use fabro_store::platform_records::{CleanupCategory, CleanupEntry, CleanupReason};
 
 use self::files::Found;
@@ -31,6 +33,11 @@ pub struct Workspace<'a> {
     /// Whether the workspace's `git` is Fabro's to ask: it is not in a
     /// sandbox with no repository of the run, whose image may lack `git`.
     pub git:        bool,
+    /// The local folder a fresh run was started from. The workspace is a
+    /// clone of its `HEAD`, so what is uncommitted there never arrives: the
+    /// folder is read, never changed, and its changes block in the
+    /// workspace's place.
+    pub folder:     Option<&'a Path>,
 }
 
 /// Decide about every candidate of the workspace, changing nothing. A
@@ -46,8 +53,12 @@ pub async fn inspect(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
         };
         entries.push(unclear(&path, reason));
     }
-    if workspace.git {
-        match workspace.workspaces.changed_paths(workspace.site).await {
+    let folder = workspace.folder.map(|path| Site::Host(path.to_path_buf()));
+    let dirty_site = folder
+        .as_ref()
+        .or_else(|| workspace.git.then_some(workspace.site));
+    if let Some(site) = dirty_site {
+        match workspace.workspaces.changed_paths(site).await {
             Ok(changed) => {
                 for path in changed {
                     if !entries.iter().any(|entry| entry.path == safe(&path)) {

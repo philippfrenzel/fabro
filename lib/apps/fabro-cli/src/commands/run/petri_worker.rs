@@ -248,6 +248,7 @@ pub(super) async fn execute(worker: PetriWorker<'_>) -> Result<()> {
         Arc::new(ClientArtifactWriter::new(worker.client.clone_for_reuse())),
     )
     .with_source(source)
+    .with_target(worker.run_state.spec.target.as_ref())
     .with_publisher(publisher)
     .with_test_gates(test_checkpoint_gates());
     let environment = &worker.run_state.spec.settings.run.environment;

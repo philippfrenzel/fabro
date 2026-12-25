@@ -86,6 +86,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -98,6 +99,7 @@ use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition};
 use fabro_types::settings::run::RunNamespace;
 use fabro_types::{
     ArtifactSource, BlobHash, DiffSummary, GitIdentity, RunId, RunNoticeCode, RunNoticeLevel,
+    RunTarget,
 };
 use fabro_util::error::collect_chain;
 use fabro_util::sync;
@@ -251,6 +253,9 @@ pub struct HooksSpec {
     /// Where a Git target's workspaces are checked out from, when a fresh
     /// run first acquires them. `None` for a run with no remote repository.
     pub source:          Option<RunSource>,
+    /// The local folder the run targets; Petri clones it into the workspace
+    /// in the root `start` stage.
+    pub folder:          Option<PathBuf>,
     /// What a successful run's work does when it ends; `None` publishes
     /// nothing.
     pub publisher:       Option<Arc<dyn RunPublisher>>,
@@ -296,8 +301,19 @@ impl HooksSpec {
             test_gates: None,
             artifact_writer,
             source: None,
+            folder: None,
             publisher: None,
         }
+    }
+
+    /// The run's target, for the local folder it may name.
+    #[must_use]
+    pub fn with_target(mut self, target: Option<&RunTarget>) -> Self {
+        self.folder = match target {
+            Some(RunTarget::Folder { path }) => Some(PathBuf::from(path)),
+            Some(RunTarget::Git(_) | RunTarget::None {}) | None => None,
+        };
+        self
     }
 
     /// Publish a successful run's work through `publisher` when it ends.
@@ -451,8 +467,15 @@ impl ScopeEnvs {
 /// them.
 #[derive(Default)]
 struct CleanupGate {
+    /// The local folder the run targets, when it does.
+    folder:   Option<PathBuf>,
     /// The workspaces released to the run's nodes.
     released: Mutex<HashSet<String>>,
+    /// A folder run's workspaces that are decided once the root `start`
+    /// stage has cloned the folder into them.
+    deferred: Mutex<HashMap<String, Site>>,
+    /// Whether the root `start` stage's workspace was already set aside.
+    started:  AtomicBool,
     /// Why cleanup blocked the run, when it did.
     blocked:  Mutex<Option<String>>,
 }
@@ -546,7 +569,10 @@ impl FabroHooks {
                 size_notices: AsyncMutex::new(()),
             },
             scopes: ScopeEnvs::default(),
-            cleanup: CleanupGate::default(),
+            cleanup: CleanupGate {
+                folder: spec.folder,
+                ..CleanupGate::default()
+            },
             failure: Mutex::default(),
             publisher: spec.publisher,
             resumed,
@@ -924,11 +950,15 @@ impl FabroHooks {
         if sync::lock(&self.cleanup.released).contains(workspace) {
             return Ok(());
         }
+        // A resumed run's own work in the source folder is not a fresh
+        // run's dirty tree.
+        let folder = self.cleanup.folder.as_deref().filter(|_| !self.resumed);
         let entries = cleanup::inspect(&cleanup::Workspace {
             workspaces: &self.workspaces,
             site,
             declared: &[],
-            git: self.checkpoint_enabled,
+            git: self.checkpoint_enabled && self.cleanup.folder.is_none(),
+            folder,
         })
         .await;
         let record = WorkspaceCleanupRecord::new(workspace.to_string(), entries);
@@ -959,6 +989,18 @@ impl FabroHooks {
         }
         sync::lock(&self.cleanup.released).insert(workspace.to_string());
         Ok(())
+    }
+
+    /// Decide about a folder run's workspace once the stage that cloned the
+    /// folder into it has finished. A block is kept on the gate.
+    async fn decide_deferred(&self, context: &HookContext, scope: ScopeId) {
+        let Some((workspace, _)) = self.env_of(context, scope) else {
+            return;
+        };
+        let site = sync::lock(&self.cleanup.deferred).remove(&workspace);
+        if let Some(site) = site {
+            let _ = self.cleanup(&workspace, &site).await;
+        }
     }
 
     /// Reset a surviving workspace to its recorded checkpoint. An explicit
@@ -1688,6 +1730,7 @@ impl ExecutionHooks for FabroHooks {
         let original = request.outcome.status.clone();
         let origin = request.origin;
         let mut prepared = self.inner.prepare_result(context, request).await?;
+        self.decide_deferred(context, scope).await;
         if let Some(message) = self.cleanup_blocked() {
             prepared.adjustment.status = Some(Status::Failure(
                 FailureInfo::new(message.clone()).with_class(CLEANUP_BLOCKED_CLASS),
@@ -1900,6 +1943,13 @@ impl ExecutionHooks for FabroHooks {
                 .map_err(|error| ScopeAcquiredError::new(error.render()))?;
         }
         self.check_out_source(&workspace, &site).await?;
+        if self.cleanup.folder.is_some()
+            && context.invocation == InvocationId::ROOT
+            && !self.cleanup.started.swap(true, Ordering::SeqCst)
+        {
+            sync::lock(&self.cleanup.deferred).insert(workspace, site);
+            return Ok(());
+        }
         self.cleanup(&workspace, &site).await
     }
 }
@@ -2014,6 +2064,7 @@ mod tests {
                 test_gates: None,
                 artifact_writer,
                 source: None,
+                folder:          None,
                 publisher: None,
             },
             Arc::new(NoHooks),

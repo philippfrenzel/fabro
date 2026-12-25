@@ -59,7 +59,7 @@ fn marker_workflow() -> String {
     )
 }
 
-fn admit(workflow: &str, settings: &str) -> AdmittedGraphs {
+fn admit(workflow: &str, settings: &str, repository: Option<PathBuf>) -> AdmittedGraphs {
     let admitted = check::check(&CheckRequest {
         bundle:             Bundle {
             files:        BTreeMap::from([
@@ -71,7 +71,10 @@ fn admit(workflow: &str, settings: &str) -> AdmittedGraphs {
         },
         inputs:             BTreeMap::new(),
         vars:               BTreeMap::new(),
-        launch:             Launch::default(),
+        launch:             Launch {
+            repository,
+            ..Launch::default()
+        },
         runtime:            RuntimeSpec::default(),
         unbound_is_warning: false,
     })
@@ -182,6 +185,8 @@ struct Harness {
     records:   Arc<MemoryPlatformRecords>,
     publisher: Arc<RecordingPublisher>,
     source:    Option<RunSource>,
+    /// The local folder the run targets.
+    folder:    Option<PathBuf>,
     sandboxed: bool,
     reject:    bool,
 }
@@ -195,6 +200,7 @@ impl Harness {
             records: Arc::new(MemoryPlatformRecords::new()),
             publisher: Arc::default(),
             source: None,
+            folder: None,
             sandboxed,
             reject: false,
         }
@@ -237,6 +243,7 @@ impl Harness {
                 "cleanup-test",
             ))),
             source: self.source.clone(),
+            folder: self.folder.clone(),
             // A run with no repository has nothing to publish.
             publisher: self
                 .source
@@ -246,7 +253,7 @@ impl Harness {
         engine::run(RunRequest {
             run_id:      self.run_id.to_string(),
             run_dir:     self.root.path().join("run"),
-            execution:   Execution::Start(admit(workflow, settings)),
+            execution:   Execution::Start(admit(workflow, settings, self.folder.clone())),
             store:       Arc::clone(&self.store) as Arc<dyn petri_store::RunStore>,
             runtime:     RuntimeSpec {
                 sandbox: SandboxProviderConfig::from_lookup(None, |name| env::var(name).ok()),
@@ -342,6 +349,88 @@ async fn a_known_path_without_provenance_blocks_the_run() {
         assert_eq!(decisions[0].entries[0].category, CleanupCategory::Unclear);
         assert_eq!(decisions[0].entries[0].reason, CleanupReason::NoProvenance);
         assert!(!harness.kinds().contains(&PlatformRecordKind::Checkpoint));
+    }
+}
+
+/// A run of the local folder `name` under the harness, a repository holding
+/// `files` in one commit.
+async fn folder_harness(files: &[(&str, &str)]) -> (Harness, PathBuf) {
+    let mut harness = Harness::new(false);
+    let folder = harness.root.path().join("folder");
+    for (path, content) in files {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("the directory");
+        std::fs::write(path, content).expect("the file");
+    }
+    git(&folder, &["init", "-q", "-b", "main"]).await;
+    git(&folder, &["add", "-A"]).await;
+    git(&folder, &["commit", "-q", "--allow-empty", "-m", "initial"]).await;
+    harness.folder = Some(folder.clone());
+    (harness, folder)
+}
+
+/// The folder is cloned by the `start` stage, so the decision follows the
+/// clone: an old plan in the repository blocks before the first work node.
+#[tokio::test]
+async fn a_folder_with_an_old_plan_blocks_before_the_first_work_node() {
+    let (harness, folder) = folder_harness(&[("tasks/plan.md", "old plan\n")]).await;
+
+    let outcome = harness.run(&marker_workflow(), SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
+    assert_eq!(harness.read("marker.txt"), None);
+    assert_eq!(harness.read("tasks/plan.md").as_deref(), Some("old plan\n"));
+    assert_eq!(git(&folder, &["rev-list", "--count", "HEAD"]).await, "1");
+    let decisions = harness.decisions();
+    assert_eq!(decisions.len(), 1, "{decisions:?}");
+    assert_eq!(decisions[0].entries[0].path, "tasks/plan.md");
+    assert!(!harness.kinds().contains(&PlatformRecordKind::Checkpoint));
+}
+
+#[tokio::test]
+async fn a_folder_with_uncommitted_changes_blocks_and_stays_as_it_is() {
+    let (harness, folder) = folder_harness(&[("code.rs", "one\n")]).await;
+    std::fs::write(folder.join("code.rs"), "two\n").expect("a change");
+    let index = std::fs::read(folder.join(".git/index")).expect("the index");
+
+    let outcome = harness.run(&marker_workflow(), SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
+    assert_eq!(harness.read("marker.txt"), None);
+    assert_eq!(
+        std::fs::read(folder.join(".git/index")).expect("the index"),
+        index
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("code.rs")).expect("the file"),
+        "two\n"
+    );
+    let decisions = harness.decisions();
+    assert_eq!(
+        decisions[0].entries[0].reason,
+        CleanupReason::UncommittedChanges
+    );
+}
+
+#[tokio::test]
+async fn a_folder_that_is_clean_or_no_repository_starts() {
+    let (clean, _) = folder_harness(&[("code.rs", "one\n")]).await;
+    let mut plain = Harness::new(false);
+    let folder = plain.root.path().join("plain");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    std::fs::write(folder.join("notes.txt"), "x").expect("a file");
+    plain.folder = Some(folder);
+
+    for harness in [clean, plain] {
+        let outcome = harness.run(&marker_workflow(), SETTINGS).await;
+
+        assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+        assert_eq!(harness.read("marker.txt").as_deref(), Some("ran\n"));
+        assert_eq!(harness.decisions()[0].outcome, CleanupOutcome::Cleared);
+        assert_eq!(
+            harness.kinds().first(),
+            Some(&PlatformRecordKind::WorkspaceCleanup)
+        );
     }
 }
 
