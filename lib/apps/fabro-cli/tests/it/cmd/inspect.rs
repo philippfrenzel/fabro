@@ -196,7 +196,8 @@ fn inspect_resolves_selector_via_server_endpoint() {
               },
               "pull_request": null,
               "artifacts": {
-                "include": []
+                "include": [],
+                "temporary": []
               },
               "integrations": {
                 "github": {

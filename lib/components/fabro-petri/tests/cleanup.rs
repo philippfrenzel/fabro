@@ -589,10 +589,19 @@ async fn a_folder_that_is_clean_or_no_repository_starts() {
         assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
         assert_eq!(harness.read("marker.txt").as_deref(), Some("ran\n"));
         assert_eq!(harness.decisions()[0].outcome, CleanupOutcome::Cleared);
+        let records = harness.records.records(&harness.run_id);
         assert_eq!(
-            harness.kinds().first(),
-            Some(&PlatformRecordKind::WorkspaceCleanup)
+            records[0].record.kind(),
+            PlatformRecordKind::WorkspaceCleanup
         );
+        // The clocks of the server and the worker may tie or invert: the
+        // position puts the decision after `start` and before its routes.
+        let branch = records
+            .iter()
+            .find(|stored| stored.record.kind() == PlatformRecordKind::RunBranch)
+            .expect("the branch record, which start's checkpoint wrote");
+        assert!(branch.position.is_some());
+        assert_eq!(records[0].position, branch.position);
     }
 }
 

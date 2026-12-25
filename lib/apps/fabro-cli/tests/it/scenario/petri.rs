@@ -1157,7 +1157,11 @@ async fn an_unanswered_gate_in_the_worker_expires_with_its_default() {
 }
 
 /// A CLI command against the server, as `run_detached` seeds its auth.
-fn cli(context: &fabro_test::TestContext, server: &RunningServer, args: &[&str]) -> Output {
+fn cli(
+    context: &fabro_test::TestContext,
+    server: &RunningServer,
+    args: &[&str],
+) -> Output {
     let target = server.target();
     let output = context
         .command()
@@ -1278,6 +1282,7 @@ async fn a_finished_petri_run_reads_back_through_the_cli() {
     [CLOCK] ▶ start
     [CLOCK]    │ checkout: [TEMP_DIR]/petri-workspace is not a Git repository; the workspace starts empty
     [CLOCK] ✓ start  [DURATION]
+    [CLOCK]   Cleanup: cleared (removed 0, kept 0, unclear 0)
     [CLOCK]   Branch: fabro/run/[ULID] from [SHA]
     [CLOCK]   Git identity: Fabro <noreply@fabro.sh>  default
     [CLOCK]    ⎘ Checkpoint [SHA]

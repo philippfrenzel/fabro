@@ -1040,8 +1040,14 @@ impl FabroHooks {
 
     /// The mandatory check of a workspace before the first node works in
     /// it: a recorded decision releases it or ends the run. The decision is
-    /// durable before anything runs.
-    async fn cleanup(&self, workspace: &str, site: &Site) -> Result<(), ScopeAcquiredError> {
+    /// durable before anything runs. `position` is the stage the decision
+    /// waited for, when it did.
+    async fn cleanup(
+        &self,
+        workspace: &str,
+        site: &Site,
+        position: Option<StagePosition>,
+    ) -> Result<(), ScopeAcquiredError> {
         let serialized = self.scopes.lock_for(workspace);
         let _held = serialized.lock().await;
         if let Some(message) = self.cleanup_blocked() {
@@ -1078,7 +1084,7 @@ impl FabroHooks {
             .append(
                 &self.run_id,
                 &PlatformRecord::WorkspaceCleanup(record),
-                None,
+                position,
             )
             .await
         {
@@ -1221,14 +1227,20 @@ impl FabroHooks {
     }
 
     /// Decide about a folder run's workspace once the stage that cloned the
-    /// folder into it has finished. A block is kept on the gate.
-    async fn decide_deferred(&self, context: &HookContext, scope: ScopeId) {
+    /// folder into it has finished. A block is kept on the gate. The record
+    /// takes that stage's position, so the stream places it after the stage's
+    /// finish and before its routes, not by the clock.
+    async fn decide_deferred(&self, context: &HookContext, scope: ScopeId, key: CheckpointKey) {
         let Some((workspace, _)) = self.env_of(context, scope) else {
             return;
         };
         let site = sync::lock(&self.cleanup.deferred).remove(&workspace);
         if let Some(site) = site {
-            let _ = self.cleanup(&workspace, &site).await;
+            let position = StagePosition {
+                execution: key.execution,
+                firing:    key.firing,
+            };
+            let _ = self.cleanup(&workspace, &site, Some(position)).await;
         }
     }
 
@@ -1981,7 +1993,7 @@ impl ExecutionHooks for FabroHooks {
         let origin = request.origin;
         let prepared = self.inner.prepare_result(context, request).await;
         // Also when that failed: no later node may work unchecked.
-        self.decide_deferred(context, scope).await;
+        self.decide_deferred(context, scope, key).await;
         let mut prepared = prepared?;
         if let Some(message) = self.cleanup_blocked() {
             prepared.adjustment.status = Some(Status::Failure(
@@ -2226,7 +2238,7 @@ impl ExecutionHooks for FabroHooks {
             sync::lock(&self.cleanup.deferred).insert(workspace, site);
             return Ok(());
         }
-        self.cleanup(&workspace, &site).await
+        self.cleanup(&workspace, &site, None).await
     }
 }
 

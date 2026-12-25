@@ -271,10 +271,10 @@ fn dump_exports_completed_run_snapshot() {
     ");
 
     assert_snapshot!(dump_file_summary(&output_dir), @"
-    checkpoints/0025.json
-    checkpoints/0037.json
-    checkpoints/0049.json
-    checkpoints/0061.json
+    checkpoints/0026.json
+    checkpoints/0038.json
+    checkpoints/0050.json
+    checkpoints/0062.json
     events.jsonl
     graph.fabro
     run.json
