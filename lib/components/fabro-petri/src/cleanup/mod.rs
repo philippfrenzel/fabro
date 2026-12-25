@@ -3,10 +3,90 @@
 //! active view, and anything that cannot be proven stale stays where it is
 //! and blocks the run.
 //!
+//! - [`inventory`]: which files a decision is about;
 //! - [`files`]: reading and removing single workspace files, on the host or
 //!   in a sandbox, without following symlinks;
 //! - [`isolation`]: hiding a versioned file from the working tree without a
 //!   deletion in the project's history.
 
 pub mod files;
+pub mod inventory;
 pub mod isolation;
+
+use fabro_store::platform_records::{CleanupCategory, CleanupEntry, CleanupReason};
+
+use self::files::Found;
+use crate::checkpoint::{RunWorkspaces, Site};
+
+/// The failure class of a run whose workspace cleanup did not release: no
+/// node works, nothing is committed and nothing is pushed.
+pub const CLEANUP_BLOCKED_CLASS: &str = "cleanup_blocked";
+
+/// The workspace one decision is about.
+pub struct Workspace<'a> {
+    pub workspaces: &'a RunWorkspaces,
+    pub site:       &'a Site,
+    /// Temporary outputs the run declares beside the known paths.
+    pub declared:   &'a [String],
+    /// Whether the workspace's `git` is Fabro's to ask: it is not in a
+    /// sandbox with no repository of the run, whose image may lack `git`.
+    pub git:        bool,
+}
+
+/// Decide about every candidate of the workspace, changing nothing. A
+/// failed check is an unclear entry, never a released workspace.
+pub async fn inspect(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
+    let mut entries = Vec::new();
+    for (path, found) in inventory::inventory(workspace.site, workspace.declared).await {
+        let reason = match found {
+            Ok(Found::File(_)) => CleanupReason::NoProvenance,
+            Ok(Found::Unsafe) => CleanupReason::UnsafePath,
+            Ok(Found::Missing) => continue,
+            Err(_) => CleanupReason::CheckFailed,
+        };
+        entries.push(unclear(&path, reason));
+    }
+    if workspace.git {
+        match workspace.workspaces.changed_paths(workspace.site).await {
+            Ok(changed) => {
+                for path in changed {
+                    if !entries.iter().any(|entry| entry.path == safe(&path)) {
+                        entries.push(unclear(&path, CleanupReason::UncommittedChanges));
+                    }
+                }
+            }
+            Err(_) => entries.push(unclear(".", CleanupReason::CheckFailed)),
+        }
+    }
+    entries
+}
+
+/// A path as records and logs may name it: nothing secret-like in it.
+#[must_use]
+pub fn safe(path: &str) -> String {
+    fabro_redact::redact_string(path)
+}
+
+fn unclear(path: &str, reason: CleanupReason) -> CleanupEntry {
+    CleanupEntry {
+        path: safe(path),
+        category: CleanupCategory::Unclear,
+        source_run: None,
+        reason,
+    }
+}
+
+/// The one-line message of a blocked run: the files and the next step.
+#[must_use]
+pub fn blocked_message(entries: &[CleanupEntry]) -> String {
+    let files: Vec<String> = entries
+        .iter()
+        .filter(|entry| entry.category == CleanupCategory::Unclear)
+        .map(|entry| format!("{} ({})", entry.path, entry.reason))
+        .collect();
+    format!(
+        "workspace cleanup blocked the run: {}. Commit, move or remove these files, then start \
+         the run again",
+        files.join(", ")
+    )
+}

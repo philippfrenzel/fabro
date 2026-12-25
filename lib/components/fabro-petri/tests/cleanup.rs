@@ -1,0 +1,358 @@
+//! The mandatory workspace cleanup, over whole runs through `engine::run`
+//! with the memory store and in-memory platform records, on the host and
+//! through the scope's environment.
+
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the tests build repositories and read their history with git"
+)]
+
+use std::collections::BTreeMap;
+use std::env;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use fabro_petri::admission::AdmittedGraphs;
+use fabro_petri::artifacts::StoreArtifactWriter;
+use fabro_petri::blobs::Blobs;
+use fabro_petri::check::{self, Bundle, CheckRequest, Launch};
+use fabro_petri::checkpoint::{RunGitSettings, Site};
+use fabro_petri::controls::RunControls;
+use fabro_petri::engine::{self, Execution, RunRequest, RunStatus};
+use fabro_petri::hooks::{HooksSpec, Publication, RunPublisher};
+use fabro_petri::platform_records::{PlatformRecordError, PlatformRecords};
+use fabro_petri::providers::SandboxProviderConfig;
+use fabro_petri::runtime::RuntimeSpec;
+use fabro_petri::source::{RunSource, SourceRevision};
+use fabro_petri::test_support::{MemoryBlobs, MemoryPlatformRecords};
+use fabro_store::platform_records::{
+    CleanupCategory, CleanupOutcome, CleanupReason, WorkspaceCleanupRecord,
+};
+use fabro_store::{
+    ArtifactStore, PlatformRecord, PlatformRecordKind, StagePosition, StoredPlatformRecord,
+};
+use fabro_types::settings::run::{EnvironmentNetworkSettings, EnvironmentResourcesSettings};
+use fabro_types::{RunId, SandboxProviderKind};
+use object_store::memory::InMemory;
+use petri_store::MemoryRunStore;
+use tokio::process::Command;
+use tokio_util::sync::CancellationToken;
+
+mod support;
+
+const SETTINGS: &str = "_version = 1\n\n[workflow]\ngraph = \"workflow.fabro\"\n";
+
+/// A command-only graph with no cleanup node.
+fn workflow(stages: &str, edges: &str) -> String {
+    format!(
+        "digraph Cleanup {{\n  graph [goal=\"Check the cleanup\", default_max_retries=0]\n  start \
+         [shape=Mdiamond]\n  exit [shape=Msquare]\n{stages}\n{edges}\n}}\n"
+    )
+}
+
+/// One node that leaves a marker, so a test sees whether any node worked.
+fn marker_workflow() -> String {
+    workflow(
+        "  work [shape=parallelogram, script=\"echo ran > marker.txt\"]\n  fix \
+         [shape=parallelogram, script=\"echo fix > fix.txt\"]",
+        "  start -> work -> exit\n  work -> fix [condition=\"outcome=failed\"]\n  fix -> exit",
+    )
+}
+
+fn admit(workflow: &str, settings: &str) -> AdmittedGraphs {
+    let admitted = check::check(&CheckRequest {
+        bundle:             Bundle {
+            files:        BTreeMap::from([
+                ("workflow.fabro".to_string(), workflow.to_string()),
+                ("workflow.toml".to_string(), settings.to_string()),
+            ]),
+            entrypoint:   "workflow.fabro".to_string(),
+            project_toml: None,
+        },
+        inputs:             BTreeMap::new(),
+        vars:               BTreeMap::new(),
+        launch:             Launch::default(),
+        runtime:            RuntimeSpec::default(),
+        unbound_is_warning: false,
+    })
+    .expect("the bundle is admitted");
+    AdmittedGraphs {
+        graph:    admitted.graph,
+        children: admitted.children,
+    }
+}
+
+async fn git(path: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(path)
+        .output()
+        .await
+        .expect("git runs");
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// A bare repository whose `main` holds `files`.
+async fn upstream(root: &Path, files: &[(&str, &str)]) -> PathBuf {
+    let work = root.join("upstream-work");
+    let bare = root.join("upstream.git");
+    std::fs::create_dir_all(&work).expect("the work tree");
+    git(&work, &["init", "-q", "-b", "main"]).await;
+    for (path, content) in files {
+        let path = work.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("the directory");
+        std::fs::write(path, content).expect("the file");
+    }
+    git(&work, &["add", "-A"]).await;
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "initial"]).await;
+    git(root, &[
+        "clone",
+        "-q",
+        "--bare",
+        &work.to_string_lossy(),
+        &bare.to_string_lossy(),
+    ])
+    .await;
+    bare
+}
+
+fn source(origin: &Path) -> RunSource {
+    RunSource {
+        origin:      format!("file://{}", origin.display()),
+        revision:    SourceRevision::Branch("main".to_string()),
+        branch:      "main".to_string(),
+        depth:       None,
+        credentials: None,
+    }
+}
+
+#[derive(Default)]
+struct RecordingPublisher {
+    pushed: Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl RunPublisher for RecordingPublisher {
+    async fn push(&self, _site: &Site, _branch: &str, sha: &str) -> Result<(), String> {
+        self.pushed.lock().expect("locks").push(sha.to_string());
+        Ok(())
+    }
+
+    async fn publish(&self, publication: &Publication) -> Result<(), String> {
+        self.pushed
+            .lock()
+            .expect("locks")
+            .push(publication.head_sha.clone());
+        Ok(())
+    }
+}
+
+/// Refuses the cleanup record.
+struct RejectCleanup(Arc<MemoryPlatformRecords>);
+
+#[async_trait::async_trait]
+impl PlatformRecords for RejectCleanup {
+    async fn append(
+        &self,
+        run_id: &RunId,
+        record: &PlatformRecord,
+        position: Option<StagePosition>,
+    ) -> Result<StoredPlatformRecord, PlatformRecordError> {
+        if record.kind() == PlatformRecordKind::WorkspaceCleanup {
+            return Err(PlatformRecordError::Api(anyhow::anyhow!("unavailable")));
+        }
+        self.0.append(run_id, record, position).await
+    }
+
+    async fn read_kind(
+        &self,
+        run_id: &RunId,
+        kind: PlatformRecordKind,
+    ) -> Result<Vec<StoredPlatformRecord>, PlatformRecordError> {
+        self.0.read_kind(run_id, kind).await
+    }
+}
+
+struct Harness {
+    run_id:    RunId,
+    root:      tempfile::TempDir,
+    store:     Arc<MemoryRunStore>,
+    records:   Arc<MemoryPlatformRecords>,
+    publisher: Arc<RecordingPublisher>,
+    source:    Option<RunSource>,
+    sandboxed: bool,
+    reject:    bool,
+}
+
+impl Harness {
+    fn new(sandboxed: bool) -> Self {
+        Self {
+            run_id: RunId::new(),
+            root: tempfile::tempdir().expect("a temp dir"),
+            store: Arc::new(MemoryRunStore::new()),
+            records: Arc::new(MemoryPlatformRecords::new()),
+            publisher: Arc::default(),
+            source: None,
+            sandboxed,
+            reject: false,
+        }
+    }
+
+    async fn with_upstream(sandboxed: bool, files: &[(&str, &str)]) -> Self {
+        let mut harness = Self::new(sandboxed);
+        let origin = upstream(harness.root.path(), files).await;
+        harness.source = Some(source(&origin));
+        harness
+    }
+
+    fn workspace(&self) -> PathBuf {
+        self.root
+            .path()
+            .join("run/scopes/invocation-0-scope-0/work")
+    }
+
+    fn read(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(self.workspace().join(path)).ok()
+    }
+
+    async fn run(&self, workflow: &str, settings: &str) -> engine::RunOutcome {
+        let interviewer = support::no_questions(Arc::new(support::Silent));
+        let records: Arc<dyn PlatformRecords> = if self.reject {
+            Arc::new(RejectCleanup(Arc::clone(&self.records)))
+        } else {
+            self.records.clone()
+        };
+        let hooks = HooksSpec {
+            records,
+            git: RunGitSettings {
+                host_workspaces: !self.sandboxed,
+                ..RunGitSettings::default()
+            },
+            artifacts: Vec::new(),
+            test_gates: None,
+            artifact_writer: Arc::new(StoreArtifactWriter::new(ArtifactStore::new(
+                Arc::new(InMemory::new()),
+                "cleanup-test",
+            ))),
+            source: self.source.clone(),
+            // A run with no repository has nothing to publish.
+            publisher: self
+                .source
+                .as_ref()
+                .map(|_| Arc::clone(&self.publisher) as Arc<dyn RunPublisher>),
+        };
+        engine::run(RunRequest {
+            run_id:      self.run_id.to_string(),
+            run_dir:     self.root.path().join("run"),
+            execution:   Execution::Start(admit(workflow, settings)),
+            store:       Arc::clone(&self.store) as Arc<dyn petri_store::RunStore>,
+            runtime:     RuntimeSpec {
+                sandbox: SandboxProviderConfig::from_lookup(None, |name| env::var(name).ok()),
+                ..RuntimeSpec::default()
+            },
+            provider:    SandboxProviderKind::LOCAL,
+            resources:   EnvironmentResourcesSettings::default(),
+            network:     EnvironmentNetworkSettings::default(),
+            cancel:      CancellationToken::new(),
+            controls:    RunControls::new(),
+            observers:   vec![interviewer.observer()],
+            interviewer: Arc::new(interviewer),
+            secrets:     None,
+            blobs:       Some(Arc::new(MemoryBlobs::new()) as Arc<dyn Blobs>),
+            hooks:       Some(hooks),
+        })
+        .await
+        .expect("the run executes")
+    }
+
+    fn decisions(&self) -> Vec<WorkspaceCleanupRecord> {
+        self.records
+            .records(&self.run_id)
+            .into_iter()
+            .filter_map(|stored| match stored.record {
+                PlatformRecord::WorkspaceCleanup(record) => Some(record),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn kinds(&self) -> Vec<PlatformRecordKind> {
+        self.records
+            .records(&self.run_id)
+            .iter()
+            .map(|stored| stored.record.kind())
+            .collect()
+    }
+}
+
+/// The record comes before anything a node leaves behind, for an empty
+/// target and a repository with nothing to decide, on both sites.
+#[tokio::test]
+async fn a_custom_graph_shows_the_decision_before_its_first_node() {
+    for sandboxed in [false, true] {
+        for harness in [
+            Harness::new(sandboxed),
+            Harness::with_upstream(sandboxed, &[("tasks/notes.md", "keep")]).await,
+        ] {
+            let outcome = harness.run(&marker_workflow(), SETTINGS).await;
+
+            assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+            let decisions = harness.decisions();
+            assert_eq!(decisions.len(), 1, "{decisions:?}");
+            assert_eq!(decisions[0].outcome, CleanupOutcome::Cleared);
+            assert_eq!(decisions[0].entries, Vec::new());
+            assert_eq!(
+                harness.kinds().first(),
+                Some(&PlatformRecordKind::WorkspaceCleanup),
+                "sandboxed={sandboxed}"
+            );
+        }
+    }
+}
+
+/// A known path nobody is known to have produced blocks: no node, no commit,
+/// no push, the file as it was, whatever the graph's failure edges say.
+#[tokio::test]
+async fn a_known_path_without_provenance_blocks_the_run() {
+    for sandboxed in [false, true] {
+        let harness = Harness::with_upstream(sandboxed, &[("tasks/plan.md", "old plan\n")]).await;
+
+        let outcome = harness.run(&marker_workflow(), SETTINGS).await;
+
+        assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
+        let failure = outcome.failure.expect("a reason");
+        assert!(failure.contains("tasks/plan.md"), "{failure}");
+        assert_eq!(harness.read("marker.txt"), None, "sandboxed={sandboxed}");
+        assert_eq!(harness.read("fix.txt"), None);
+        assert_eq!(harness.read("tasks/plan.md").as_deref(), Some("old plan\n"));
+        assert_eq!(
+            git(&harness.workspace(), &["rev-list", "--count", "HEAD"]).await,
+            "1",
+            "no commit was added"
+        );
+        assert_eq!(
+            git(&harness.workspace(), &["status", "--porcelain"]).await,
+            ""
+        );
+        assert!(harness.publisher.pushed.lock().expect("locks").is_empty());
+        let decisions = harness.decisions();
+        assert_eq!(decisions[0].outcome, CleanupOutcome::Blocked);
+        assert_eq!(decisions[0].entries[0].category, CleanupCategory::Unclear);
+        assert_eq!(decisions[0].entries[0].reason, CleanupReason::NoProvenance);
+        assert!(!harness.kinds().contains(&PlatformRecordKind::Checkpoint));
+    }
+}
+
+#[tokio::test]
+async fn no_node_starts_when_the_decision_cannot_be_stored() {
+    let mut harness = Harness::new(false);
+    harness.reject = true;
+
+    let outcome = harness.run(&marker_workflow(), SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
+    assert_eq!(harness.read("marker.txt"), None);
+    assert!(harness.publisher.pushed.lock().expect("locks").is_empty());
+}

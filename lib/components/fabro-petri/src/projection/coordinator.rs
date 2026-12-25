@@ -243,7 +243,11 @@ pub(crate) fn finished_status(
         "success" => RunStatus::Succeeded {
             reason: SuccessReason::Completed,
         },
-        "cancelled" if !finalization_failure.is_some_and(super::is_checkpoint_failure) => {
+        "cancelled"
+            if !finalization_failure.is_some_and(|failure| {
+                super::is_checkpoint_failure(failure) || super::is_cleanup_failure(failure)
+            }) =>
+        {
             RunStatus::Failed {
                 reason: FailureReason::Cancelled,
             }

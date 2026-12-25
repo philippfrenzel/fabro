@@ -2538,6 +2538,7 @@ dependencies = [
  "fabro-llm",
  "fabro-macros",
  "fabro-petri",
+ "fabro-redact",
  "fabro-static",
  "fabro-store",
  "fabro-test",

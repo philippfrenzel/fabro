@@ -20,11 +20,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo nextest run -p fabro-store -p fabro-cli -- cleanup`; `cd apps/fabro-web && bun run test && bun run typecheck`
   - Dateien: `lib/components/fabro-store/src/platform_records.rs`, `lib/components/fabro-petri/src/projection/platform.rs`, `lib/apps/fabro-cli/src/commands/run/petri_stream.rs`, `apps/fabro-web/app/lib/petri-stream.test.ts`, `docs/public/api-reference/fabro-api.yaml`
 
-- [ ] **Aufgabe 3: Git- und leere Ziele vor dem ersten Knoten prüfen** (M, abhängig von: 2)
+- [x] **Aufgabe 3: Git- und leere Ziele vor dem ersten Knoten prüfen** (M, abhängig von: 2)
   - Akzeptanz:
-    - [ ] Ein eigener Graph ohne Cleanup-Knoten zeigt den Record vor dem ersten Knoten, auch bei leerem Ziel und leerem Inventar.
-    - [ ] Ein bekannter Pfad ohne Herkunft blockiert mit `cleanup_blocked`: Marker des ersten Knotens fehlt, Datei bytegleich, kein Commit, kein Push, auch bei Fehlerkanten im Graphen.
-    - [ ] Lässt sich der Record nicht speichern, startet kein Knoten.
+    - [x] Ein eigener Graph ohne Cleanup-Knoten zeigt den Record vor dem ersten Knoten, auch bei leerem Ziel und leerem Inventar.
+    - [x] Ein bekannter Pfad ohne Herkunft blockiert mit `cleanup_blocked`: Marker des ersten Knotens fehlt, Datei bytegleich, kein Commit, kein Push, auch bei Fehlerkanten im Graphen.
+    - [x] Lässt sich der Record nicht speichern, startet kein Knoten.
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup`; danach `--test hooks` und `--test resume`
   - Dateien: `lib/components/fabro-petri/src/cleanup/{mod,inventory}.rs`, `src/hooks.rs`, `tests/cleanup.rs`
 

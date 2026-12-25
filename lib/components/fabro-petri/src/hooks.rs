@@ -44,6 +44,9 @@
 //!   surviving workspace, while an explicit fork fetches the source run's
 //!   branch from GitHub. A checkout that fails fails the scope's firings with
 //!   the reason.
+//!   Then the mandatory cleanup ([`crate::cleanup`]): one recorded decision per
+//!   workspace, and a blocked one ends the run with class `cleanup_blocked`
+//!   before any node works, with no commit, no push and no route.
 //! - `scope_released`: forwarded, so the local service runs `sandbox_cleanup`
 //!   with the sandbox in place. Fabro's own end-of-run work (the terminal
 //!   lifecycle event, notifications on it) is the run lifecycle path's, on the
@@ -88,8 +91,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use fabro_store::platform_records::{
-    ArtifactCollectedRecord, CheckpointRecord, GitIdentityRecord, OperationKey, RunBranchRecord,
-    RunDiffRecord, RunNoticeRecord,
+    ArtifactCollectedRecord, CheckpointRecord, CleanupOutcome, GitIdentityRecord, OperationKey,
+    RunBranchRecord, RunDiffRecord, RunNoticeRecord, WorkspaceCleanupRecord,
 };
 use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition};
 use fabro_types::settings::run::RunNamespace;
@@ -116,6 +119,7 @@ use tracing::{debug, info, warn};
 
 use crate::artifacts::{ArtifactWriteError, ArtifactWriter};
 use crate::blobs::Blobs;
+use crate::cleanup::{self, CLEANUP_BLOCKED_CLASS};
 use crate::checkpoint::{
     CHECKPOINT_FAILED_CLASS, CheckpointError, CheckpointKey, EXCLUDE_DIRS, RunGitSettings,
     RunWorkspaces, Site, Snapshot, WorkspaceDiff,
@@ -443,6 +447,16 @@ impl ScopeEnvs {
     }
 }
 
+/// The cleanup decisions of the run's workspaces, as this process knows
+/// them.
+#[derive(Default)]
+struct CleanupGate {
+    /// The workspaces released to the run's nodes.
+    released: Mutex<HashSet<String>>,
+    /// Why cleanup blocked the run, when it did.
+    blocked:  Mutex<Option<String>>,
+}
+
 /// Fabro's `ExecutionHooks`, around the hooks the runtime installed.
 pub struct FabroHooks {
     inner:              Arc<dyn ExecutionHooks>,
@@ -462,6 +476,7 @@ pub struct FabroHooks {
     checkpoints:        CheckpointLedger,
     artifacts:          ArtifactLedger,
     scopes:             ScopeEnvs,
+    cleanup:            CleanupGate,
     /// The checkpoint failure that ended the run, when one did.
     failure:            Mutex<Option<String>>,
     publisher:          Option<Arc<dyn RunPublisher>>,
@@ -531,6 +546,7 @@ impl FabroHooks {
                 size_notices: AsyncMutex::new(()),
             },
             scopes: ScopeEnvs::default(),
+            cleanup: CleanupGate::default(),
             failure: Mutex::default(),
             publisher: spec.publisher,
             resumed,
@@ -566,13 +582,31 @@ impl FabroHooks {
             *failure = Some(message.to_string());
         }
         drop(failure);
+        self.cancel_run();
+    }
+
+    /// Why cleanup blocked the run, when it did.
+    fn cleanup_blocked(&self) -> Option<String> {
+        sync::lock(&self.cleanup.blocked).clone()
+    }
+
+    /// End the run without releasing the workspace: nothing is committed,
+    /// pushed or routed from here on.
+    fn block_run(&self, message: String) -> ScopeAcquiredError {
+        warn!(run_id = %self.run_id, error = %message, "cleanup blocked the run");
+        sync::lock(&self.cleanup.blocked).get_or_insert_with(|| message.clone());
+        self.cancel_run();
+        ScopeAcquiredError::new(message)
+    }
+
+    fn cancel_run(&self) {
         if let Some(handle) = self.handle.get() {
-            info!(run_id = %self.run_id, "cancelling the Petri run after a failed checkpoint");
+            info!(run_id = %self.run_id, "cancelling the Petri run");
             handle.cancel_root_for(CancelReason::Control);
         } else {
             warn!(
                 run_id = %self.run_id,
-                "no coordinator handle is attached; the failed checkpoint cannot cancel the run"
+                "no coordinator handle is attached; the run cannot be cancelled"
             );
         }
     }
@@ -876,6 +910,55 @@ impl FabroHooks {
                 )))
             }
         }
+    }
+
+    /// The mandatory check of a workspace before the first node works in
+    /// it: a recorded decision releases it or ends the run. The decision is
+    /// durable before anything runs.
+    async fn cleanup(&self, workspace: &str, site: &Site) -> Result<(), ScopeAcquiredError> {
+        let serialized = self.scopes.lock_for(workspace);
+        let _held = serialized.lock().await;
+        if let Some(message) = self.cleanup_blocked() {
+            return Err(ScopeAcquiredError::new(message));
+        }
+        if sync::lock(&self.cleanup.released).contains(workspace) {
+            return Ok(());
+        }
+        let entries = cleanup::inspect(&cleanup::Workspace {
+            workspaces: &self.workspaces,
+            site,
+            declared: &[],
+            git: self.checkpoint_enabled,
+        })
+        .await;
+        let record = WorkspaceCleanupRecord::new(workspace.to_string(), entries);
+        let outcome = record.outcome;
+        let message = cleanup::blocked_message(&record.entries);
+        info!(
+            run_id = %self.run_id,
+            workspace,
+            outcome = %outcome,
+            removed = record.removed,
+            kept = record.kept,
+            unclear = record.unclear,
+            "workspace cleanup decided"
+        );
+        if let Err(error) = self
+            .records
+            .append(&self.run_id, &PlatformRecord::WorkspaceCleanup(record), None)
+            .await
+        {
+            let error = HookError::Write {
+                kind:   "workspace cleanup",
+                source: error,
+            };
+            return Err(self.block_run(format!("workspace cleanup: {}", error.render())));
+        }
+        if outcome == CleanupOutcome::Blocked {
+            return Err(self.block_run(message));
+        }
+        sync::lock(&self.cleanup.released).insert(workspace.to_string());
+        Ok(())
     }
 
     /// Reset a surviving workspace to its recorded checkpoint. An explicit
@@ -1605,6 +1688,13 @@ impl ExecutionHooks for FabroHooks {
         let original = request.outcome.status.clone();
         let origin = request.origin;
         let mut prepared = self.inner.prepare_result(context, request).await?;
+        if let Some(message) = self.cleanup_blocked() {
+            prepared.adjustment.status = Some(Status::Failure(
+                FailureInfo::new(message.clone()).with_class(CLEANUP_BLOCKED_CLASS),
+            ));
+            prepared.adjustment.reason = Some(message);
+            return Ok(prepared);
+        }
         let effective = prepared.adjustment.status.clone().unwrap_or(original);
         if matches!(effective, Status::Cancelled) {
             return Ok(prepared);
@@ -1645,6 +1735,11 @@ impl ExecutionHooks for FabroHooks {
         context: &HookContext,
         transition: Transition,
     ) -> Result<TransitionReport, TransitionError> {
+        if self.cleanup_blocked().is_some() {
+            return Err(TransitionError::new(
+                "workspace cleanup blocked the run; no route is taken",
+            ));
+        }
         if is_checkpoint_failure(&transition.outcome.status) {
             return Err(TransitionError::new(
                 "the stage's checkpoint commit failed; no route is taken",
@@ -1716,6 +1811,9 @@ impl ExecutionHooks for FabroHooks {
             warn!(run_id = %self.run_id, error = %message, "the run's diff was not recorded");
             message
         });
+        if let Some(message) = self.cleanup_blocked() {
+            return Err(projection::cleanup_failure(message));
+        }
         // A failed checkpoint fails the run whatever its execution status,
         // and its work is never published.
         if let Some(message) = self.checkpoint_failure() {
@@ -1801,7 +1899,8 @@ impl ExecutionHooks for FabroHooks {
                 .await
                 .map_err(|error| ScopeAcquiredError::new(error.render()))?;
         }
-        self.check_out_source(&workspace, &site).await
+        self.check_out_source(&workspace, &site).await?;
+        self.cleanup(&workspace, &site).await
     }
 }
 

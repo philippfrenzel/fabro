@@ -794,6 +794,61 @@ impl RunWorkspaces {
             .await
     }
 
+    /// The paths with uncommitted changes, untracked ones included and the
+    /// excluded caches left out. Empty where there is no repository.
+    pub(crate) async fn changed_paths(
+        &self,
+        site: &Site,
+    ) -> Result<Vec<String>, CheckpointError> {
+        if let Site::Host(path) = site
+            && !fs::try_exists(path).await.unwrap_or(false)
+        {
+            return Ok(Vec::new());
+        }
+        if self
+            .git_status(site, "rev-parse", &["rev-parse", "--git-dir"])
+            .await?
+            .is_none()
+        {
+            return Ok(Vec::new());
+        }
+        let mut args: Vec<String> = [
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+            "--",
+            ".",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        args.extend(
+            EXCLUDE_DIRS
+                .iter()
+                .map(|dir| format!(":(glob,exclude)**/{dir}/**")),
+        );
+        args.extend(
+            self.exclude_globs
+                .iter()
+                .map(|glob| format!(":(glob,exclude){glob}")),
+        );
+        let output = self.run(site, "status", &args).await?;
+        if !output.success {
+            return Err(CheckpointError::Command {
+                action: "status".to_string(),
+                status: "non-zero exit".to_string(),
+                detail: detail(&output.stderr),
+            });
+        }
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .split('\0')
+            .filter_map(|entry| entry.get(3..))
+            .map(str::to_owned)
+            .collect())
+    }
+
     async fn is_clean(&self, site: &Site) -> Result<bool, CheckpointError> {
         let status = self.git(site, "status", &["status", "--porcelain"]).await?;
         Ok(status.trim().is_empty())
