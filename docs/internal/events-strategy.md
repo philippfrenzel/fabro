@@ -56,6 +56,14 @@ To record such a fact:
 Do not add a platform record that restates a Petri record. The projection
 already carries what the engine knows; read it there.
 
+Two kinds carry the workspace cleanup. `workspace.cleanup` is written once per
+workspace and is the durable release: it is appended before any node works, a
+failed append blocks the run, and a resume or fork takes it up again instead of
+checking anew. `planning.output` is appended after the content is in artifact
+storage, so every record names a retrievable version. Both hold relative
+paths and fingerprints, never contents; the cleanup entries redact
+secret-like path parts.
+
 ## Reading the stream
 
 Servers and workers hold the stream through the projector: `stream_after`

@@ -538,6 +538,7 @@ include = ["test-results/**", "playwright-report/**", "**/*.trace.zip"]
 | Field | Description |
 |---|---|
 | `include` | Workspace-relative glob patterns for regular files to collect as assets after each stage. |
+| `temporary` | Exact files that hold one run's handover. See below. |
 
 Artifact collection is opt-in — when no `[run.artifacts]` section is present, no file scanning occurs.
 
@@ -551,6 +552,15 @@ Artifact globs use `/` as the separator and have the same semantics in every san
 - Absolute patterns and patterns containing a `..` segment are invalid.
 
 For example, `.ai/reports/*.md` matches direct Markdown children of `.ai/reports`, while `.ai/reports/**/*.md` also matches nested reports. `*.trace.zip` matches only the working-directory root; use `**/*.trace.zip` to match at any depth. To collect date-named implementation plans, use `.ai/plans/????-??-??-*.md`.
+
+`temporary` declares files that hold one run's handover, beside the [known handover paths](/execution/checkpoints#workspace-cleanup):
+
+```toml title="run.toml"
+[run.artifacts]
+temporary = ["notes/handover.md"]
+```
+
+Each entry is one exact file, relative to the workspace. Globs, variables, absolute paths, `..`, and lasting project files (specs, ADR directories, `.fabro/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`) are rejected. A later run hides a declared file only when a finished run is recorded as having written its exact content.
 
 Each collection reflects the post-stage workspace state rather than filesystem modification timestamps. A path with unchanged content is recorded only once per run; if its content changes, Fabro captures the new version.
 

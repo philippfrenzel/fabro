@@ -109,10 +109,10 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo build -p fabro-cli && FABRO="$PWD/target/debug/fabro" bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills`
   - Dateien: `.fabro/workflows/agent-skills/workflow.fabro`, `prompts/{docs,plan}.md`, `.fabro/workflows/check-triage-routing.sh`
 
-- [ ] **Aufgabe 11: Verhalten und Behebung dokumentieren** (S, abhängig von: 10)
+- [x] **Aufgabe 11: Verhalten und Behebung dokumentieren** (S, abhängig von: 10)
   - Akzeptanz:
-    - [ ] Beschrieben sind Zeitpunkt, Herkunftsregel, bekannte Pfade, `temporary`, Dirty-Check und die Grenzen aus der Risikotabelle.
-    - [ ] Eine Anleitung führt von der Blockade zum erneuten Start, auch für Repositories mit alten `tasks/*.md`.
+    - [x] Beschrieben sind Zeitpunkt, Herkunftsregel, bekannte Pfade, `temporary`, Dirty-Check und die Grenzen aus der Risikotabelle.
+    - [x] Eine Anleitung führt von der Blockade zum erneuten Start, auch für Repositories mit alten `tasks/*.md`.
   - Prüfung: Beispiele mit `fabro validate` prüfen, interne Links kontrollieren
   - Dateien: `docs/public/execution/{run-configuration,checkpoints,failures,observability}.mdx`, `docs/internal/events-strategy.md`
 

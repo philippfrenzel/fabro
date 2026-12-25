@@ -107,6 +107,8 @@ Common categories include:
 
 `agent.message` is the canonical post-response event for agent turns. When context-window data is available, it appears on the message payload as `context_window`; there is no separate context-window snapshot event to consume.
 
+A run's history also holds its [workspace cleanup](/execution/checkpoints#workspace-cleanup): a `workspace.cleanup` record per workspace, before the first node, with the outcome and the files removed, kept and unclear, and a `planning.output` record for each handover file version the run writes. Neither holds file contents.
+
 ## Sub-agent visibility
 
 Sub-agent activity now appears as normal agent events with session linkage:

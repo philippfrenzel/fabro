@@ -81,6 +81,42 @@ Ordinary resume requires the original workspace to survive. Git-backed workspace
 
 A GitHub-backed fork or rewind fetches the source run's published branch inside a fresh workspace and checks out the selected checkpoint. This requires run-branch pushes to be enabled and the commit to be available on origin. Select a checkpoint with remaining work: the final terminal checkpoint is refused because no stage remains to acquire a workspace. A retry starts the workflow from the beginning using its saved specification, without requiring the previous workspace or any Git checkpoint.
 
+## Workspace cleanup
+
+Before the first node works in a workspace, Fabro checks it for handover files an earlier run left behind, so a run never mistakes an old plan or TODO list for its own. The check is mandatory and needs no node in your workflow. It runs after the checkout or restore of every new workspace, including child workflow workspaces. For a local folder target it runs once the `start` stage has cloned the folder.
+
+The known handover paths are:
+
+- `tasks/plan.md`, `tasks/todo.md`, `tasks/questions.md`, `tasks/answers.md`, `tasks/triage.md`, `tasks/verify.md`, `tasks/review.md`, `tasks/fix-rounds.md`, `tasks/adr.md`, `tasks/docs.md`, `tasks/pr-body.md`
+- `tasks/ship/security-auditor.md`, `tasks/ship/test-engineer.md`
+- the files a workflow declares in [`[run.artifacts] temporary`](/execution/run-configuration#run-artifacts)
+
+A file at one of these paths is stale only when a finished run of the same project wrote exactly that content at that path, and the saved version is still in artifact storage. Fabro records each version a run writes. A file name, an age or an issue number proves nothing, and files already present when a run starts are never counted as that run's own.
+
+A stale file is hidden from the working tree without a deletion in the project's history. A versioned file gets Git's `skip-worktree` flag, and the workspace runs in sparse-checkout mode with every path included, so every checkpoint still carries the file.
+
+Anything else blocks the run before any node works, commits or pushes:
+
+- a file of unknown origin, or with content changed since a run wrote it
+- a file whose producing run is still running or paused
+- uncommitted changes, even unrelated ones (for a local folder target, those of the folder, which Fabro only reads)
+- a symlink or directory at a handover path
+- a project that uses sparse checkout itself
+- a check, a removal or the decision record that failed
+
+Nothing is removed while any file is unclear. Specs, ADR directories, `CLAUDE.md`, `AGENTS.md`, `.fabro/` and `.claude/` are never candidates.
+
+A resumed run keeps its recorded decision and its own planning files. A fork keeps the planning of the selected checkpoint. A retry is a new run and is checked again. Runs started before this check existed resume without it.
+
+Limits:
+
+- `[[run.hooks]]` that run when the sandbox becomes ready run before the check and can read old files.
+- A `git checkout` or `git reset` inside a node can bring a hidden file back until the next node starts.
+- A node that writes a file with exactly the content that was hidden at that path sees it hidden again before the next node.
+- Files over 10 MB, and files whose producing run was deleted, cannot be proven stale and block.
+
+See [recovering from a blocked cleanup](/execution/failures#blocked-workspace-cleanup).
+
 ## Resuming a run
 
 Resume an interrupted run from its durable checkpoint:
