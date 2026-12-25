@@ -151,8 +151,9 @@ async fn set_skip_worktree(
         .map(drop)
 }
 
-/// The repository's effective setting of `key`, lower-case. Read from the
-/// whole list, so that an unset key and a failed read are told apart.
+/// The repository's effective setting of `key` as written, `None` also for a
+/// key with no value. Read from the whole list, so that an unset key and a
+/// failed read are told apart.
 async fn config_value(
     workspaces: &RunWorkspaces,
     site: &Site,
@@ -194,9 +195,19 @@ async fn require_reappearing_files(
 /// Turn sparse-checkout mode on with every path included. Refuses, changing
 /// nothing, when the mode is on and Fabro did not turn it on.
 async fn enter_sparse_mode(workspaces: &RunWorkspaces, site: &Site) -> Result<(), IsolationError> {
-    let enabled = config_value(workspaces, site, "core.sparseCheckout").await?;
+    // Git itself reads the setting, since it has many forms of true. The
+    // default tells an unset key from a failed read.
+    let enabled = workspaces
+        .git(site, "config", &[
+            "config",
+            "--type=bool",
+            "--default=false",
+            "--get",
+            "core.sparseCheckout",
+        ])
+        .await?;
     let ours = config_value(workspaces, site, MARKER).await?;
-    if enabled.is_some_and(|value| value.eq_ignore_ascii_case("true")) && ours.is_none() {
+    if enabled == "true" && ours.is_none() {
         return Err(IsolationError::SparseCheckoutInUse);
     }
     let patterns = workspaces
@@ -419,21 +430,49 @@ mod tests {
         assert_eq!(git(&fixture.path, &["status", "--porcelain"]).await, "");
     }
 
+    /// Every form Git reads as true counts, a key with no value too.
     #[tokio::test]
     async fn a_project_with_its_own_sparse_checkout_is_left_alone() {
-        let fixture = fixture().await;
-        git(&fixture.path, &["config", "core.sparseCheckout", "true"]).await;
+        for setting in [
+            "sparseCheckout = true",
+            "sparseCheckout = 1",
+            "sparseCheckout = yes",
+            "sparseCheckout = On",
+            "sparseCheckout",
+        ] {
+            let fixture = fixture().await;
+            let config = fixture.path.join(".git/config");
+            let before = fs::read_to_string(&config).await.expect("the config");
+            fs::write(&config, format!("{before}[core]\n\t{setting}\n"))
+                .await
+                .expect("the setting");
 
-        let result = hide(&fixture.workspaces, &fixture.site, &old_plan()).await;
+            let result = hide(&fixture.workspaces, &fixture.site, &old_plan()).await;
 
-        assert!(
-            matches!(result, Err(IsolationError::SparseCheckoutInUse)),
-            "{result:?}"
-        );
-        assert!(fixture.path.join("tasks/plan.md").exists());
-        assert_eq!(
-            git(&fixture.path, &["ls-files", "-v", "tasks/plan.md"]).await,
-            "H tasks/plan.md"
-        );
+            assert!(
+                matches!(result, Err(IsolationError::SparseCheckoutInUse)),
+                "{setting}: {result:?}"
+            );
+            assert!(fixture.path.join("tasks/plan.md").exists(), "{setting}");
+            assert_eq!(
+                git(&fixture.path, &["ls-files", "-v", "tasks/plan.md"]).await,
+                "H tasks/plan.md",
+                "{setting}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_sparse_checkout_turned_off_does_not_stop_the_hiding() {
+        for value in ["false", "0", "no", "off"] {
+            let fixture = fixture().await;
+            git(&fixture.path, &["config", "core.sparseCheckout", value]).await;
+
+            hide(&fixture.workspaces, &fixture.site, &old_plan())
+                .await
+                .expect(value);
+
+            assert!(!fixture.path.join("tasks/plan.md").exists(), "{value}");
+        }
     }
 }
