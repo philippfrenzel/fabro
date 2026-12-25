@@ -35,7 +35,8 @@ pub struct Workspace<'a> {
 pub struct Classification {
     /// The unclear entries, then the stale ones as kept.
     pub entries: Vec<CleanupEntry>,
-    /// The files proven stale, removable once no entry is unclear.
+    /// The files proven stale, removable once no entry is unclear: real path
+    /// and fingerprint, one per stale entry and in the same order.
     pub stale:   Vec<(String, BlobHash)>,
 }
 

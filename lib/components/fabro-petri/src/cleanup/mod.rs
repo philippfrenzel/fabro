@@ -68,13 +68,13 @@ pub async fn decide(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
             "stale files could not be hidden"
         );
         // What did leave the tree before the failure is recorded as gone.
-        for entry in &mut decision.entries {
-            if entry.reason == CleanupReason::Stale
-                && matches!(
-                    files::probe(workspace.site, &entry.path).await,
-                    Ok(Found::Missing)
-                )
-            {
+        // The entry's own path may be redacted, so the real one is probed.
+        let stale_entries = decision
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.reason == CleanupReason::Stale);
+        for (entry, (path, _)) in stale_entries.zip(&decision.stale) {
+            if matches!(files::probe(workspace.site, path).await, Ok(Found::Missing)) {
                 entry.category = CleanupCategory::Removed;
             }
         }
@@ -226,13 +226,21 @@ mod tests {
         }
 
         async fn decide(&self, provenance: &Finished) -> Vec<CleanupEntry> {
+            self.decide_declaring(provenance, &[]).await
+        }
+
+        async fn decide_declaring(
+            &self,
+            provenance: &Finished,
+            declared: &[String],
+        ) -> Vec<CleanupEntry> {
             decide(&Workspace {
-                run_id:     RunId::new(),
+                run_id: RunId::new(),
                 workspaces: &self.workspaces,
-                site:       &self.site,
-                declared:   &[],
-                git:        true,
-                folder:     None,
+                site: &self.site,
+                declared,
+                git: true,
+                folder: None,
                 provenance: Some(provenance),
             })
             .await
@@ -447,5 +455,34 @@ mod tests {
                     && entry.category != CleanupCategory::Removed),
             "{entries:?}"
         );
+    }
+
+    /// The record names a secret-like path redacted, but what happened to the
+    /// file is read off the real one.
+    #[tokio::test]
+    async fn a_failed_removal_is_not_recorded_as_done_for_a_redacted_path() {
+        let path = "notes/ghp_R7kQ2mXv9TnB4cLpW8sZyH3dFgJ6aE1uVo5i.md";
+        let fixture = Fixture::new().await;
+        std::fs::create_dir(fixture.path.join("notes")).expect("a directory");
+        std::fs::write(fixture.path.join(path), "old notes\n").expect("the notes");
+        git(&fixture.path, &["add", "."]).await;
+        git(&fixture.path, &["commit", "-q", "-m", "notes"]).await;
+        git(&fixture.path, &["config", "core.sparseCheckout", "true"]).await;
+
+        let entries = fixture
+            .decide_declaring(&Finished::default(), &[path.to_string()])
+            .await;
+
+        assert_eq!(fixture.read(path).as_deref(), Some("old notes\n"));
+        assert_eq!(categories(&entries), [
+            (
+                safe(path).as_str(),
+                CleanupCategory::Kept,
+                CleanupReason::Stale
+            ),
+            ("tasks/plan.md", CleanupCategory::Kept, CleanupReason::Stale),
+            ("tasks/todo.md", CleanupCategory::Kept, CleanupReason::Stale),
+            (".", CleanupCategory::Unclear, CleanupReason::SparseCheckout),
+        ]);
     }
 }
