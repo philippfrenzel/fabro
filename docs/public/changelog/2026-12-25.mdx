@@ -1,0 +1,38 @@
+---
+title: "Runs no longer pick up an earlier run's plan"
+date: "2026-12-25"
+---
+
+## Workspace cleanup before every run
+
+A run that started on a branch with an earlier run's `tasks/plan.md` or `tasks/todo.md` could read that plan as its own. Fabro now checks every new workspace before the first node works in it, and hides the handover files a finished run of the same project left behind. The files stay in the project's Git history, and the saved versions stay with the artifacts of the run that wrote them. The check needs no node in your workflow.
+
+If your workflow hands work over in files of its own, declare them:
+
+```toml title="run.toml"
+[run.artifacts]
+temporary = ["notes/handover.md"]
+```
+
+See [Workspace cleanup](/execution/checkpoints#workspace-cleanup) for the known paths, the rules and the limits.
+
+<Warning>
+**Breaking: a new run is refused when its workspace is unclear.** A run now fails with class `cleanup_blocked`, before any node works, commits or pushes, when it finds:
+
+- a handover file that no finished run of the project is recorded as having written with exactly that content
+- uncommitted changes, even unrelated ones, including those in the local folder the run starts from
+
+Handover files committed before this release have no recorded origin, so the first run on such a branch is blocked. To migrate:
+
+1. Move anything worth keeping into your documentation.
+2. Remove the files from the branch, for example `git rm tasks/plan.md tasks/todo.md`, then commit and push.
+3. Start the run again.
+
+Runs started before the upgrade resume without the check. See [Blocked workspace cleanup](/execution/failures#blocked-workspace-cleanup) for each reason and what to do.
+</Warning>
+
+## More
+
+<Accordion title="API">
+- The run event stream carries two new record kinds: `workspace.cleanup`, the decision for each workspace, and `planning.output`, one per handover file version a run writes
+</Accordion>

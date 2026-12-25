@@ -288,6 +288,8 @@ When working in an area covered by a strategy doc, read the relevant document
 - **`docs/internal/error-handling-strategy.md`** — read when changing error types, using `anyhow`/`thiserror`, adding `.map_err(...)`, converting errors to `String`, changing API error responses, or touching CLI/miette/log/telemetry error rendering
 - **`docs/internal/react-effects-policy.md`** — read when adding or refactoring React effects in `apps/fabro-web`; direct `useEffect` calls should be avoided in component code
 
+Architecture decisions are recorded in `docs/decisions/NNNN-<title>.md`. Read ADR 0001 and ADR 0002 before changing the workspace cleanup (`lib/components/fabro-petri/src/cleanup/`) or how a run's workspace uses Git sparse checkout.
+
 ## Shell quoting in sandbox code
 
 When interpolating values into shell command strings (in `fabro-workflow`), always use the `shell_quote()` helper (backed by `shlex::try_quote`). Never use manual `replace('\'', "'\\''")` or unquoted interpolation. This applies to file paths, branch names, URLs, env vars, image names, glob patterns, and any other user-controlled input assembled into a shell script.

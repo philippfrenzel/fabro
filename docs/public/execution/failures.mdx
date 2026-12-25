@@ -363,9 +363,9 @@ A run fails before its first node with `workspace cleanup blocked the run`, clas
 |---|---|
 | `no_provenance` | No run of this project is recorded as the writer. Keep the content elsewhere if you need it, then remove the file from the branch the run starts from. |
 | `content_changed` | Someone edited the file after a run wrote it. Move the edits into lasting documentation, then remove the file. |
-| `source_run_active`, `conflicting_provenance` | The producing run has not ended. Finish or cancel it. |
+| `source_run_active`, `conflicting_provenance` | A run that wrote this content has not ended. Finish or cancel it. |
 | `uncommitted_changes` | Commit, stash or remove the changes. |
-| `unsafe_path` | Replace the symlink or directory at the handover path. |
+| `unsafe_path` | A symlink, a directory or a file over 10 MB is at the handover path. Move it away. |
 | `sparse_checkout` | The project uses sparse checkout, so a versioned file cannot be hidden. Remove the file instead. |
 | `archive_unavailable`, `check_failed` | Restore access to storage or the workspace, then try again. |
 

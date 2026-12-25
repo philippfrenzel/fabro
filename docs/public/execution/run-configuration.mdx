@@ -540,7 +540,7 @@ include = ["test-results/**", "playwright-report/**", "**/*.trace.zip"]
 | `include` | Workspace-relative glob patterns for regular files to collect as assets after each stage. |
 | `temporary` | Exact files that hold one run's handover. See below. |
 
-Artifact collection is opt-in — when no `[run.artifacts]` section is present, no file scanning occurs.
+Collection by pattern is opt-in — without `include` patterns, no file scanning occurs. Fabro always checks the exact [handover paths](/execution/checkpoints#workspace-cleanup), with or without this section, and stores each version a run writes there as an artifact.
 
 Artifact globs use `/` as the separator and have the same semantics in every sandbox:
 
