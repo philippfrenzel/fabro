@@ -1157,7 +1157,7 @@ async fn an_unanswered_gate_in_the_worker_expires_with_its_default() {
 }
 
 /// A CLI command against the server, as `run_detached` seeds its auth.
-fn cli(
+pub(super) fn cli(
     context: &fabro_test::TestContext,
     server: &RunningServer,
     args: &[&str],

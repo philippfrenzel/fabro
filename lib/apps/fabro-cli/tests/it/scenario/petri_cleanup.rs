@@ -13,7 +13,8 @@ use std::process::Command;
 use fabro_test::test_context;
 
 use super::petri::{
-    RunningServer, run_detached, run_json, wait_for_status, wait_for_success, write_petri_workflow,
+    RunningServer, cli, run_detached, run_json, wait_for_status, wait_for_success,
+    write_petri_workflow,
 };
 
 /// One node that works only when no plan is in sight, then writes its own.
@@ -80,6 +81,12 @@ async fn a_later_run_hides_a_finished_plan_and_blocks_on_a_changed_one() {
         "{state}"
     );
     assert!(state.contains("content_changed"), "{state}");
+    let events = cli(&context, &server, &["events", "--pretty", &blocked]);
+    let events = String::from_utf8_lossy(&events.stdout);
+    assert!(
+        events.contains("start  workspace cleanup blocked the run"),
+        "the stage names the reason: {events}"
+    );
 
     git(&folder, &["rm", "-q", "tasks/plan.md"]);
     git(&folder, &["commit", "-q", "-m", "drop the plan"]);
