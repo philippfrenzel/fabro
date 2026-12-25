@@ -234,6 +234,8 @@ pub(crate) fn init_remote_fixture(path: &Path, branch: &str) -> String {
     index
         .add_all(["."], git2::IndexAddOption::DEFAULT, None)
         .expect("fixture files should stage");
+    // Without the index on disk, Git sees every file as deleted and untracked.
+    index.write().expect("fixture index should write");
     let tree_id = index.write_tree().expect("fixture tree should write");
     let tree = repo.find_tree(tree_id).expect("fixture tree should exist");
     let signature = git2::Signature::now("Fixture", "fixture@example.test")
