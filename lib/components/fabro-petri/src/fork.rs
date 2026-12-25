@@ -32,6 +32,7 @@ use std::sync::Arc;
 use fabro_checkpoint::author::GitAuthor;
 use fabro_db::DbPool;
 use fabro_store::platform_records::{CheckpointRecord, GitIdentityRecord, RunBranchRecord};
+use fabro_store::platform_records::CleanupOutcome;
 use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition, StoredPlatformRecord};
 use fabro_types::settings::run::RunNamespace;
 use fabro_types::{GitIdentity, GitIdentitySource, RunId};
@@ -307,6 +308,31 @@ pub async fn fork(request: ForkRequest) -> Result<Forked, ForkError> {
             sha,
             workspace: record.workspace.clone(),
         });
+    }
+
+    // The source's release of each restored workspace: the fork keeps the
+    // checkpoint's planning, and hides again what the source hid.
+    let decisions = request
+        .records
+        .read_kind(&request.source, PlatformRecordKind::WorkspaceCleanup)
+        .await
+        .map_err(ForkError::Records)?;
+    let restored: BTreeSet<&str> = checkpoints
+        .iter()
+        .filter_map(|kept| kept.workspace.as_deref())
+        .collect();
+    for workspace in restored {
+        let released = decisions.iter().rev().find(|stored| {
+            matches!(&stored.record, PlatformRecord::WorkspaceCleanup(record)
+                if record.workspace == workspace && record.outcome == CleanupOutcome::Cleared)
+        });
+        if let Some(stored) = released {
+            request
+                .records
+                .append(&request.fork, &stored.record, None)
+                .await
+                .map_err(ForkError::Records)?;
+        }
     }
 
     let author = request

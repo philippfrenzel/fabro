@@ -971,6 +971,49 @@ impl FabroHooks {
         }
     }
 
+    /// Whether the records already settle `workspace`, so nothing is to be
+    /// decided: a recorded release is taken up again, with its hidden files
+    /// and without a new check, and a run resumed from before the check
+    /// existed goes on as it started.
+    async fn settled(&self, workspace: &str) -> Result<bool, ScopeAcquiredError> {
+        let read = |kind| async move {
+            self.records
+                .read_kind(&self.run_id, kind)
+                .await
+                .map_err(|source| {
+                    let error = HookError::Read {
+                        kind: "workspace cleanup",
+                        source,
+                    };
+                    self.block_run(format!("workspace cleanup: {}", error.render()))
+                })
+        };
+        let decisions = read(PlatformRecordKind::WorkspaceCleanup).await?;
+        let latest = decisions
+            .iter()
+            .rev()
+            .find_map(|stored| match &stored.record {
+                PlatformRecord::WorkspaceCleanup(record) if record.workspace == workspace => {
+                    Some(record)
+                }
+                _ => None,
+            });
+        if let Some(record) = latest {
+            if record.outcome != CleanupOutcome::Cleared {
+                return Ok(false);
+            }
+            sync::lock(&self.cleanup.released)
+                .entry(workspace.to_string())
+                .or_insert_with(|| released_of(&record.entries));
+            return Ok(true);
+        }
+        // Every run since the check records a decision before its first
+        // checkpoint.
+        Ok(self.resumed
+            && decisions.is_empty()
+            && !read(PlatformRecordKind::Checkpoint).await?.is_empty())
+    }
+
     /// The mandatory check of a workspace before the first node works in
     /// it: a recorded decision releases it or ends the run. The decision is
     /// durable before anything runs.
@@ -983,16 +1026,13 @@ impl FabroHooks {
         if sync::lock(&self.cleanup.released).contains_key(workspace) {
             return Ok(());
         }
-        // A resumed run's own work in the source folder is not a fresh
-        // run's dirty tree.
-        let folder = self.cleanup.folder.as_deref().filter(|_| !self.resumed);
         let entries = cleanup::decide(&cleanup::Workspace {
             run_id: self.run_id,
             workspaces: &self.workspaces,
             site,
             declared: &[],
             git: self.checkpoint_enabled && self.cleanup.folder.is_none(),
-            folder,
+            folder: self.cleanup.folder.as_deref(),
             provenance: self.cleanup.provenance.as_deref(),
         })
         .await;
@@ -1123,20 +1163,25 @@ impl FabroHooks {
         let Some((workspace, env)) = self.env_of(context, scope) else {
             return Ok(());
         };
-        let hidden = sync::lock(&self.cleanup.released)
-            .get(&workspace)
-            .map(|released| released.hidden.clone());
-        let Some(hidden) = hidden.filter(|hidden| !hidden.is_empty()) else {
-            return Ok(());
-        };
         let site = if self.host_workspaces {
             self.workspaces.host(&workspace)
         } else {
             Site::Sandbox(env)
         };
-        let serialized = self.scopes.lock_for(&workspace);
+        self.hide_again(&workspace, &site).await
+    }
+
+    /// Hide whichever of a released workspace's stale files are back.
+    async fn hide_again(&self, workspace: &str, site: &Site) -> Result<(), String> {
+        let hidden = sync::lock(&self.cleanup.released)
+            .get(workspace)
+            .map(|released| released.hidden.clone());
+        let Some(hidden) = hidden.filter(|hidden| !hidden.is_empty()) else {
+            return Ok(());
+        };
+        let serialized = self.scopes.lock_for(workspace);
         let _held = serialized.lock().await;
-        cleanup::renew(&self.workspaces, &site, &hidden)
+        cleanup::renew(&self.workspaces, site, &hidden)
             .await
             .map_err(|error| {
                 let message = format!(
@@ -2134,6 +2179,14 @@ impl ExecutionHooks for FabroHooks {
                 .map_err(|error| ScopeAcquiredError::new(error.render()))?;
         }
         self.check_out_source(&workspace, &site).await?;
+        if self.settled(&workspace).await? {
+            // A restore brings hidden files back, and the first attempt may
+            // be admitted before this scope is known.
+            return self
+                .hide_again(&workspace, &site)
+                .await
+                .map_err(ScopeAcquiredError::new);
+        }
         if self.cleanup.folder.is_some()
             && context.invocation == InvocationId::ROOT
             && !self.cleanup.started.swap(true, Ordering::SeqCst)

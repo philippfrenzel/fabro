@@ -72,11 +72,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
 
 ## Phase 3: Lebenszyklus
 
-- [ ] **Aufgabe 7: Resume, Fork, Retry und mehrere Arbeitsbereiche** (M, abhängig von: 6)
+- [x] **Aufgabe 7: Resume, Fork, Retry und mehrere Arbeitsbereiche** (M, abhängig von: 6)
   - Akzeptanz:
-    - [ ] Resume behält eigenen Plan, Entscheidungen und laufende Änderungen und erneuert nur die Isolation. Ohne gespeicherte Freigabe prüft es neu. Läufe von vor dem Update laufen weiter.
-    - [ ] Fork behält die Planung des gewählten Checkpoints. API-Retry mit neuer ID startet frisch (Q3).
-    - [ ] Jeder neue Arbeitsbereich eines Kindlaufs wird geprüft, ein geerbter nicht erneut bereinigt. Parallele Zugriffe auf denselben Arbeitsbereich laufen nacheinander. Vor jedem Knoten wird die Isolation erneuert.
+    - [x] Resume behält eigenen Plan, Entscheidungen und laufende Änderungen und erneuert nur die Isolation. Ohne gespeicherte Freigabe prüft es neu. Läufe von vor dem Update laufen weiter.
+    - [x] Fork behält die Planung des gewählten Checkpoints. API-Retry mit neuer ID startet frisch (Q3).
+    - [x] Jeder neue Arbeitsbereich eines Kindlaufs wird geprüft, ein geerbter nicht erneut bereinigt. Parallele Zugriffe auf denselben Arbeitsbereich laufen nacheinander. Vor jedem Knoten wird die Isolation erneuert.
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup --test resume --test hooks`; `cargo nextest run -p fabro-cli -- scenario::petri_fork`
   - Dateien: `lib/components/fabro-petri/src/hooks.rs`, `src/cleanup/mod.rs`, `tests/cleanup.rs`, `lib/apps/fabro-cli/tests/it/scenario/petri_fork.rs`
 

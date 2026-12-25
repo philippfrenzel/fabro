@@ -20,6 +20,7 @@ use fabro_petri::check::{self, Bundle, CheckRequest, Launch};
 use fabro_petri::checkpoint::{RunGitSettings, Site};
 use fabro_petri::controls::RunControls;
 use fabro_petri::engine::{self, Execution, RunRequest, RunStatus};
+use fabro_petri::fork::{self, ForkRequest};
 use fabro_petri::hooks::{HooksSpec, Publication, RunPublisher};
 use fabro_petri::platform_records::{PlatformRecordError, PlatformRecords};
 use fabro_petri::providers::SandboxProviderConfig;
@@ -33,10 +34,14 @@ use fabro_store::platform_records::{
 use fabro_store::{
     ArtifactStore, PlatformRecord, PlatformRecordKind, StagePosition, StoredPlatformRecord,
 };
-use fabro_types::settings::run::{EnvironmentNetworkSettings, EnvironmentResourcesSettings};
+use fabro_types::settings::run::{
+    EnvironmentNetworkSettings, EnvironmentResourcesSettings, RunNamespace,
+};
 use fabro_types::{BlobHash, RunId, SandboxProviderKind};
 use object_store::memory::InMemory;
-use petri_store::MemoryRunStore;
+use petri_store::{
+    Access, Digest, LogId, MemoryRunStore, Record, RunKey, RunLogs, RunStore, StoreError,
+};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
@@ -51,6 +56,12 @@ fn workflow(stages: &str, edges: &str) -> String {
          [shape=Mdiamond]\n  exit [shape=Msquare]\n{stages}\n{edges}\n}}\n"
     )
 }
+
+/// A child that works only if it sees its parent's plan and no old TODO list.
+const CHILD: &str = "digraph Child {\n  graph [goal=\"Read the plan\", default_max_retries=0]\n  start \
+                     [shape=Mdiamond]\n  exit [shape=Msquare]\n  read [shape=parallelogram, \
+                     goal_gate=true, script=\"test -e tasks/plan.md && test ! -e tasks/todo.md\"]\n  \
+                     start -> read -> exit\n}\n";
 
 /// One node that leaves a marker, so a test sees whether any node worked.
 fn marker_workflow() -> String {
@@ -67,6 +78,8 @@ fn admit(workflow: &str, settings: &str, repository: Option<PathBuf>) -> Admitte
             files:        BTreeMap::from([
                 ("workflow.fabro".to_string(), workflow.to_string()),
                 ("workflow.toml".to_string(), settings.to_string()),
+                ("child/workflow.fabro".to_string(), CHILD.to_string()),
+                ("child/workflow.toml".to_string(), settings.to_string()),
             ]),
             entrypoint:   "workflow.fabro".to_string(),
             project_toml: None,
@@ -136,11 +149,17 @@ fn source(origin: &Path) -> RunSource {
 #[derive(Default)]
 struct RecordingPublisher {
     pushed: Mutex<Vec<String>>,
+    /// Where a push really goes, for a test that forks from it.
+    origin: Option<PathBuf>,
 }
 
 #[async_trait::async_trait]
 impl RunPublisher for RecordingPublisher {
-    async fn push(&self, _site: &Site, _branch: &str, sha: &str) -> Result<(), String> {
+    async fn push(&self, site: &Site, branch: &str, sha: &str) -> Result<(), String> {
+        if let (Some(origin), Site::Host(path)) = (&self.origin, site) {
+            let refspec = format!("{sha}:refs/heads/{branch}");
+            git(path, &["push", "-q", "-f", &origin.to_string_lossy(), &refspec]).await;
+        }
         self.pushed.lock().expect("locks").push(sha.to_string());
         Ok(())
     }
@@ -195,6 +214,53 @@ impl ArtifactWriter for RejectContent {
     }
 }
 
+/// The in-memory store, refusing one append while the `crash` file exists.
+struct CrashStore {
+    inner: Arc<MemoryRunStore>,
+    crash: PathBuf,
+}
+
+struct CrashLogs {
+    inner: Arc<dyn RunLogs>,
+    crash: PathBuf,
+}
+
+#[async_trait::async_trait]
+impl RunStore for CrashStore {
+    async fn open(&self, key: &RunKey, access: Access) -> Result<Arc<dyn RunLogs>, StoreError> {
+        Ok(Arc::new(CrashLogs {
+            inner: self.inner.open(key, access).await?,
+            crash: self.crash.clone(),
+        }))
+    }
+}
+
+#[async_trait::async_trait]
+impl RunLogs for CrashLogs {
+    fn locator(&self) -> String {
+        self.inner.locator()
+    }
+
+    async fn append(&self, log: &LogId, records: &[Record]) -> Result<(), StoreError> {
+        if std::fs::remove_file(&self.crash).is_ok() {
+            return Err(StoreError::backend(self.locator(), "append", "crashed"));
+        }
+        self.inner.append(log, records).await
+    }
+
+    async fn read(&self, log: &LogId) -> Result<Vec<Record>, StoreError> {
+        self.inner.read(log).await
+    }
+
+    async fn put_blob(&self, bytes: &[u8]) -> Result<Digest, StoreError> {
+        self.inner.put_blob(bytes).await
+    }
+
+    async fn get_blob(&self, digest: Digest) -> Result<Option<Vec<u8>>, StoreError> {
+        self.inner.get_blob(digest).await
+    }
+}
+
 struct Harness {
     run_id:    RunId,
     root:      tempfile::TempDir,
@@ -209,6 +275,8 @@ struct Harness {
     reject_content: bool,
     artifacts: ArtifactStore,
     provenance: Option<Arc<MemoryProvenance>>,
+    /// Whether the next lifetime resumes the recorded run.
+    resumed: bool,
 }
 
 impl Harness {
@@ -226,6 +294,7 @@ impl Harness {
             reject_content: false,
             artifacts: ArtifactStore::new(Arc::new(InMemory::new()), "cleanup-test"),
             provenance: None,
+            resumed: false,
         }
     }
 
@@ -247,6 +316,19 @@ impl Harness {
     }
 
     async fn run(&self, workflow: &str, settings: &str) -> engine::RunOutcome {
+        let store = Arc::clone(&self.store) as Arc<dyn petri_store::RunStore>;
+        self.try_run(workflow, settings, store)
+            .await
+            .expect("the run executes")
+    }
+
+    async fn try_run(
+        &self,
+        workflow: &str,
+        settings: &str,
+        store: Arc<dyn petri_store::RunStore>,
+    ) -> Result<engine::RunOutcome, engine::RunError> {
+        let graphs = admit(workflow, settings, self.folder.clone());
         let interviewer = support::no_questions(Arc::new(support::Silent));
         let records: Arc<dyn PlatformRecords> = if self.reject {
             Arc::new(RejectCleanup(Arc::clone(&self.records)))
@@ -281,8 +363,12 @@ impl Harness {
         engine::run(RunRequest {
             run_id:      self.run_id.to_string(),
             run_dir:     self.root.path().join("run"),
-            execution:   Execution::Start(admit(workflow, settings, self.folder.clone())),
-            store:       Arc::clone(&self.store) as Arc<dyn petri_store::RunStore>,
+            execution:   if self.resumed {
+                Execution::Resume(graphs)
+            } else {
+                Execution::Start(graphs)
+            },
+            store,
             runtime:     RuntimeSpec {
                 sandbox: SandboxProviderConfig::from_lookup(None, |name| env::var(name).ok()),
                 ..RuntimeSpec::default()
@@ -299,7 +385,26 @@ impl Harness {
             hooks:       Some(hooks),
         })
         .await
-        .expect("the run executes")
+    }
+
+    /// Run until a node creates `crash`, when the store refuses its next
+    /// write: the lifetime ends as a killed worker's does.
+    async fn interrupt(&self, workflow: &str) {
+        let store = Arc::new(CrashStore {
+            inner: Arc::clone(&self.store),
+            crash: self.root.path().join("crash"),
+        });
+        let first = self.try_run(workflow, SETTINGS, store).await;
+        assert!(
+            matches!(first, Err(engine::RunError::StoreFailed(_))),
+            "{first:?}"
+        );
+    }
+
+    /// The shell command that interrupts the run, the first time only.
+    fn crash_once(&self) -> String {
+        let root = self.root.path().display();
+        format!("test -e {root}/crashed || touch {root}/crash {root}/crashed")
     }
 
     fn decisions(&self) -> Vec<WorkspaceCleanupRecord> {
@@ -660,4 +765,158 @@ async fn stale_files_without_their_saved_version_block() {
             .iter()
             .any(|entry| entry.reason == CleanupReason::ArchiveUnavailable)
     );
+}
+
+/// A plan of the run's own, a crash, then a node that checks what it sees.
+fn interrupted_workflow(crash: &str) -> String {
+    workflow(
+        &format!(
+            "  plan [shape=parallelogram, script=\"mkdir -p tasks && echo mine > tasks/plan.md\"]\n  \
+             stop [shape=parallelogram, script=\"{crash}\"]\n  work [shape=parallelogram, \
+             goal_gate=true, script=\"test \\\"$(cat tasks/plan.md)\\\" = mine && test ! -e \
+             tasks/todo.md\"]"
+        ),
+        "  start -> plan -> stop -> work -> exit",
+    )
+}
+
+/// A resume keeps the decision and the run's own plan: it only hides the old
+/// files again, and does not check anew.
+#[tokio::test]
+async fn a_resume_keeps_the_decision_and_the_runs_own_plan() {
+    let (mut b, a) = after_a_run(false, true, &[]).await;
+    let workflow = interrupted_workflow(&b.crash_once());
+    b.interrupt(&workflow).await;
+
+    // A check made now would block on the source run.
+    b.provenance
+        .as_ref()
+        .expect("provenance")
+        .set_run(a, "project", false);
+    b.resumed = true;
+    let outcome = b.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(b.decisions().len(), 1, "{:?}", b.decisions());
+}
+
+/// A run started before the update has checkpoints and no decision: it goes
+/// on without a check.
+#[tokio::test]
+async fn a_run_from_before_the_update_resumes_without_a_check() {
+    let mut harness = Harness::new(false);
+    let workflow = interrupted_workflow(&harness.crash_once());
+    harness.interrupt(&workflow).await;
+
+    let before = MemoryPlatformRecords::new();
+    for stored in harness.records.records(&harness.run_id) {
+        if !matches!(
+            stored.record,
+            PlatformRecord::WorkspaceCleanup(_) | PlatformRecord::PlanningOutput(_)
+        ) {
+            before
+                .append(&harness.run_id, &stored.record, stored.position)
+                .await
+                .expect("the record is copied");
+        }
+    }
+    harness.records = Arc::new(before);
+    harness.resumed = true;
+    let outcome = harness.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(harness.decisions(), Vec::new());
+    assert_eq!(harness.outputs(), Vec::new());
+}
+
+/// A fork keeps the planning of its checkpoint and what its source hid.
+#[tokio::test]
+async fn a_fork_keeps_its_checkpoints_planning_and_the_sources_decision() {
+    let (mut b, a) = after_a_run(false, true, &[]).await;
+    let origin = b.root.path().join("upstream.git");
+    b.publisher = Arc::new(RecordingPublisher {
+        origin: Some(origin),
+        ..RecordingPublisher::default()
+    });
+    let workflow = workflow(
+        "  plan [shape=parallelogram, script=\"mkdir -p tasks && echo mine > tasks/plan.md\"]\n  \
+         work [shape=parallelogram, goal_gate=true, script=\"test \\\"$(cat tasks/plan.md)\\\" = mine \
+         && test ! -e tasks/todo.md\"]",
+        "  start -> plan -> work -> exit",
+    );
+    let outcome = b.run(&workflow, SETTINGS).await;
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    let checkpoint = b
+        .records
+        .records(&b.run_id)
+        .into_iter()
+        .filter(|stored| stored.record.kind() == PlatformRecordKind::Checkpoint)
+        .nth(1)
+        .and_then(|stored| stored.position)
+        .expect("the plan's checkpoint");
+
+    let mut forked = Harness::new(false);
+    forked.store = Arc::clone(&b.store);
+    forked.records = Arc::clone(&b.records);
+    forked.artifacts = b.artifacts.clone();
+    forked.source = b.source.clone();
+    forked.publisher = Arc::clone(&b.publisher);
+    forked.provenance = b.provenance.clone();
+    fork::fork(ForkRequest {
+        source:       b.run_id,
+        fork:         forked.run_id,
+        fork_run_dir: forked.root.path().join("run"),
+        store:        Arc::clone(&forked.store) as Arc<dyn RunStore>,
+        records:      forked.records.clone(),
+        position:     fork::position(checkpoint.execution, checkpoint.firing),
+        rerun_last:   false,
+        settings:     RunNamespace::default(),
+    })
+    .await
+    .expect("the fork is seeded");
+    // A check made now would block on the source run.
+    forked
+        .provenance
+        .as_ref()
+        .expect("provenance")
+        .set_run(a, "project", false);
+    forked.resumed = true;
+
+    let outcome = forked.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(forked.decisions(), b.decisions());
+}
+
+/// Parallel branches share a workspace: it is decided once.
+#[tokio::test]
+async fn a_shared_workspace_is_decided_once() {
+    let (b, _) = after_a_run(false, true, &[]).await;
+    let workflow = workflow(
+        "  split [shape=component]\n  a [shape=parallelogram, script=\"test ! -e tasks/plan.md\"]\n  \
+         b [shape=parallelogram, script=\"test ! -e tasks/todo.md\"]\n  merge [shape=tripleoctagon]",
+        "  start -> split\n  split -> a\n  split -> b\n  a -> merge\n  b -> merge\n  merge -> exit",
+    );
+
+    let outcome = b.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(b.decisions().len(), 1, "{:?}", b.decisions());
+}
+
+/// A child run works in its parent's workspace: it is not decided again, so
+/// the parent's own plan stays.
+#[tokio::test]
+async fn a_child_keeps_the_inherited_workspace_as_its_parent_left_it() {
+    let (b, _) = after_a_run(false, true, &[]).await;
+    let workflow = workflow(
+        "  plan [shape=parallelogram, script=\"mkdir -p tasks && echo mine > tasks/plan.md\"]\n  child \
+         [shape=house, stack.child_workflow=\"child/workflow.fabro\"]",
+        "  start -> plan -> child -> exit",
+    );
+
+    let outcome = b.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(b.decisions().len(), 1, "{:?}", b.decisions());
 }
