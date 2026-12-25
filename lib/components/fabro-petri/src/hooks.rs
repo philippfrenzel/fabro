@@ -659,6 +659,8 @@ impl FabroHooks {
     /// End the run without releasing the workspace: nothing is committed,
     /// pushed or routed from here on.
     fn block_run(&self, message: String) -> ScopeAcquiredError {
+        // Git and store errors may quote a file name or a remote's answer.
+        let message = cleanup::safe(&message);
         warn!(run_id = %self.run_id, error = %message, "cleanup blocked the run");
         sync::lock(&self.cleanup.blocked).get_or_insert_with(|| message.clone());
         self.cancel_run();
@@ -2043,12 +2045,12 @@ impl ExecutionHooks for FabroHooks {
                 node,
                 execution = key.execution,
                 firing = key.firing,
-                error = %problem.render(),
+                error = %cleanup::safe(&problem.render()),
                 "a temporary output was not registered"
             );
             problems.push(format!(
                 "temporary output registration failed: {}",
-                problem.render()
+                cleanup::safe(&problem.render())
             ));
         }
         match self.collect_artifacts(context, scope, key).await {

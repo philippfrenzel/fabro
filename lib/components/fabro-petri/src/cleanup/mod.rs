@@ -21,6 +21,8 @@ pub mod register;
 
 use fabro_store::platform_records::{CleanupCategory, CleanupEntry, CleanupReason};
 use fabro_types::BlobHash;
+use fabro_util::error::collect_chain;
+use tracing::warn;
 
 pub use self::classify::Workspace;
 use self::files::Found;
@@ -34,6 +36,16 @@ pub const CLEANUP_BLOCKED_CLASS: &str = "cleanup_blocked";
 /// Check the whole inventory, then hide what is proven stale, only when
 /// nothing is unclear. The entries are what happened.
 pub async fn decide(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
+    let paths: Vec<String> = inventory::candidate_paths(workspace.declared)
+        .into_iter()
+        .collect();
+    if let Err(error) = isolation::reveal(workspace.workspaces, workspace.site, &paths).await {
+        warn!(
+            error = %safe(&collect_chain(&error).join(": ")),
+            "files an earlier check hid could not be brought back"
+        );
+        return vec![classify::unclear(".", CleanupReason::CheckFailed, None)];
+    }
     let mut decision = classify::classify(workspace).await;
     let blocked = decision
         .entries
@@ -102,4 +114,274 @@ pub fn blocked_message(entries: &[CleanupEntry]) -> String {
          the run again",
         files.join(", ")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use async_trait::async_trait;
+    use fabro_checkpoint::author::GitAuthor;
+    use fabro_types::settings::run::RunCheckpointSettings;
+    use fabro_types::{PlanningFile, PlanningFileProvenance, PlanningProducer, RunId};
+    use tokio::process::Command;
+
+    use super::provenance::{Provenance, ProvenanceError};
+    use super::*;
+
+    const WORKSPACE: &str = "invocation-0-scope-0";
+
+    /// Every asked file is an ended run's unchanged, archived output. It can
+    /// fail to answer once, or change a file while answering.
+    #[derive(Default)]
+    struct Finished {
+        down:    AtomicBool,
+        rewrite: Option<PathBuf>,
+    }
+
+    #[async_trait]
+    impl Provenance for Finished {
+        async fn lookup(
+            &self,
+            _run_id: &RunId,
+            files: &[PlanningFile],
+        ) -> Result<Vec<PlanningFileProvenance>, ProvenanceError> {
+            if self.down.swap(false, Ordering::SeqCst) {
+                return Err(ProvenanceError::Api(anyhow::anyhow!("unavailable")));
+            }
+            if let Some(path) = &self.rewrite {
+                tokio::fs::write(path, "changed meanwhile\n")
+                    .await
+                    .expect("the file is rewritten");
+            }
+            Ok(files
+                .iter()
+                .map(|file| PlanningFileProvenance {
+                    path:          file.path.clone(),
+                    producers:     vec![PlanningProducer {
+                        run_id:   RunId::new(),
+                        ended:    true,
+                        issue:    None,
+                        archived: true,
+                    }],
+                    other_content: false,
+                })
+                .collect())
+        }
+    }
+
+    struct Fixture {
+        _root:      tempfile::TempDir,
+        workspaces: RunWorkspaces,
+        site:       Site,
+        path:       PathBuf,
+    }
+
+    impl Fixture {
+        /// A repository holding `tasks/plan.md` and `tasks/todo.md`.
+        async fn new() -> Self {
+            let root = tempfile::tempdir().expect("a temp dir");
+            let workspaces = RunWorkspaces::new(
+                root.path().to_path_buf(),
+                "run-1".to_string(),
+                GitAuthor::default(),
+                &RunCheckpointSettings::default(),
+            );
+            let path = workspaces.workspace_path(WORKSPACE);
+            std::fs::create_dir_all(path.join("tasks")).expect("the workspace");
+            std::fs::write(path.join("tasks/plan.md"), "old plan\n").expect("the plan");
+            std::fs::write(path.join("tasks/todo.md"), "old todo\n").expect("the list");
+            git(&path, &["init", "-q"]).await;
+            git(&path, &["add", "."]).await;
+            git(&path, &["commit", "-q", "-m", "initial"]).await;
+            let site = workspaces.host(WORKSPACE);
+            Self {
+                _root: root,
+                workspaces,
+                site,
+                path,
+            }
+        }
+
+        async fn decide(&self, provenance: &Finished) -> Vec<CleanupEntry> {
+            decide(&Workspace {
+                run_id:     RunId::new(),
+                workspaces: &self.workspaces,
+                site:       &self.site,
+                declared:   &[],
+                git:        true,
+                folder:     None,
+                provenance: Some(provenance),
+            })
+            .await
+        }
+
+        fn read(&self, path: &str) -> Option<String> {
+            std::fs::read_to_string(self.path.join(path)).ok()
+        }
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the tests build the workspace's history with git"
+    )]
+    async fn git(path: &std::path::Path, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .current_dir(path)
+            .output()
+            .await
+            .expect("git runs");
+        assert!(output.status.success(), "git {args:?}: {output:?}");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    fn categories(entries: &[CleanupEntry]) -> Vec<(&str, CleanupCategory, CleanupReason)> {
+        entries
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.category, entry.reason))
+            .collect()
+    }
+
+    fn removed(path: &str) -> (&str, CleanupCategory, CleanupReason) {
+        (path, CleanupCategory::Removed, CleanupReason::Stale)
+    }
+
+    /// A check that hid some files and never recorded it is made again from
+    /// the whole set, so nothing hidden is forgotten.
+    #[tokio::test]
+    async fn a_repeated_check_finds_what_an_unrecorded_one_hid() {
+        let fixture = Fixture::new().await;
+        let both = [removed("tasks/plan.md"), removed("tasks/todo.md")];
+
+        let first = fixture.decide(&Finished::default()).await;
+        let second = fixture.decide(&Finished::default()).await;
+
+        assert_eq!(categories(&first), both);
+        assert_eq!(categories(&second), both);
+        assert_eq!(fixture.read("tasks/plan.md"), None);
+        assert_eq!(git(&fixture.path, &["status", "--porcelain"]).await, "");
+    }
+
+    #[tokio::test]
+    async fn a_failed_lookup_changes_nothing_and_the_next_check_succeeds() {
+        let fixture = Fixture::new().await;
+        let provenance = Finished {
+            down: AtomicBool::new(true),
+            ..Finished::default()
+        };
+
+        let failed = fixture.decide(&provenance).await;
+        assert!(
+            failed
+                .iter()
+                .all(|entry| entry.reason == CleanupReason::CheckFailed),
+            "{failed:?}"
+        );
+        assert_eq!(fixture.read("tasks/plan.md").as_deref(), Some("old plan\n"));
+
+        let retried = fixture.decide(&provenance).await;
+        assert_eq!(categories(&retried), [
+            removed("tasks/plan.md"),
+            removed("tasks/todo.md")
+        ]);
+    }
+
+    #[tokio::test]
+    async fn an_unwritable_git_directory_blocks_and_works_once_repaired() {
+        let fixture = Fixture::new().await;
+        let info = fixture.path.join(".git/info");
+        std::fs::create_dir_all(&info).expect("the directory");
+        let mode = |bits| {
+            std::fs::set_permissions(&info, std::fs::Permissions::from_mode(bits))
+                .expect("permissions");
+        };
+        mode(0o500);
+
+        let failed = fixture.decide(&Finished::default()).await;
+        mode(0o755);
+
+        assert!(
+            failed
+                .iter()
+                .any(|entry| entry.category == CleanupCategory::Unclear),
+            "{failed:?}"
+        );
+        assert_eq!(fixture.read("tasks/plan.md").as_deref(), Some("old plan\n"));
+        assert_eq!(fixture.decide(&Finished::default()).await.len(), 2);
+        assert_eq!(fixture.read("tasks/plan.md"), None);
+    }
+
+    #[tokio::test]
+    async fn a_file_changed_between_the_check_and_the_removal_stays() {
+        let fixture = Fixture::new().await;
+        let provenance = Finished {
+            rewrite: Some(fixture.path.join("tasks/plan.md")),
+            ..Finished::default()
+        };
+
+        let entries = fixture.decide(&provenance).await;
+
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.category == CleanupCategory::Unclear),
+            "{entries:?}"
+        );
+        assert_eq!(
+            fixture.read("tasks/plan.md").as_deref(),
+            Some("changed meanwhile\n")
+        );
+        assert!(
+            git(&fixture.path, &["status", "--porcelain"])
+                .await
+                .contains("tasks/plan.md"),
+            "the change stays visible to Git"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_link_or_a_directory_at_a_candidate_path_blocks() {
+        let fixture = Fixture::new().await;
+        let outside = tempfile::tempdir().expect("a temp dir");
+        let target = outside.path().join("kept.md");
+        std::fs::write(&target, "kept\n").expect("a file");
+        symlink(&target, fixture.path.join("tasks/review.md")).expect("a symlink");
+        std::fs::create_dir(fixture.path.join("tasks/docs.md")).expect("a directory");
+        git(&fixture.path, &["add", "."]).await;
+        git(&fixture.path, &["commit", "-q", "-m", "link"]).await;
+
+        let entries = fixture.decide(&Finished::default()).await;
+
+        assert!(
+            entries.iter().any(|entry| entry.path == "tasks/review.md"
+                && entry.reason == CleanupReason::UnsafePath),
+            "{entries:?}"
+        );
+        assert!(
+            entries.iter().any(|entry| entry.path == "tasks/docs.md"
+                && entry.reason == CleanupReason::UnsafePath),
+            "{entries:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&target).expect("kept"), "kept\n");
+        assert_eq!(fixture.read("tasks/plan.md").as_deref(), Some("old plan\n"));
+    }
+
+    #[tokio::test]
+    async fn neither_contents_nor_secret_names_reach_the_record_or_the_message() {
+        let secret = "ghp_R7kQ2mXv9TnB4cLpW8sZyH3dFgJ6aE1uVo5i";
+        let fixture = Fixture::new().await;
+        std::fs::write(fixture.path.join("tasks/plan.md"), format!("{secret}\n"))
+            .expect("the plan");
+        std::fs::write(fixture.path.join(format!("{secret}.txt")), "x").expect("a file");
+
+        let entries = fixture.decide(&Finished::default()).await;
+
+        let record = serde_json::to_string(&entries).expect("serializes");
+        assert!(!record.contains(secret), "{record}");
+        assert!(!blocked_message(&entries).contains(secret));
+    }
 }

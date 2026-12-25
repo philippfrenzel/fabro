@@ -88,11 +88,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo nextest run -p fabro-config -p fabro-petri`
   - Dateien: `lib/foundation/fabro-config/src/layers/run.rs`, `src/resolve/run.rs`, `src/tests/resolve_run.rs`, `lib/foundation/fabro-types/src/settings/run.rs`, `lib/components/fabro-petri/src/hooks.rs`
 
-- [ ] **Aufgabe 9: Unsichere Pfade, Teilfehler und Geheimnisse** (M, abhängig von: 7, 8)
+- [x] **Aufgabe 9: Unsichere Pfade, Teilfehler und Geheimnisse** (M, abhängig von: 7, 8)
   - Akzeptanz:
-    - [ ] Symlink am Pfad oder in einem Elternordner, Verzeichnis statt Datei und Änderung zwischen Prüfung und Entfernen blockieren. Dateien außerhalb des Arbeitsbereichs bleiben bytegleich.
-    - [ ] Fehler beim Lesen, Sichern, Ausblenden oder Speichern lassen gesicherte Versionen bestehen. Nach Behebung gelingt derselbe Vorgang, ein zweiter Durchlauf ändert nichts.
-    - [ ] Synthetische Geheimnisse in Inhalt, Pfad und Fehlertext erscheinen weder in Records noch in Logs.
+    - [x] Symlink am Pfad oder in einem Elternordner, Verzeichnis statt Datei und Änderung zwischen Prüfung und Entfernen blockieren. Dateien außerhalb des Arbeitsbereichs bleiben bytegleich.
+    - [x] Fehler beim Lesen, Sichern, Ausblenden oder Speichern lassen gesicherte Versionen bestehen. Nach Behebung gelingt derselbe Vorgang, ein zweiter Durchlauf ändert nichts.
+    - [x] Synthetische Geheimnisse in Inhalt, Pfad und Fehlertext erscheinen weder in Records noch in Logs.
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup`
   - Dateien: `lib/components/fabro-petri/src/cleanup/{inventory,isolation,mod}.rs`, `tests/cleanup.rs`
 

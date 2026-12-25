@@ -11,7 +11,7 @@
 use fabro_types::BlobHash;
 use tokio::fs;
 
-use super::files::{self, FileError};
+use super::files::{self, FileError, Found};
 use crate::checkpoint::{CheckpointError, RunWorkspaces, Site};
 
 /// Marks a workspace whose sparse-checkout mode Fabro turned on.
@@ -63,6 +63,58 @@ pub async fn hide(
                 .await?;
         }
         files::remove_unchanged(site, path, *fingerprint).await?;
+    }
+    Ok(())
+}
+
+/// Bring back whichever of `paths` an earlier check hid and never settled,
+/// so a new check is about the whole set. Only a workspace Fabro put into
+/// sparse-checkout mode has any, and only a missing file is written.
+pub async fn reveal(
+    workspaces: &RunWorkspaces,
+    site: &Site,
+    paths: &[String],
+) -> Result<(), IsolationError> {
+    let marked = workspaces
+        .git_status(site, "config", &["config", "--get", MARKER])
+        .await?;
+    if marked.is_none() {
+        return Ok(());
+    }
+    for path in paths {
+        if files::probe(site, path).await? != Found::Missing {
+            continue;
+        }
+        let listed = workspaces
+            .git(site, "ls-files", &[
+                "--literal-pathspecs",
+                "ls-files",
+                "-v",
+                "--",
+                path,
+            ])
+            .await?;
+        // `S` is the tag of a skip-worktree entry.
+        if !listed.starts_with("S ") {
+            continue;
+        }
+        workspaces
+            .git(site, "update-index", &[
+                "update-index",
+                "--no-skip-worktree",
+                "--",
+                path,
+            ])
+            .await?;
+        workspaces
+            .git(site, "checkout", &[
+                "--literal-pathspecs",
+                "checkout",
+                "-q",
+                "--",
+                path,
+            ])
+            .await?;
     }
     Ok(())
 }
