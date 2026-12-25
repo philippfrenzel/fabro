@@ -48,3 +48,18 @@ pub async fn inventory(
     }
     present
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cleanup::safe;
+
+    /// Records name paths redacted, and a resumed run hides them again by
+    /// that name.
+    #[test]
+    fn redaction_leaves_every_known_path_as_it_is() {
+        for path in KNOWN_PATHS {
+            assert_eq!(safe(path), *path);
+        }
+    }
+}

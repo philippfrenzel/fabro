@@ -2871,6 +2871,7 @@ dependencies = [
  "chrono",
  "clap",
  "dirs",
+ "fabro-redact",
  "fabro-types",
  "fabro-util",
  "hex",

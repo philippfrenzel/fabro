@@ -2023,6 +2023,10 @@ pub mod temporary_path {
             "specs, ADRs, `.fabro/`, `.claude/`, `AGENTS.md` and `CLAUDE.md` are never temporary"
         )]
         Protected,
+        /// Records name a path redacted, and it must still be found by that
+        /// name. The path is not repeated here.
+        #[error("the path looks like it contains a secret; choose another file name")]
+        SecretLike,
     }
 
     pub fn check(path: &str) -> Result<(), TemporaryPathError> {
@@ -2052,6 +2056,9 @@ pub mod temporary_path {
         );
         if protected_directory || protected_name {
             return Err(TemporaryPathError::Protected);
+        }
+        if fabro_redact::redact_string(path) != path {
+            return Err(TemporaryPathError::SecretLike);
         }
         Ok(())
     }

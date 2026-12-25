@@ -1942,7 +1942,10 @@ struct ArtifactSelection {
     oversized: Vec<(String, u64)>,
 }
 
-/// What a cleared decision found and hid.
+/// What a cleared decision found and hid. An entry with a fingerprint is a
+/// candidate, whose path redaction never changes: the known paths hold
+/// nothing secret-like and `temporary_path::check` refuses such a declared
+/// one.
 fn released_of(entries: &[CleanupEntry]) -> Released {
     let found = |entry: &CleanupEntry| Some((entry.path.clone(), entry.fingerprint?));
     Released {

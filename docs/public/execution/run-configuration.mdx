@@ -560,7 +560,7 @@ For example, `.ai/reports/*.md` matches direct Markdown children of `.ai/reports
 temporary = ["notes/handover.md"]
 ```
 
-Each entry is one exact file, relative to the workspace. Globs, variables, absolute paths, `..`, and lasting project files (specs, ADR directories, `.fabro/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`) are rejected. A later run hides a declared file only when a finished run is recorded as having written its exact content.
+Each entry is one exact file, relative to the workspace. Globs, variables, absolute paths, `..`, and lasting project files (specs, ADR directories, `.fabro/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`) are rejected, and so is a path that looks like it contains a secret. A later run hides a declared file only when a finished run is recorded as having written its exact content.
 
 Each collection reflects the post-stage workspace state rather than filesystem modification timestamps. A path with unchanged content is recorded only once per run; if its content changes, Fabro captures the new version.
 
