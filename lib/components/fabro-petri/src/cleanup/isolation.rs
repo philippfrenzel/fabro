@@ -15,7 +15,7 @@ use super::files::{self, FileError, Found};
 use crate::checkpoint::{CheckpointError, RunWorkspaces, Site};
 
 /// Marks a workspace whose sparse-checkout mode Fabro turned on.
-const MARKER: &str = "fabro.cleanupSparse";
+pub(crate) const MARKER: &str = "fabro.cleanupSparse";
 
 /// Why a file could not be hidden.
 #[derive(Debug, thiserror::Error)]
@@ -350,6 +350,30 @@ mod tests {
         assert_eq!(
             git(&fixture.path, &["show", &format!("{sha}:tasks/plan.md")]).await,
             "old plan"
+        );
+    }
+
+    /// `git add` refuses a pathspec that matches hidden files only.
+    #[tokio::test]
+    async fn a_checkpoint_works_when_every_versioned_file_is_hidden() {
+        let fixture = fixture().await;
+        let mut files = old_plan();
+        files.push(("code.rs".to_string(), BlobHash::new(b"fn main() {}\n")));
+        hide(&fixture.workspaces, &fixture.site, &files)
+            .await
+            .expect("hidden");
+        // The first checkpoint creates the run branch, which brings the files
+        // back; they are hidden again before the next node.
+        checkpoint(&fixture, 1).await;
+        hide(&fixture.workspaces, &fixture.site, &files)
+            .await
+            .expect("hidden again");
+
+        let sha = checkpoint(&fixture, 2).await;
+
+        assert_eq!(
+            git(&fixture.path, &["ls-tree", "-r", "--name-only", &sha]).await,
+            "code.rs\ntasks/plan.md"
         );
     }
 

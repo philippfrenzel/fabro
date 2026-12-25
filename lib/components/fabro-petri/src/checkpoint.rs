@@ -19,6 +19,7 @@ use petri_runtime::ir::LogStream;
 use tokio::process::Command;
 use tokio::{fs, time};
 
+use crate::cleanup::isolation;
 use crate::source::{RunSource, SourceRevision};
 
 /// The failure class of a stage whose checkpoint commit failed: fatal to
@@ -501,12 +502,17 @@ impl RunWorkspaces {
                 branched,
             });
         }
-        let mut add = vec![
-            "add".to_string(),
-            "-A".to_string(),
-            "--".to_string(),
-            ".".to_string(),
-        ];
+        let mut add = vec!["add".to_string(), "-A".to_string()];
+        // Git refuses `.` when it matches only files cleanup hid. Not passed
+        // elsewhere: Git before 2.34 does not know the option.
+        let hides_files = self
+            .git_status(site, "config", &["config", "--get", isolation::MARKER])
+            .await?
+            .is_some();
+        if hides_files {
+            add.push("--sparse".to_string());
+        }
+        add.extend(["--".to_string(), ".".to_string()]);
         add.extend(
             EXCLUDE_DIRS
                 .iter()

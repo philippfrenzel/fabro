@@ -25,6 +25,7 @@ use fabro_petri::fork::{self, ForkRequest};
 use fabro_petri::hooks::{HooksSpec, Publication, RunPublisher};
 use fabro_petri::platform_records::{PlatformRecordError, PlatformRecords};
 use fabro_petri::providers::SandboxProviderConfig;
+use fabro_petri::prune::{self, PruneRequest};
 use fabro_petri::runtime::RuntimeSpec;
 use fabro_petri::source::{RunSource, SourceRevision};
 use fabro_petri::test_support::{MemoryBlobs, MemoryPlatformRecords, MemoryProvenance};
@@ -288,6 +289,7 @@ struct Harness {
     /// The local folder the run targets.
     folder:         Option<PathBuf>,
     sandboxed:      bool,
+    provider:       SandboxProviderKind,
     reject:         bool,
     reject_content: bool,
     artifacts:      ArtifactStore,
@@ -307,6 +309,7 @@ impl Harness {
             source: None,
             folder: None,
             sandboxed,
+            provider: SandboxProviderKind::LOCAL,
             reject: false,
             reject_content: false,
             artifacts: ArtifactStore::new(Arc::new(InMemory::new()), "cleanup-test"),
@@ -337,6 +340,22 @@ impl Harness {
         self.try_run(workflow, settings, store)
             .await
             .expect("the run executes")
+    }
+
+    /// [`run`](Self::run) in a container, which is removed afterwards.
+    async fn run_and_prune(&self, workflow: &str, settings: &str) -> engine::RunOutcome {
+        let store = Arc::clone(&self.store) as Arc<dyn petri_store::RunStore>;
+        let outcome = self.try_run(workflow, settings, Arc::clone(&store)).await;
+        prune::prune(PruneRequest {
+            sandbox: SandboxProviderConfig::from_lookup(None, |name| env::var(name).ok()),
+            run_id: self.run_id.to_string(),
+            run_dir: self.root.path().join("run"),
+            store,
+            provider: self.provider.clone(),
+        })
+        .await
+        .expect("the test container is pruned");
+        outcome.expect("the run executes")
     }
 
     async fn try_run(
@@ -391,7 +410,7 @@ impl Harness {
                 sandbox: SandboxProviderConfig::from_lookup(None, |name| env::var(name).ok()),
                 ..RuntimeSpec::default()
             },
-            provider: SandboxProviderKind::LOCAL,
+            provider: self.provider.clone(),
             resources: EnvironmentResourcesSettings::default(),
             network: EnvironmentNetworkSettings::default(),
             cancel: CancellationToken::new(),
@@ -757,6 +776,72 @@ async fn stale_outputs_of_a_finished_run_are_hidden_without_a_deletion() {
             assert_eq!(b.read(path).as_deref(), Some(*content), "{path}");
         }
     }
+}
+
+/// Settings that declare the one file of the public repository the Docker
+/// tests check out.
+const DECLARING_README: &str = "_version = 1\n\n[workflow]\ngraph = \"workflow.fabro\"\n\n[run.artifacts]\ntemporary = [\"README\"]\n";
+
+/// Run A, then run B, each in its own container: B's container holds the
+/// checkout with A's file, which B neither sees nor deletes.
+#[tokio::test]
+async fn stale_outputs_are_hidden_inside_a_docker_container() {
+    if !fabro_test::docker_available() {
+        return;
+    }
+    let mut a = Harness::new(true);
+    a.provider = SandboxProviderKind::DOCKER;
+    let outcome = a
+        .run_and_prune(
+            &workflow(
+                "  note [shape=parallelogram, script=\"echo 'Hello World!' > README\"]",
+                "  start -> note -> exit",
+            ),
+            DECLARING_README,
+        )
+        .await;
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(a.outputs().len(), 1, "{:?}", a.outputs());
+
+    let mut b = Harness::new(true);
+    b.provider = SandboxProviderKind::DOCKER;
+    b.source = Some(RunSource {
+        origin:      "https://github.com/octocat/Hello-World.git".to_string(),
+        revision:    SourceRevision::Branch("master".to_string()),
+        branch:      "master".to_string(),
+        depth:       Some(1),
+        credentials: None,
+    });
+    b.records = Arc::clone(&a.records);
+    b.artifacts = a.artifacts.clone();
+    let provenance = Arc::new(MemoryProvenance::new(
+        Arc::clone(&b.records),
+        b.artifacts.clone(),
+    ));
+    provenance.set_run(a.run_id, "project", true);
+    provenance.set_run(b.run_id, "project", false);
+    b.provenance = Some(provenance);
+    let outcome = b
+        .run_and_prune(
+            &workflow(
+                "  look [shape=parallelogram, goal_gate=true, script=\"test ! -e README && test -z \
+                 \\\"$(git status --porcelain)\\\" && git cat-file -e HEAD:README\"]\n  \
+                 write [shape=parallelogram, goal_gate=true, script=\"echo mine > README\"]\n  \
+                 check [shape=parallelogram, goal_gate=true, script=\"test \\\"$(cat README)\\\" \
+                 = mine && test \\\"$(git show --format= --name-status HEAD | cut -c1)\\\" = M\"]",
+                "  start -> look -> write -> check -> exit",
+            ),
+            DECLARING_README,
+        )
+        .await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    let decisions = b.decisions();
+    assert_eq!(decisions.len(), 1, "{decisions:?}");
+    assert_eq!(decisions[0].outcome, CleanupOutcome::Cleared);
+    assert_eq!(decisions[0].removed, 1);
+    assert_eq!(decisions[0].entries[0].path, "README");
+    assert_eq!(decisions[0].entries[0].source_run, Some(a.run_id));
 }
 
 /// One candidate that cannot be proven stale keeps every file in place.
