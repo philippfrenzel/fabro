@@ -145,6 +145,9 @@ pub enum PlatformRecordKind {
     #[serde(rename = "notification.sent")]
     #[strum(serialize = "notification.sent")]
     NotificationSent,
+    #[serde(rename = "planning.output")]
+    #[strum(serialize = "planning.output")]
+    PlanningOutput,
     #[serde(rename = "workspace.cleanup")]
     #[strum(serialize = "workspace.cleanup")]
     WorkspaceCleanup,
@@ -222,6 +225,11 @@ pub enum PlatformRecord {
     /// before the first node worked in it.
     #[serde(rename = "workspace.cleanup")]
     WorkspaceCleanup(WorkspaceCleanupRecord),
+    /// One version of a temporary output a stage of the run wrote, its
+    /// content already in artifact storage: the proof a later run needs to
+    /// treat the unchanged file as stale.
+    #[serde(rename = "planning.output")]
+    PlanningOutput(PlanningOutputRecord),
 }
 
 impl PlatformRecord {
@@ -250,6 +258,7 @@ impl PlatformRecord {
             Self::NotificationSent(_) => PlatformRecordKind::NotificationSent,
             Self::RunPaired(_) => PlatformRecordKind::RunPaired,
             Self::WorkspaceCleanup(_) => PlatformRecordKind::WorkspaceCleanup,
+            Self::PlanningOutput(_) => PlatformRecordKind::PlanningOutput,
         }
     }
 
@@ -279,7 +288,8 @@ impl PlatformRecord {
             | Self::PullRequestLinked(_)
             | Self::PullRequestUnlinked(_)
             | Self::RunPaired(_)
-            | Self::WorkspaceCleanup(_) => None,
+            | Self::WorkspaceCleanup(_)
+            | Self::PlanningOutput(_) => None,
         }
     }
 }
@@ -578,6 +588,25 @@ pub struct CleanupEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_run: Option<RunId>,
     pub reason:     CleanupReason,
+    /// The SHA-256 of the content the decision was taken on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<BlobHash>,
+}
+
+/// One version of a temporary output, as the stage that wrote it left it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanningOutputRecord {
+    pub execution:   u64,
+    pub firing:      u64,
+    pub attempt:     u32,
+    pub path:        String,
+    /// The SHA-256 of the content, which artifact storage holds under it.
+    pub fingerprint: BlobHash,
+    pub bytes:       u64,
+    pub purpose:     String,
+    /// The issue the file names, when it names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue:       Option<u64>,
 }
 
 /// The cleanup decision for one workspace.
@@ -1077,15 +1106,29 @@ mod tests {
                             category:   CleanupCategory::Removed,
                             source_run: Some(RunId::new()),
                             reason:     CleanupReason::Stale,
+                            fingerprint: Some(BlobHash::new(b"plan")),
                         },
                         CleanupEntry {
                             path:       "tasks/todo.md".to_string(),
                             category:   CleanupCategory::Unclear,
                             source_run: None,
                             reason:     CleanupReason::NoProvenance,
+                            fingerprint: None,
                         },
                     ],
                 ))
+            }
+            PlatformRecordKind::PlanningOutput => {
+                PlatformRecord::PlanningOutput(PlanningOutputRecord {
+                    execution:   0,
+                    firing:      3,
+                    attempt:     1,
+                    path:        "tasks/plan.md".to_string(),
+                    fingerprint: BlobHash::new(b"plan"),
+                    bytes:       4,
+                    purpose:     "plan".to_string(),
+                    issue:       Some(38),
+                })
             }
             PlatformRecordKind::RunPaired => PlatformRecord::RunPaired(RunPairedRecord {
                 pair_id: PairId::new(),

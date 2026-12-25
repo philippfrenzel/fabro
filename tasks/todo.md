@@ -42,11 +42,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
 
 ## Phase 2: Herkunft
 
-- [ ] **Aufgabe 4: Temporäre Ausgaben beim Erzeugen registrieren** (M, abhängig von: 3)
+- [x] **Aufgabe 4: Temporäre Ausgaben beim Erzeugen registrieren** (M, abhängig von: 3)
   - Akzeptanz:
-    - [ ] Schreibt ein Knoten einen bekannten Pfad, liegt der Inhalt im Artefaktspeicher und danach ein `planning.output`-Record mit Pfad, SHA-256, Zweck, Knotenposition und optionaler Issue-Nummer vor. Jede neue Version bekommt einen Record, unveränderte nicht.
-    - [ ] Eine Datei, die beim Start schon mit diesem Inhalt vorhanden war, wird nie registriert.
-    - [ ] Schlägt die Registrierung fehl, läuft der Knoten weiter, das Problem steht am Übergang, und es entsteht kein Herkunftsnachweis.
+    - [x] Schreibt ein Knoten einen bekannten Pfad, liegt der Inhalt im Artefaktspeicher und danach ein `planning.output`-Record mit Pfad, SHA-256, Zweck, Knotenposition und optionaler Issue-Nummer vor. Jede neue Version bekommt einen Record, unveränderte nicht.
+    - [x] Eine Datei, die beim Start schon mit diesem Inhalt vorhanden war, wird nie registriert.
+    - [x] Schlägt die Registrierung fehl, läuft der Knoten weiter, das Problem steht am Übergang, und es entsteht kein Herkunftsnachweis.
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup -- register`
   - Dateien: `lib/components/fabro-petri/src/cleanup/register.rs`, `src/hooks.rs`, `lib/components/fabro-store/src/platform_records.rs`, `src/projection/platform.rs`, `tests/cleanup.rs`
 

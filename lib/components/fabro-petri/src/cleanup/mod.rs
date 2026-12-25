@@ -7,15 +7,19 @@
 //! - [`files`]: reading and removing single workspace files, on the host or
 //!   in a sandbox, without following symlinks;
 //! - [`isolation`]: hiding a versioned file from the working tree without a
-//!   deletion in the project's history.
+//!   deletion in the project's history;
+//! - [`register`]: the outputs a run leaves, which later runs may hide.
 
 pub mod files;
 pub mod inventory;
 pub mod isolation;
+pub mod register;
 
 use std::path::Path;
 
 use fabro_store::platform_records::{CleanupCategory, CleanupEntry, CleanupReason};
+
+use fabro_types::BlobHash;
 
 use self::files::Found;
 use crate::checkpoint::{RunWorkspaces, Site};
@@ -45,13 +49,20 @@ pub struct Workspace<'a> {
 pub async fn inspect(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
     let mut entries = Vec::new();
     for (path, found) in inventory::inventory(workspace.site, workspace.declared).await {
+        let mut fingerprint = None;
         let reason = match found {
-            Ok(Found::File(_)) => CleanupReason::NoProvenance,
+            Ok(Found::File(content)) => {
+                fingerprint = Some(BlobHash::new(&content));
+                CleanupReason::NoProvenance
+            }
             Ok(Found::Unsafe) => CleanupReason::UnsafePath,
             Ok(Found::Missing) => continue,
             Err(_) => CleanupReason::CheckFailed,
         };
-        entries.push(unclear(&path, reason));
+        entries.push(CleanupEntry {
+            fingerprint,
+            ..unclear(&path, reason)
+        });
     }
     let folder = workspace.folder.map(|path| Site::Host(path.to_path_buf()));
     let dirty_site = folder
@@ -84,6 +95,7 @@ fn unclear(path: &str, reason: CleanupReason) -> CleanupEntry {
         category: CleanupCategory::Unclear,
         source_run: None,
         reason,
+        fingerprint: None,
     }
 }
 

@@ -9,7 +9,7 @@ use fabro_store::platform_records::{
     PlatformRecord, RunLifecycleKind, RunLifecycleRecord, StoredPlatformRecord,
 };
 use fabro_types::{
-    CheckpointRecord as ViewCheckpoint, Conclusion, FailureCategory, FailureDetail, FailureReason,
+    ArtifactSource, CheckpointRecord as ViewCheckpoint, Conclusion, FailureCategory, FailureDetail, FailureReason,
     PullRequestCreation, PullRequestCreationStatus, PullRequestLink, RunApproval, RunApprovalState,
     RunArtifact, RunControlAction, RunDiff, RunFailure, RunProjection, RunSandbox, RunStatus,
     StageOutcome, format_blob_ref,
@@ -124,6 +124,37 @@ impl RunView {
                     size: record.bytes,
                     source: record.source,
                 });
+            }
+            // A temporary output is kept like an artifact, so its versions
+            // stay retrievable after a later run hides the file.
+            PlatformRecord::PlanningOutput(record) => {
+                let stage = self
+                    .state
+                    .stages
+                    .get(&FiringKey::new(record.execution, record.firing));
+                let Some(stage_id) = stage.map(|stage| stage.stage_id.clone()) else {
+                    debug!(
+                        seq = stored.seq,
+                        path = record.path,
+                        "planning output of an unknown firing; not folded"
+                    );
+                    return;
+                };
+                let source = ArtifactSource::ObjectStore(record.fingerprint);
+                let collected = projection.artifacts.iter().any(|artifact| {
+                    artifact.stage_id == stage_id
+                        && artifact.relative_path == record.path
+                        && artifact.source.hash() == record.fingerprint
+                });
+                if !collected {
+                    projection.artifacts.push(RunArtifact {
+                        stage_id,
+                        retry: record.attempt,
+                        relative_path: record.path.clone(),
+                        size: record.bytes,
+                        source,
+                    });
+                }
             }
             PlatformRecord::RunDiff(record) => {
                 let diff = RunDiff {

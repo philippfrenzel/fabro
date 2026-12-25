@@ -11203,7 +11203,10 @@ components:
         `run.archived`, `run.unarchived`, `run.superseded`, `run.notice`,
         `interview.answered`, `run.branch`, `git.identity`, `checkpoint`,
         `pull_request.created`, `notification.sent`, `run.paired`,
-        `workspace.cleanup`. A `workspace.cleanup` record is the mandatory
+        `planning.output`, `workspace.cleanup`. A `planning.output` record is
+        one version of a temporary output a stage wrote: `{path, fingerprint,
+        bytes, purpose, issue?, execution, firing, attempt}`. A
+        `workspace.cleanup` record is the mandatory
         cleanup decision for one workspace: `{workspace, outcome: cleared |
         blocked, removed, kept, unclear, entries: [{path, category: removed |
         kept | unclear, source_run?, reason}]}`.

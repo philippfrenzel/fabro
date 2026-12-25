@@ -92,8 +92,9 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use fabro_store::platform_records::{
-    ArtifactCollectedRecord, CheckpointRecord, CleanupOutcome, GitIdentityRecord, OperationKey,
-    RunBranchRecord, RunDiffRecord, RunNoticeRecord, WorkspaceCleanupRecord,
+    ArtifactCollectedRecord, CheckpointRecord, CleanupEntry, CleanupOutcome, GitIdentityRecord,
+    OperationKey, PlanningOutputRecord, RunBranchRecord, RunDiffRecord, RunNoticeRecord,
+    WorkspaceCleanupRecord,
 };
 use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition};
 use fabro_types::settings::run::RunNamespace;
@@ -463,14 +464,20 @@ impl ScopeEnvs {
     }
 }
 
+/// Candidate files by path and fingerprint.
+type Baseline = HashSet<(String, BlobHash)>;
+
 /// The cleanup decisions of the run's workspaces, as this process knows
 /// them.
 #[derive(Default)]
 struct CleanupGate {
     /// The local folder the run targets, when it does.
     folder:   Option<PathBuf>,
-    /// The workspaces released to the run's nodes.
-    released: Mutex<HashSet<String>>,
+    /// The workspaces released to the run's nodes, each with what its
+    /// candidate paths held then: files the run never claims as its own.
+    released: Mutex<HashMap<String, Baseline>>,
+    /// Every output version registered so far, read from the store once.
+    outputs:  OnceCell<Mutex<HashSet<(String, BlobHash)>>>,
     /// A folder run's workspaces that are decided once the root `start`
     /// stage has cloned the folder into them.
     deferred: Mutex<HashMap<String, Site>>,
@@ -947,7 +954,7 @@ impl FabroHooks {
         if let Some(message) = self.cleanup_blocked() {
             return Err(ScopeAcquiredError::new(message));
         }
-        if sync::lock(&self.cleanup.released).contains(workspace) {
+        if sync::lock(&self.cleanup.released).contains_key(workspace) {
             return Ok(());
         }
         // A resumed run's own work in the source folder is not a fresh
@@ -964,6 +971,7 @@ impl FabroHooks {
         let record = WorkspaceCleanupRecord::new(workspace.to_string(), entries);
         let outcome = record.outcome;
         let message = cleanup::blocked_message(&record.entries);
+        let baseline = baseline_of(&record.entries);
         info!(
             run_id = %self.run_id,
             workspace,
@@ -987,7 +995,94 @@ impl FabroHooks {
         if outcome == CleanupOutcome::Blocked {
             return Err(self.block_run(message));
         }
-        sync::lock(&self.cleanup.released).insert(workspace.to_string());
+        sync::lock(&self.cleanup.released).insert(workspace.to_string(), baseline);
+        Ok(())
+    }
+
+    /// Keep every new version of a temporary output the stage left: its
+    /// content in artifact storage, then its record. A version that could
+    /// not be kept has no record, so no later run hides it.
+    async fn register_outputs(
+        &self,
+        context: &HookContext,
+        scope: ScopeId,
+        key: CheckpointKey,
+    ) -> Result<(), HookError> {
+        let Some((workspace, env)) = self.env_of(context, scope) else {
+            return Ok(());
+        };
+        let baseline = sync::lock(&self.cleanup.released)
+            .get(&workspace)
+            .cloned();
+        // Only a released workspace holds outputs this run can claim.
+        let Some(baseline) = baseline else {
+            return Ok(());
+        };
+        let site = if self.host_workspaces {
+            self.workspaces.host(&workspace)
+        } else {
+            Site::Sandbox(env)
+        };
+        let registered = self
+            .cleanup
+            .outputs
+            .get_or_try_init(|| async {
+                let stored = self
+                    .records
+                    .read_kind(&self.run_id, PlatformRecordKind::PlanningOutput)
+                    .await
+                    .map_err(|source| HookError::Read {
+                        kind: "planning output",
+                        source,
+                    })?;
+                Ok::<_, HookError>(Mutex::new(
+                    stored
+                        .into_iter()
+                        .filter_map(|stored| match stored.record {
+                            PlatformRecord::PlanningOutput(record) => {
+                                Some((record.path, record.fingerprint))
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                ))
+            })
+            .await?;
+        for output in cleanup::register::outputs(&site, &[], &baseline).await {
+            let version = (output.path.clone(), output.fingerprint);
+            if sync::lock(registered).contains(&version) {
+                continue;
+            }
+            let record = PlatformRecord::PlanningOutput(PlanningOutputRecord {
+                execution:   key.execution,
+                firing:      key.firing,
+                attempt:     key.attempt,
+                path:        output.path.clone(),
+                fingerprint: output.fingerprint,
+                bytes:       u64::try_from(output.content.len()).unwrap_or(u64::MAX),
+                purpose:     cleanup::register::purpose(&output.path),
+                issue:       cleanup::register::source_issue(&output.content),
+            });
+            self.artifact_writer
+                .write(&self.run_id, &output.fingerprint, output.content.into())
+                .await
+                .map_err(HookError::Artifact)?;
+            self.records
+                .append(
+                    &self.run_id,
+                    &record,
+                    Some(StagePosition {
+                        execution: key.execution,
+                        firing:    key.firing,
+                    }),
+                )
+                .await
+                .map_err(|source| HookError::Write {
+                    kind: "planning output",
+                    source,
+                })?;
+            sync::lock(registered).insert(version);
+        }
         Ok(())
     }
 
@@ -1701,6 +1796,14 @@ struct ArtifactSelection {
     oversized: Vec<(String, u64)>,
 }
 
+/// What a cleared decision found at the candidate paths.
+fn baseline_of(entries: &[CleanupEntry]) -> Baseline {
+    entries
+        .iter()
+        .filter_map(|entry| Some((entry.path.clone(), entry.fingerprint?)))
+        .collect()
+}
+
 fn is_checkpoint_failure(status: &Status) -> bool {
     matches!(status, Status::Failure(info) if info.class.as_str() == CHECKPOINT_FAILED_CLASS)
 }
@@ -1807,6 +1910,20 @@ impl ExecutionHooks for FabroHooks {
                 "the checkpoint record was not written"
             );
             problems.push(problem.render());
+        }
+        if let Err(problem) = self.register_outputs(context, scope, key).await {
+            warn!(
+                run_id = %self.run_id,
+                node,
+                execution = key.execution,
+                firing = key.firing,
+                error = %problem.render(),
+                "a temporary output was not registered"
+            );
+            problems.push(format!(
+                "temporary output registration failed: {}",
+                problem.render()
+            ));
         }
         match self.collect_artifacts(context, scope, key).await {
             Ok(0) => {}

@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use fabro_petri::admission::AdmittedGraphs;
-use fabro_petri::artifacts::StoreArtifactWriter;
+use bytes::Bytes;
+use fabro_petri::artifacts::{ArtifactWriteError, ArtifactWriter, StoreArtifactWriter};
 use fabro_petri::blobs::Blobs;
 use fabro_petri::check::{self, Bundle, CheckRequest, Launch};
 use fabro_petri::checkpoint::{RunGitSettings, Site};
@@ -26,13 +27,13 @@ use fabro_petri::runtime::RuntimeSpec;
 use fabro_petri::source::{RunSource, SourceRevision};
 use fabro_petri::test_support::{MemoryBlobs, MemoryPlatformRecords};
 use fabro_store::platform_records::{
-    CleanupCategory, CleanupOutcome, CleanupReason, WorkspaceCleanupRecord,
+    CleanupCategory, CleanupOutcome, CleanupReason, PlanningOutputRecord, WorkspaceCleanupRecord,
 };
 use fabro_store::{
     ArtifactStore, PlatformRecord, PlatformRecordKind, StagePosition, StoredPlatformRecord,
 };
 use fabro_types::settings::run::{EnvironmentNetworkSettings, EnvironmentResourcesSettings};
-use fabro_types::{RunId, SandboxProviderKind};
+use fabro_types::{BlobHash, RunId, SandboxProviderKind};
 use object_store::memory::InMemory;
 use petri_store::MemoryRunStore;
 use tokio::process::Command;
@@ -178,6 +179,21 @@ impl PlatformRecords for RejectCleanup {
     }
 }
 
+/// Refuses captured content.
+struct RejectContent;
+
+#[async_trait::async_trait]
+impl ArtifactWriter for RejectContent {
+    async fn write(
+        &self,
+        _run_id: &RunId,
+        _digest: &BlobHash,
+        _bytes: Bytes,
+    ) -> Result<(), ArtifactWriteError> {
+        Err(ArtifactWriteError::Upload(anyhow::anyhow!("unavailable")))
+    }
+}
+
 struct Harness {
     run_id:    RunId,
     root:      tempfile::TempDir,
@@ -189,6 +205,8 @@ struct Harness {
     folder:    Option<PathBuf>,
     sandboxed: bool,
     reject:    bool,
+    reject_content: bool,
+    artifacts: ArtifactStore,
 }
 
 impl Harness {
@@ -203,6 +221,8 @@ impl Harness {
             folder: None,
             sandboxed,
             reject: false,
+            reject_content: false,
+            artifacts: ArtifactStore::new(Arc::new(InMemory::new()), "cleanup-test"),
         }
     }
 
@@ -238,10 +258,11 @@ impl Harness {
             },
             artifacts: Vec::new(),
             test_gates: None,
-            artifact_writer: Arc::new(StoreArtifactWriter::new(ArtifactStore::new(
-                Arc::new(InMemory::new()),
-                "cleanup-test",
-            ))),
+            artifact_writer: if self.reject_content {
+                Arc::new(RejectContent)
+            } else {
+                Arc::new(StoreArtifactWriter::new(self.artifacts.clone()))
+            },
             source: self.source.clone(),
             folder: self.folder.clone(),
             // A run with no repository has nothing to publish.
@@ -280,6 +301,17 @@ impl Harness {
             .into_iter()
             .filter_map(|stored| match stored.record {
                 PlatformRecord::WorkspaceCleanup(record) => Some(record),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn outputs(&self) -> Vec<PlanningOutputRecord> {
+        self.records
+            .records(&self.run_id)
+            .into_iter()
+            .filter_map(|stored| match stored.record {
+                PlatformRecord::PlanningOutput(record) => Some(record),
                 _ => None,
             })
             .collect()
@@ -444,4 +476,52 @@ async fn no_node_starts_when_the_decision_cannot_be_stored() {
     assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
     assert_eq!(harness.read("marker.txt"), None);
     assert!(harness.publisher.pushed.lock().expect("locks").is_empty());
+}
+
+/// Every new version of a handover file is kept with its content; an
+/// unchanged one is not recorded twice, and a failing run's files count too.
+#[tokio::test]
+async fn register_every_new_version_of_a_temporary_output() {
+    let workflow = workflow(
+        "  plan [shape=parallelogram, script=\"mkdir -p tasks && printf 'Source issue: #7\\\\n' > \
+         tasks/plan.md\"]\n  same [shape=parallelogram, script=\"echo other > notes.txt\"]\n  \
+         last [shape=parallelogram, script=\"echo two > tasks/plan.md; exit 1\"]",
+        "  start -> plan -> same -> last -> exit",
+    );
+    for sandboxed in [false, true] {
+        let harness = Harness::with_upstream(sandboxed, &[("code.rs", "x")]).await;
+
+        harness.run(&workflow, SETTINGS).await;
+
+        let outputs = harness.outputs();
+        assert_eq!(outputs.len(), 2, "sandboxed={sandboxed}: {outputs:?}");
+        assert_eq!(outputs[0].path, "tasks/plan.md");
+        assert_eq!(outputs[0].purpose, "plan");
+        assert_eq!(outputs[0].issue, Some(7));
+        assert_eq!(outputs[1].fingerprint, BlobHash::new(b"two\n"));
+        for output in outputs {
+            let content = harness
+                .artifacts
+                .get_capture(&harness.run_id, &output.fingerprint)
+                .await
+                .expect("the store reads")
+                .expect("the version is kept");
+            assert_eq!(BlobHash::new(&content), output.fingerprint);
+        }
+    }
+}
+
+#[tokio::test]
+async fn register_nothing_without_the_kept_content_and_let_the_node_go_on() {
+    let mut harness = Harness::new(false);
+    harness.reject_content = true;
+    let workflow = workflow(
+        "  plan [shape=parallelogram, script=\"mkdir -p tasks && echo p > tasks/plan.md\"]",
+        "  start -> plan -> exit",
+    );
+
+    let outcome = harness.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
+    assert_eq!(harness.outputs(), Vec::new());
 }
