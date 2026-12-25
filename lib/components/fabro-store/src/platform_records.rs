@@ -582,12 +582,12 @@ pub enum CleanupReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CleanupEntry {
     /// The workspace-relative path, with anything secret-like redacted.
-    pub path:       String,
-    pub category:   CleanupCategory,
+    pub path:        String,
+    pub category:    CleanupCategory,
     /// The run that produced the file, when one is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_run: Option<RunId>,
-    pub reason:     CleanupReason,
+    pub source_run:  Option<RunId>,
+    pub reason:      CleanupReason,
     /// The SHA-256 of the content the decision was taken on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<BlobHash>,
@@ -1124,27 +1124,24 @@ mod tests {
                     operation:  None,
                 })
             }
-            PlatformRecordKind::WorkspaceCleanup => {
-                PlatformRecord::WorkspaceCleanup(WorkspaceCleanupRecord::new(
-                    "invocation-0-scope-0".to_string(),
-                    vec![
-                        CleanupEntry {
-                            path:       "tasks/plan.md".to_string(),
-                            category:   CleanupCategory::Removed,
-                            source_run: Some(RunId::new()),
-                            reason:     CleanupReason::Stale,
-                            fingerprint: Some(BlobHash::new(b"plan")),
-                        },
-                        CleanupEntry {
-                            path:       "tasks/todo.md".to_string(),
-                            category:   CleanupCategory::Unclear,
-                            source_run: None,
-                            reason:     CleanupReason::NoProvenance,
-                            fingerprint: None,
-                        },
-                    ],
-                ))
-            }
+            PlatformRecordKind::WorkspaceCleanup => PlatformRecord::WorkspaceCleanup(
+                WorkspaceCleanupRecord::new("invocation-0-scope-0".to_string(), vec![
+                    CleanupEntry {
+                        path:        "tasks/plan.md".to_string(),
+                        category:    CleanupCategory::Removed,
+                        source_run:  Some(RunId::new()),
+                        reason:      CleanupReason::Stale,
+                        fingerprint: Some(BlobHash::new(b"plan")),
+                    },
+                    CleanupEntry {
+                        path:        "tasks/todo.md".to_string(),
+                        category:    CleanupCategory::Unclear,
+                        source_run:  None,
+                        reason:      CleanupReason::NoProvenance,
+                        fingerprint: None,
+                    },
+                ]),
+            ),
             PlatformRecordKind::PlanningOutput => {
                 PlatformRecord::PlanningOutput(PlanningOutputRecord {
                     execution:   0,
@@ -1169,8 +1166,7 @@ mod tests {
 
     #[test]
     fn a_cleanup_record_counts_its_entries_and_blocks_on_any_unclear_one() {
-        let PlatformRecord::WorkspaceCleanup(record) =
-            sample(PlatformRecordKind::WorkspaceCleanup)
+        let PlatformRecord::WorkspaceCleanup(record) = sample(PlatformRecordKind::WorkspaceCleanup)
         else {
             unreachable!("the sample is a cleanup record");
         };

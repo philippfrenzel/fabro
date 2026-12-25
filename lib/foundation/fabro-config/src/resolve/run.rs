@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use fabro_types::GitHubRepositorySlug;
 use fabro_types::settings::InterpString;
 use fabro_types::settings::interp::ResolveCtx;
-use fabro_types::settings::run::temporary_path;
 use fabro_types::settings::run::{
     ArtifactsSettings, GitAuthorSettings, HookDefinition, HookType, InterviewProviderSettings,
     McpServerSettings, McpTransport, MergeStrategy, NotificationProviderSettings,
@@ -11,7 +10,7 @@ use fabro_types::settings::run::{
     RunBranchSettings, RunCheckpointSettings, RunCloneSettings, RunExecutionSettings,
     RunGitSettings, RunGoal, RunIntegrationsGithubSettings, RunIntegrationsSettings,
     RunInterviewsSettings, RunModelControls, RunModelSettings, RunNamespace, RunScmSettings,
-    ScmGitHubSettings, TlsMode,
+    ScmGitHubSettings, TlsMode, temporary_path,
 };
 use fabro_util::workspace_glob::WorkspaceGlob;
 

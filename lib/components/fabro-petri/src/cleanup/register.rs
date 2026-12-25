@@ -59,7 +59,10 @@ pub fn purpose(path: &str) -> String {
 pub fn source_issue(content: &[u8]) -> Option<u64> {
     String::from_utf8_lossy(content).lines().find_map(|line| {
         let rest = line.trim().strip_prefix("Source issue: #")?;
-        rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+        rest.split(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse()
+            .ok()
     })
 }
 
@@ -69,7 +72,10 @@ mod tests {
 
     #[test]
     fn the_issue_and_the_purpose_are_read_off_the_file() {
-        assert_eq!(source_issue(b"# Plan\nSource issue: #38 Add cleanup\n"), Some(38));
+        assert_eq!(
+            source_issue(b"# Plan\nSource issue: #38 Add cleanup\n"),
+            Some(38)
+        );
         assert_eq!(source_issue(b"# Plan\nsee #38\n"), None);
         assert_eq!(purpose("tasks/ship/test-engineer.md"), "test-engineer");
         assert_eq!(purpose("notes/scratch.md"), "declared");

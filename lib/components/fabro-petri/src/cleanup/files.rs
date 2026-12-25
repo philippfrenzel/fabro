@@ -17,7 +17,7 @@ use crate::checkpoint::{CheckpointError, RunWorkspaces, Site};
 pub const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
 
 /// How long one file operation inside a sandbox may take.
-const FILE_TIMEOUT: Duration = Duration::from_secs(60);
+const FILE_TIMEOUT: Duration = Duration::from_mins(1);
 
 /// Names every component of `$1` below the workspace and says what is there,
 /// stopping at the first symlink.
@@ -72,10 +72,7 @@ pub async fn probe(site: &Site, path: &str) -> Result<Found, FileError> {
             let kind = shell(site, PROBE_SCRIPT, path).await?;
             match kind.trim() {
                 "missing" => Ok(Found::Missing),
-                "file" => match env
-                    .read_file_limited(Path::new(path), MAX_FILE_BYTES)
-                    .await
-                {
+                "file" => match env.read_file_limited(Path::new(path), MAX_FILE_BYTES).await {
                     Ok(Some(bytes)) => Ok(Found::File(bytes)),
                     Ok(None) => Ok(Found::Missing),
                     Err(_) => Err(FileError::Refused),
@@ -95,10 +92,7 @@ async fn probe_host(root: &Path, path: &str) -> Result<Found, FileError> {
             Ok(found) if found.file_type().is_symlink() => return Ok(Found::Unsafe),
             Ok(found) => metadata = Some(found),
             Err(error)
-                if matches!(
-                    error.kind(),
-                    ErrorKind::NotFound | ErrorKind::NotADirectory
-                ) =>
+                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
             {
                 return Ok(Found::Missing);
             }
@@ -134,9 +128,7 @@ pub async fn remove_unchanged(
         Site::Host(root) => fs::remove_file(root.join(path))
             .await
             .map_err(FileError::Io),
-        Site::Sandbox(_) => shell(site, r#"rm -f -- "./$1""#, path)
-            .await
-            .map(|_| ()),
+        Site::Sandbox(_) => shell(site, r#"rm -f -- "./$1""#, path).await.map(|_| ()),
     }
 }
 
@@ -164,6 +156,11 @@ async fn shell(site: &Site, script: &str, argument: &str) -> Result<String, File
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "the tests build and read their workspaces directly"
+    )]
+
     use super::*;
 
     #[test]

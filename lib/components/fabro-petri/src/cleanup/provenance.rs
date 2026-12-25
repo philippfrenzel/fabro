@@ -11,9 +11,7 @@ use async_trait::async_trait;
 use chrono::Utc;
 use fabro_client::Client;
 use fabro_store::platform_records::PlanningOutputRecord;
-use fabro_store::{
-    ArtifactStore, PlatformRecord, PlatformRecordKind, RunSummaryStore,
-};
+use fabro_store::{ArtifactStore, PlatformRecord, PlatformRecordKind, RunSummaryStore};
 use fabro_types::{
     BlobHash, PlanningFile, PlanningFileProvenance, PlanningProducer, PlanningProvenanceRequest,
     RunId, RunTarget,

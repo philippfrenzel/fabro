@@ -9,10 +9,10 @@ use fabro_store::platform_records::{
     PlatformRecord, RunLifecycleKind, RunLifecycleRecord, StoredPlatformRecord,
 };
 use fabro_types::{
-    ArtifactSource, CheckpointRecord as ViewCheckpoint, Conclusion, FailureCategory, FailureDetail, FailureReason,
-    PullRequestCreation, PullRequestCreationStatus, PullRequestLink, RunApproval, RunApprovalState,
-    RunArtifact, RunControlAction, RunDiff, RunFailure, RunProjection, RunSandbox, RunStatus,
-    StageOutcome, format_blob_ref,
+    ArtifactSource, CheckpointRecord as ViewCheckpoint, Conclusion, FailureCategory, FailureDetail,
+    FailureReason, PullRequestCreation, PullRequestCreationStatus, PullRequestLink, RunApproval,
+    RunApprovalState, RunArtifact, RunControlAction, RunDiff, RunFailure, RunProjection,
+    RunSandbox, RunStatus, StageOutcome, format_blob_ref,
 };
 use tracing::debug;
 

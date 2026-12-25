@@ -808,12 +808,12 @@ impl RunWorkspaces {
         {
             return Ok(Vec::new());
         }
-        let Some(cdup) = self
-            .git_status(site, "rev-parse", &["rev-parse", "--show-cdup"])
-            .await?
-        else {
+        if !self.has_repository(site).await? {
             return Ok(Vec::new());
-        };
+        }
+        let cdup = self
+            .git(site, "rev-parse", &["rev-parse", "--show-cdup"])
+            .await?;
         if !enclosing && !cdup.is_empty() {
             return Ok(Vec::new());
         }
@@ -877,6 +877,38 @@ impl RunWorkspaces {
                 status: "non-zero exit".to_string(),
                 detail: detail(&output.stderr),
             })
+        }
+    }
+
+    /// Whether a `.git` stands at `site` or above it. Asked of the file
+    /// system, so a repository Git cannot read still counts and a sandbox
+    /// without `git` and without a repository needs none.
+    pub(crate) async fn has_repository(&self, site: &Site) -> Result<bool, CheckpointError> {
+        match site {
+            Site::Host(path) => Ok(path.ancestors().any(|dir| dir.join(".git").exists())),
+            Site::Sandbox(env) => {
+                let output = Self::run_sandbox(
+                    env,
+                    "sh",
+                    &[
+                        "-c",
+                        r#"d=$(pwd -P); while :; do if [ -e "$d/.git" ]; then echo yes; exit 0; fi; if [ "$d" = / ]; then echo no; exit 0; fi; d=$(dirname "$d"); done"#,
+                    ],
+                    "find repository",
+                    &[],
+                    self.timeout,
+                )
+                .await?;
+                match String::from_utf8_lossy(&output.stdout).trim() {
+                    "yes" => Ok(true),
+                    "no" => Ok(false),
+                    _ => Err(CheckpointError::Command {
+                        action: "find repository".to_string(),
+                        status: "non-zero exit".to_string(),
+                        detail: detail(&output.stderr),
+                    }),
+                }
+            }
         }
     }
 

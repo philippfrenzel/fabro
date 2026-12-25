@@ -31,8 +31,9 @@ use std::sync::Arc;
 
 use fabro_checkpoint::author::GitAuthor;
 use fabro_db::DbPool;
-use fabro_store::platform_records::{CheckpointRecord, GitIdentityRecord, RunBranchRecord};
-use fabro_store::platform_records::CleanupOutcome;
+use fabro_store::platform_records::{
+    CheckpointRecord, CleanupOutcome, GitIdentityRecord, RunBranchRecord,
+};
 use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition, StoredPlatformRecord};
 use fabro_types::settings::run::RunNamespace;
 use fabro_types::{GitIdentity, GitIdentitySource, RunId};

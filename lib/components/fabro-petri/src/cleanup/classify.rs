@@ -121,12 +121,11 @@ async fn changed_paths(
         }
         None => return HashSet::new(),
     };
-    match changed {
-        Ok(changed) => changed.into_iter().collect(),
-        Err(_) => {
-            entries.push(unclear(".", CleanupReason::CheckFailed, None));
-            HashSet::new()
-        }
+    if let Ok(changed) = changed {
+        changed.into_iter().collect()
+    } else {
+        entries.push(unclear(".", CleanupReason::CheckFailed, None));
+        HashSet::new()
     }
 }
 
@@ -151,11 +150,7 @@ async fn ask(
         .collect();
     files
         .iter()
-        .map(|file| {
-            answers
-                .remove(&file.path)
-                .ok_or(CleanupReason::CheckFailed)
-        })
+        .map(|file| answers.remove(&file.path).ok_or(CleanupReason::CheckFailed))
         .collect()
 }
 

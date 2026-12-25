@@ -453,7 +453,10 @@ async fn folder_run(app: &Router, workspace: &std::path::Path) -> RunId {
         .body(axum::body::Body::from(intent.to_string()))
         .expect("the create request builds");
     let created = helpers::response_json(
-        app.clone().oneshot(request).await.expect("the router answers"),
+        app.clone()
+            .oneshot(request)
+            .await
+            .expect("the router answers"),
         StatusCode::CREATED,
         "POST /api/v1/runs",
     )
@@ -544,7 +547,11 @@ async fn planning_provenance_answers_only_for_the_asking_runs_project() {
         .header("content-type", "application/json")
         .body(axum::body::Body::from(r#"{"files":[]}"#))
         .expect("the request builds");
-    let status = app.oneshot(request).await.expect("the router answers").status();
+    let status = app
+        .oneshot(request)
+        .await
+        .expect("the router answers")
+        .status();
     assert!(
         matches!(status, StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED),
         "{status}"

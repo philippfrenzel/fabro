@@ -42,8 +42,8 @@
 //!   own hook service for `[[run.hooks]]`;
 //! - [`checkpoint`]: the Git snapshots of a run's workspaces, on the host or
 //!   inside a Docker or Daytona sandbox, with pushes from that same workspace;
-//! - [`cleanup`]: the mandatory check of a workspace before the first node works
-//!   in it: stale temporary outputs of finished runs are hidden, anything
+//! - [`cleanup`]: the mandatory check of a workspace before the first node
+//!   works in it: stale temporary outputs of finished runs are hidden, anything
 //!   unclear blocks the run;
 //! - [`source`]: where a GitHub target's workspace is checked out from, the
 //!   revision, depth and read credential its in-sandbox fetch uses;

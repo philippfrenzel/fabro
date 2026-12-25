@@ -144,7 +144,10 @@ fn rejects_temporary_outputs_that_are_not_single_removable_files() {
         ))
         .expect_err(path);
         let message = format!("{error:?}");
-        assert!(message.contains("run.artifacts.temporary[0]"), "{path}: {message}");
+        assert!(
+            message.contains("run.artifacts.temporary[0]"),
+            "{path}: {message}"
+        );
     }
 }
 

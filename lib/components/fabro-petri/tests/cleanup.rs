@@ -12,12 +12,13 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use fabro_petri::admission::AdmittedGraphs;
 use bytes::Bytes;
+use fabro_petri::admission::AdmittedGraphs;
 use fabro_petri::artifacts::{ArtifactWriteError, ArtifactWriter, StoreArtifactWriter};
 use fabro_petri::blobs::Blobs;
 use fabro_petri::check::{self, Bundle, CheckRequest, Launch};
 use fabro_petri::checkpoint::{RunGitSettings, Site};
+use fabro_petri::cleanup::provenance::Provenance;
 use fabro_petri::controls::RunControls;
 use fabro_petri::engine::{self, Execution, RunRequest, RunStatus};
 use fabro_petri::fork::{self, ForkRequest};
@@ -26,10 +27,10 @@ use fabro_petri::platform_records::{PlatformRecordError, PlatformRecords};
 use fabro_petri::providers::SandboxProviderConfig;
 use fabro_petri::runtime::RuntimeSpec;
 use fabro_petri::source::{RunSource, SourceRevision};
-use fabro_petri::cleanup::provenance::Provenance;
 use fabro_petri::test_support::{MemoryBlobs, MemoryPlatformRecords, MemoryProvenance};
 use fabro_store::platform_records::{
-    CleanupCategory, CleanupOutcome, CleanupReason, PlanningOutputRecord, WorkspaceCleanupRecord,
+    CleanupCategory, CleanupEntry, CleanupOutcome, CleanupReason, PlanningOutputRecord,
+    WorkspaceCleanupRecord,
 };
 use fabro_store::{
     ArtifactStore, PlatformRecord, PlatformRecordKind, StagePosition, StoredPlatformRecord,
@@ -167,7 +168,14 @@ impl RunPublisher for RecordingPublisher {
     async fn push(&self, site: &Site, branch: &str, sha: &str) -> Result<(), String> {
         if let (Some(origin), Site::Host(path)) = (&self.origin, site) {
             let refspec = format!("{sha}:refs/heads/{branch}");
-            git(path, &["push", "-q", "-f", &origin.to_string_lossy(), &refspec]).await;
+            git(path, &[
+                "push",
+                "-q",
+                "-f",
+                &origin.to_string_lossy(),
+                &refspec,
+            ])
+            .await;
         }
         self.pushed.lock().expect("locks").push(sha.to_string());
         Ok(())
@@ -271,21 +279,21 @@ impl RunLogs for CrashLogs {
 }
 
 struct Harness {
-    run_id:    RunId,
-    root:      tempfile::TempDir,
-    store:     Arc<MemoryRunStore>,
-    records:   Arc<MemoryPlatformRecords>,
-    publisher: Arc<RecordingPublisher>,
-    source:    Option<RunSource>,
+    run_id:         RunId,
+    root:           tempfile::TempDir,
+    store:          Arc<MemoryRunStore>,
+    records:        Arc<MemoryPlatformRecords>,
+    publisher:      Arc<RecordingPublisher>,
+    source:         Option<RunSource>,
     /// The local folder the run targets.
-    folder:    Option<PathBuf>,
-    sandboxed: bool,
-    reject:    bool,
+    folder:         Option<PathBuf>,
+    sandboxed:      bool,
+    reject:         bool,
     reject_content: bool,
-    artifacts: ArtifactStore,
-    provenance: Option<Arc<MemoryProvenance>>,
+    artifacts:      ArtifactStore,
+    provenance:     Option<Arc<MemoryProvenance>>,
     /// Whether the next lifetime resumes the recorded run.
-    resumed: bool,
+    resumed:        bool,
 }
 
 impl Harness {
@@ -371,28 +379,28 @@ impl Harness {
                 .map(|_| Arc::clone(&self.publisher) as Arc<dyn RunPublisher>),
         };
         engine::run(RunRequest {
-            run_id:      self.run_id.to_string(),
-            run_dir:     self.root.path().join("run"),
-            execution:   if self.resumed {
+            run_id: self.run_id.to_string(),
+            run_dir: self.root.path().join("run"),
+            execution: if self.resumed {
                 Execution::Resume(graphs)
             } else {
                 Execution::Start(graphs)
             },
             store,
-            runtime:     RuntimeSpec {
+            runtime: RuntimeSpec {
                 sandbox: SandboxProviderConfig::from_lookup(None, |name| env::var(name).ok()),
                 ..RuntimeSpec::default()
             },
-            provider:    SandboxProviderKind::LOCAL,
-            resources:   EnvironmentResourcesSettings::default(),
-            network:     EnvironmentNetworkSettings::default(),
-            cancel:      CancellationToken::new(),
-            controls:    RunControls::new(),
-            observers:   vec![interviewer.observer()],
+            provider: SandboxProviderKind::LOCAL,
+            resources: EnvironmentResourcesSettings::default(),
+            network: EnvironmentNetworkSettings::default(),
+            cancel: CancellationToken::new(),
+            controls: RunControls::new(),
+            observers: vec![interviewer.observer()],
             interviewer: Arc::new(interviewer),
-            secrets:     None,
-            blobs:       Some(Arc::new(MemoryBlobs::new()) as Arc<dyn Blobs>),
-            hooks:       Some(hooks),
+            secrets: None,
+            blobs: Some(Arc::new(MemoryBlobs::new()) as Arc<dyn Blobs>),
+            hooks: Some(hooks),
         })
         .await
     }
@@ -708,14 +716,23 @@ async fn stale_outputs_of_a_finished_run_are_hidden_without_a_deletion() {
 
         let outcome = b.run(&workflow, SETTINGS).await;
 
-        assert_eq!(outcome.status, RunStatus::Success, "sandboxed={sandboxed}: {outcome:?}");
+        assert_eq!(
+            outcome.status,
+            RunStatus::Success,
+            "sandboxed={sandboxed}: {outcome:?}"
+        );
         let decision = &b.decisions()[0];
         assert_eq!(
             (decision.outcome, decision.removed, decision.unclear),
             (CleanupOutcome::Cleared, 2, 0),
             "{decision:?}"
         );
-        assert!(decision.entries.iter().all(|entry| entry.source_run == Some(a)));
+        assert!(
+            decision
+                .entries
+                .iter()
+                .all(|entry| entry.source_run == Some(a))
+        );
         let workspace = b.workspace();
         let initial = git(&workspace, &["rev-list", "--max-parents=0", "HEAD"]).await;
         assert_eq!(
@@ -723,7 +740,10 @@ async fn stale_outputs_of_a_finished_run_are_hidden_without_a_deletion() {
             "M\ttasks/plan.md",
             "the only change of the run is its own plan"
         );
-        assert_eq!(git(&workspace, &["show", "HEAD:tasks/todo.md"]).await, TODO.trim());
+        assert_eq!(
+            git(&workspace, &["show", "HEAD:tasks/todo.md"]).await,
+            TODO.trim()
+        );
         for (path, content) in KEPT {
             assert_eq!(b.read(path).as_deref(), Some(*content), "{path}");
         }
@@ -735,8 +755,16 @@ async fn stale_outputs_of_a_finished_run_are_hidden_without_a_deletion() {
 async fn stale_files_stay_when_any_candidate_is_unclear() {
     type Case = (bool, &'static [(&'static str, &'static str)], CleanupReason);
     let cases: [Case; 3] = [
-        (true, &[("tasks/plan.md", "edited by hand\n")], CleanupReason::ContentChanged),
-        (true, &[("tasks/review.md", "whose?\n")], CleanupReason::NoProvenance),
+        (
+            true,
+            &[("tasks/plan.md", "edited by hand\n")],
+            CleanupReason::ContentChanged,
+        ),
+        (
+            true,
+            &[("tasks/review.md", "whose?\n")],
+            CleanupReason::NoProvenance,
+        ),
         (false, &[], CleanupReason::SourceRunActive),
     ];
     for (a_ended, extra, reason) in cases {
@@ -937,7 +965,7 @@ const DECLARING: &str = "_version = 1\n\n[workflow]\ngraph = \"workflow.fabro\"\
 /// hidden like a known file; a declaration alone never removes anything.
 #[tokio::test]
 async fn a_declared_output_needs_provenance_like_a_known_one() {
-    let mut a = Harness::new(false);
+    let a = Harness::new(false);
     a.run(
         &workflow(
             "  note [shape=parallelogram, script=\"mkdir -p notes && echo n > notes/handover.md\"]",
@@ -946,7 +974,12 @@ async fn a_declared_output_needs_provenance_like_a_known_one() {
         DECLARING,
     )
     .await;
-    assert_eq!(a.outputs()[0].path, "notes/handover.md", "{:?}", a.outputs());
+    assert_eq!(
+        a.outputs()[0].path,
+        "notes/handover.md",
+        "{:?}",
+        a.outputs()
+    );
     assert_eq!(a.outputs()[0].purpose, "declared");
 
     for (content, status) in [("n\n", RunStatus::Success), ("mine\n", RunStatus::Failed)] {
@@ -969,4 +1002,46 @@ async fn a_declared_output_needs_provenance_like_a_known_one() {
             status == RunStatus::Success
         );
     }
+}
+
+/// A resume of a run that was blocked checks before any node works, also in
+/// a folder run, whose first check waits for the clone.
+#[tokio::test]
+async fn a_resumed_blocked_folder_run_checks_before_the_next_node() {
+    let (mut harness, _) = folder_harness(&[(".gitignore", "tasks/\n")]).await;
+    let workflow = workflow(
+        &format!(
+            "  stop [shape=parallelogram, script=\"{}\"]\n  work [shape=parallelogram, \
+             script=\"echo ran > marker.txt\"]",
+            harness.crash_once()
+        ),
+        "  start -> stop -> work -> exit",
+    );
+    harness.interrupt(&workflow).await;
+    harness
+        .records
+        .append(
+            &harness.run_id,
+            &PlatformRecord::WorkspaceCleanup(WorkspaceCleanupRecord::new(
+                "invocation-0-scope-0".to_string(),
+                vec![CleanupEntry {
+                    path:        "tasks/plan.md".to_string(),
+                    category:    CleanupCategory::Unclear,
+                    source_run:  None,
+                    reason:      CleanupReason::NoProvenance,
+                    fingerprint: None,
+                }],
+            )),
+            None,
+        )
+        .await
+        .expect("the record is appended");
+    std::fs::create_dir_all(harness.workspace().join("tasks")).expect("the directory");
+    std::fs::write(harness.workspace().join("tasks/plan.md"), "old\n").expect("the plan");
+    harness.resumed = true;
+
+    let outcome = harness.run(&workflow, SETTINGS).await;
+
+    assert_eq!(outcome.status, RunStatus::Failed, "{outcome:?}");
+    assert_eq!(harness.read("marker.txt"), None);
 }

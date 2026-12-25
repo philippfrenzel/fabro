@@ -1025,18 +1025,21 @@ fn format_cleanup(ts: &str, record: &Value, styles: &Styles) -> String {
             continue;
         }
         let field = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or("?");
-        line.push_str(&format!(
+        let _ = write!(
+            line,
             "\n            {} ({})",
             field("path"),
             field("reason")
-        ));
+        );
     }
-    line.push_str(&format!(
+    let _ = write!(
+        line,
         "\n            {}",
-        styles
-            .dim
-            .apply_to("Commit, move or remove these files, then start the run again.")
-    ));
+        styles.dim.apply_to(
+            "Commit or stash your own changes, finish runs still working, move or remove the other \
+             files, then start the run again."
+        )
+    );
     line
 }
 
@@ -1312,7 +1315,10 @@ mod tests {
                 "removed": 2, "kept": 1, "unclear": 0, "entries": []}),
         );
         let line = format_pretty(&cleared, &styles, &mut state).expect("a cleanup line");
-        assert!(line.contains("Cleanup: cleared (removed 2, kept 1, unclear 0)"), "{line}");
+        assert!(
+            line.contains("Cleanup: cleared (removed 2, kept 1, unclear 0)"),
+            "{line}"
+        );
 
         let blocked = platform(
             3,

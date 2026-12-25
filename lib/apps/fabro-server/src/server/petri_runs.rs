@@ -45,8 +45,8 @@ use fabro_config::{
     EnvironmentImageLayer, EnvironmentLayer, Home, MergeMap, RunScratch, SettingsLayer, Storage,
 };
 use fabro_interview::ControlInterviewer;
-use fabro_petri::cleanup::provenance::StoreProvenance;
 use fabro_petri::artifacts::StoreArtifactWriter;
+use fabro_petri::cleanup::provenance::StoreProvenance;
 use fabro_petri::controls::RunControls;
 use fabro_petri::engine::{self, Conclusion, Execution, RunRequest};
 use fabro_petri::hooks::HooksSpec;

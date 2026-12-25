@@ -75,7 +75,10 @@ async fn a_later_run_hides_a_finished_plan_and_blocks_on_a_changed_one() {
     let state = run_json(&server, &format!("runs/{blocked}/state"))
         .await
         .to_string();
-    assert!(state.contains("workspace cleanup blocked the run"), "{state}");
+    assert!(
+        state.contains("workspace cleanup blocked the run"),
+        "{state}"
+    );
     assert!(state.contains("content_changed"), "{state}");
 
     git(&folder, &["rm", "-q", "tasks/plan.md"]);

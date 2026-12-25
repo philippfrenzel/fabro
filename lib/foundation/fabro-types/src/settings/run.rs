@@ -501,7 +501,7 @@ mod run_namespace_variable_substitution_tests {
             },
             artifacts: ArtifactsSettings {
                 temporary: Vec::new(),
-                include: vec!["reports/{{ vars.ENV }}/**".to_string()],
+                include:   vec!["reports/{{ vars.ENV }}/**".to_string()],
             },
             ..RunNamespace::default()
         };

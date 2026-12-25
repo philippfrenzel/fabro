@@ -43,10 +43,10 @@
 //!   from inside the scope ([`crate::source`]); a resumed run uses its
 //!   surviving workspace, while an explicit fork fetches the source run's
 //!   branch from GitHub. A checkout that fails fails the scope's firings with
-//!   the reason.
-//!   Then the mandatory cleanup ([`crate::cleanup`]): one recorded decision per
-//!   workspace, and a blocked one ends the run with class `cleanup_blocked`
-//!   before any node works, with no commit, no push and no route.
+//!   the reason. Then the mandatory cleanup ([`crate::cleanup`]): one recorded
+//!   decision per workspace, and a blocked one ends the run with class
+//!   `cleanup_blocked` before any node works, with no commit, no push and no
+//!   route.
 //! - `scope_released`: forwarded, so the local service runs `sandbox_cleanup`
 //!   with the sandbox in place. Fabro's own end-of-run work (the terminal
 //!   lifecycle event, notifications on it) is the run lifecycle path's, on the
@@ -93,9 +93,8 @@ use std::time::Duration;
 use bytes::Bytes;
 use fabro_store::platform_records::{
     ArtifactCollectedRecord, CheckpointRecord, CleanupCategory, CleanupEntry, CleanupOutcome,
-    GitIdentityRecord,
-    OperationKey, PlanningOutputRecord, RunBranchRecord, RunDiffRecord, RunNoticeRecord,
-    WorkspaceCleanupRecord,
+    GitIdentityRecord, OperationKey, PlanningOutputRecord, RunBranchRecord, RunDiffRecord,
+    RunNoticeRecord, WorkspaceCleanupRecord,
 };
 use fabro_store::{PlatformRecord, PlatformRecordKind, StagePosition};
 use fabro_types::settings::run::RunNamespace;
@@ -124,12 +123,12 @@ use tracing::{debug, info, warn};
 
 use crate::artifacts::{ArtifactWriteError, ArtifactWriter};
 use crate::blobs::Blobs;
-use crate::cleanup::provenance::Provenance;
-use crate::cleanup::{self, CLEANUP_BLOCKED_CLASS};
 use crate::checkpoint::{
     CHECKPOINT_FAILED_CLASS, CheckpointError, CheckpointKey, EXCLUDE_DIRS, RunGitSettings,
     RunWorkspaces, Site, Snapshot, WorkspaceDiff,
 };
+use crate::cleanup::provenance::Provenance;
+use crate::cleanup::{self, CLEANUP_BLOCKED_CLASS};
 use crate::fork::{self, ForkError};
 use crate::platform_records::{PlatformRecordError, PlatformRecords};
 use crate::projection;
@@ -496,6 +495,17 @@ struct Released {
     hidden:   Vec<(String, BlobHash)>,
 }
 
+/// What the records say about a workspace.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Settled {
+    /// Nothing is to be decided.
+    Released,
+    /// A blocked decision stands: it is checked again at once, since the
+    /// clone it waited for has happened.
+    Recheck,
+    Unchecked,
+}
+
 /// The cleanup decisions of the run's workspaces, as this process knows
 /// them.
 #[derive(Default)]
@@ -506,16 +516,16 @@ struct CleanupGate {
     /// The run's declared temporary outputs.
     declared:   Vec<String>,
     /// The workspaces released to the run's nodes.
-    released: Mutex<HashMap<String, Released>>,
+    released:   Mutex<HashMap<String, Released>>,
     /// Every output version registered so far, read from the store once.
-    outputs:  OnceCell<Mutex<HashSet<(String, BlobHash)>>>,
+    outputs:    OnceCell<Mutex<HashSet<(String, BlobHash)>>>,
     /// A folder run's workspaces that are decided once the root `start`
     /// stage has cloned the folder into them.
-    deferred: Mutex<HashMap<String, Site>>,
+    deferred:   Mutex<HashMap<String, Site>>,
     /// Whether the root `start` stage's workspace was already set aside.
-    started:  AtomicBool,
+    started:    AtomicBool,
     /// Why cleanup blocked the run, when it did.
-    blocked:  Mutex<Option<String>>,
+    blocked:    Mutex<Option<String>>,
 }
 
 /// Fabro's `ExecutionHooks`, around the hooks the runtime installed.
@@ -658,9 +668,9 @@ impl FabroHooks {
 
     /// End the run without releasing the workspace: nothing is committed,
     /// pushed or routed from here on.
-    fn block_run(&self, message: String) -> ScopeAcquiredError {
+    fn block_run(&self, message: &str) -> ScopeAcquiredError {
         // Git and store errors may quote a file name or a remote's answer.
-        let message = cleanup::safe(&message);
+        let message = cleanup::safe(message);
         warn!(run_id = %self.run_id, error = %message, "cleanup blocked the run");
         sync::lock(&self.cleanup.blocked).get_or_insert_with(|| message.clone());
         self.cancel_run();
@@ -984,7 +994,7 @@ impl FabroHooks {
     /// decided: a recorded release is taken up again, with its hidden files
     /// and without a new check, and a run resumed from before the check
     /// existed goes on as it started.
-    async fn settled(&self, workspace: &str) -> Result<bool, ScopeAcquiredError> {
+    async fn settled(&self, workspace: &str) -> Result<Settled, ScopeAcquiredError> {
         let read = |kind| async move {
             self.records
                 .read_kind(&self.run_id, kind)
@@ -994,7 +1004,7 @@ impl FabroHooks {
                         kind: "workspace cleanup",
                         source,
                     };
-                    self.block_run(format!("workspace cleanup: {}", error.render()))
+                    self.block_run(&format!("workspace cleanup: {}", error.render()))
                 })
         };
         let decisions = read(PlatformRecordKind::WorkspaceCleanup).await?;
@@ -1009,18 +1019,23 @@ impl FabroHooks {
             });
         if let Some(record) = latest {
             if record.outcome != CleanupOutcome::Cleared {
-                return Ok(false);
+                return Ok(Settled::Recheck);
             }
             sync::lock(&self.cleanup.released)
                 .entry(workspace.to_string())
                 .or_insert_with(|| released_of(&record.entries));
-            return Ok(true);
+            return Ok(Settled::Released);
         }
         // Every run since the check records a decision before its first
         // checkpoint.
-        Ok(self.resumed
+        let older = self.resumed
             && decisions.is_empty()
-            && !read(PlatformRecordKind::Checkpoint).await?.is_empty())
+            && !read(PlatformRecordKind::Checkpoint).await?.is_empty();
+        Ok(if older {
+            Settled::Released
+        } else {
+            Settled::Unchecked
+        })
     }
 
     /// The mandatory check of a workspace before the first node works in
@@ -1060,17 +1075,21 @@ impl FabroHooks {
         );
         if let Err(error) = self
             .records
-            .append(&self.run_id, &PlatformRecord::WorkspaceCleanup(record), None)
+            .append(
+                &self.run_id,
+                &PlatformRecord::WorkspaceCleanup(record),
+                None,
+            )
             .await
         {
             let error = HookError::Write {
                 kind:   "workspace cleanup",
                 source: error,
             };
-            return Err(self.block_run(format!("workspace cleanup: {}", error.render())));
+            return Err(self.block_run(&format!("workspace cleanup: {}", error.render())));
         }
         if outcome == CleanupOutcome::Blocked {
-            return Err(self.block_run(message));
+            return Err(self.block_run(&message));
         }
         sync::lock(&self.cleanup.released).insert(workspace.to_string(), released);
         Ok(())
@@ -1197,7 +1216,7 @@ impl FabroHooks {
                     "workspace cleanup: stale files could not be hidden again: {}",
                     collect_chain(&error).join(": ")
                 );
-                self.block_run(message).message
+                self.block_run(&message).message
             })
     }
 
@@ -1960,8 +1979,10 @@ impl ExecutionHooks for FabroHooks {
         };
         let original = request.outcome.status.clone();
         let origin = request.origin;
-        let mut prepared = self.inner.prepare_result(context, request).await?;
+        let prepared = self.inner.prepare_result(context, request).await;
+        // Also when that failed: no later node may work unchecked.
         self.decide_deferred(context, scope).await;
+        let mut prepared = prepared?;
         if let Some(message) = self.cleanup_blocked() {
             prepared.adjustment.status = Some(Status::Failure(
                 FailureInfo::new(message.clone()).with_class(CLEANUP_BLOCKED_CLASS),
@@ -2188,7 +2209,8 @@ impl ExecutionHooks for FabroHooks {
                 .map_err(|error| ScopeAcquiredError::new(error.render()))?;
         }
         self.check_out_source(&workspace, &site).await?;
-        if self.settled(&workspace).await? {
+        let settled = self.settled(&workspace).await?;
+        if settled == Settled::Released {
             // A restore brings hidden files back, and the first attempt may
             // be admitted before this scope is known.
             return self
@@ -2197,6 +2219,7 @@ impl ExecutionHooks for FabroHooks {
                 .map_err(ScopeAcquiredError::new);
         }
         if self.cleanup.folder.is_some()
+            && settled == Settled::Unchecked
             && context.invocation == InvocationId::ROOT
             && !self.cleanup.started.swap(true, Ordering::SeqCst)
         {
@@ -2318,8 +2341,8 @@ mod tests {
                 test_gates: None,
                 artifact_writer,
                 source: None,
-                folder:          None,
-                provenance:      None,
+                folder: None,
+                provenance: None,
                 publisher: None,
             },
             Arc::new(NoHooks),

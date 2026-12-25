@@ -114,6 +114,9 @@ Limits:
 - A `git checkout` or `git reset` inside a node can bring a hidden file back until the next node starts.
 - A node that writes a file with exactly the content that was hidden at that path sees it hidden again before the next node.
 - Files over 10 MB, and files whose producing run was deleted, cannot be proven stale and block.
+- Hiding a versioned file needs Git 2.36 or newer in the workspace. With an older Git the run blocks.
+- A run counts every new content that appears at a handover path as its own, including a file a `git merge` brings in or one you write while the run waits at a human gate. Keep lasting files off these paths.
+- A run that stops between committing a handover file and recording it leaves the file without an origin, so a later run blocks on it.
 
 See [recovering from a blocked cleanup](/execution/failures#blocked-workspace-cleanup).
 

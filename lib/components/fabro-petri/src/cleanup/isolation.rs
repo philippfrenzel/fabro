@@ -26,6 +26,8 @@ pub enum IsolationError {
     Git(#[from] CheckpointError),
     #[error("the workspace's sparse-checkout patterns could not be written")]
     Patterns(#[source] std::io::Error),
+    #[error("Git 2.36 or newer is needed to hide a versioned file")]
+    GitTooOld,
     #[error("a versioned file could not be hidden")]
     File(#[from] FileError),
 }
@@ -49,20 +51,25 @@ pub async fn hide(
         }
     }
     if !tracked.is_empty() {
+        require_reappearing_files(workspaces, site).await?;
         enter_sparse_mode(workspaces, site).await?;
     }
     for (path, fingerprint) in files {
-        if tracked.contains(&path.as_str()) {
-            workspaces
-                .git(site, "update-index", &[
-                    "update-index",
-                    "--skip-worktree",
-                    "--",
-                    path,
-                ])
-                .await?;
+        if !tracked.contains(&path.as_str()) {
+            files::remove_unchanged(site, path, *fingerprint).await?;
+            continue;
         }
-        files::remove_unchanged(site, path, *fingerprint).await?;
+        // The bit is set only on the checked content, and taken back when
+        // the file stays.
+        match files::probe(site, path).await? {
+            Found::File(content) if BlobHash::new(&content) == *fingerprint => {}
+            _ => return Err(FileError::Changed.into()),
+        }
+        set_skip_worktree(workspaces, site, path, "--skip-worktree").await?;
+        if let Err(error) = files::remove_unchanged(site, path, *fingerprint).await {
+            set_skip_worktree(workspaces, site, path, "--no-skip-worktree").await?;
+            return Err(error.into());
+        }
     }
     Ok(())
 }
@@ -75,10 +82,9 @@ pub async fn reveal(
     site: &Site,
     paths: &[String],
 ) -> Result<(), IsolationError> {
-    let marked = workspaces
-        .git_status(site, "config", &["config", "--get", MARKER])
-        .await?;
-    if marked.is_none() {
+    if !workspaces.has_repository(site).await?
+        || config_value(workspaces, site, MARKER).await?.is_none()
+    {
         return Ok(());
     }
     for path in paths {
@@ -98,14 +104,7 @@ pub async fn reveal(
         if !listed.starts_with("S ") {
             continue;
         }
-        workspaces
-            .git(site, "update-index", &[
-                "update-index",
-                "--no-skip-worktree",
-                "--",
-                path,
-            ])
-            .await?;
+        set_skip_worktree(workspaces, site, path, "--no-skip-worktree").await?;
         workspaces
             .git(site, "checkout", &[
                 "--literal-pathspecs",
@@ -119,42 +118,85 @@ pub async fn reveal(
     Ok(())
 }
 
-/// Whether the repository at `site` tracks `path`.
+/// Whether the repository at `site` tracks `path`. A workspace with no
+/// repository tracks nothing; a Git command that fails is an error.
 pub async fn is_tracked(
     workspaces: &RunWorkspaces,
     site: &Site,
     path: &str,
 ) -> Result<bool, CheckpointError> {
-    Ok(workspaces
-        .git_status(site, "ls-files", &[
+    if !workspaces.has_repository(site).await? {
+        return Ok(false);
+    }
+    let listed = workspaces
+        .git(site, "ls-files", &[
             "--literal-pathspecs",
             "ls-files",
-            "--error-unmatch",
             "--",
             path,
         ])
-        .await?
-        .is_some())
+        .await?;
+    Ok(!listed.is_empty())
+}
+
+async fn set_skip_worktree(
+    workspaces: &RunWorkspaces,
+    site: &Site,
+    path: &str,
+    flag: &str,
+) -> Result<(), CheckpointError> {
+    workspaces
+        .git(site, "update-index", &["update-index", flag, "--", path])
+        .await
+        .map(drop)
+}
+
+/// The repository's effective setting of `key`, lower-case. Read from the
+/// whole list, so that an unset key and a failed read are told apart.
+async fn config_value(
+    workspaces: &RunWorkspaces,
+    site: &Site,
+    key: &str,
+) -> Result<Option<String>, CheckpointError> {
+    let listed = workspaces
+        .git(site, "config", &["config", "--list", "-z"])
+        .await?;
+    Ok(listed
+        .split('\0')
+        .rev()
+        .filter_map(|entry| entry.split_once('\n'))
+        .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+        .map(|(_, value)| value.to_string())
+        .next())
+}
+
+/// Before 2.36 Git ignores a new file at a skip-worktree path, and the run's
+/// own work there would be lost.
+async fn require_reappearing_files(
+    workspaces: &RunWorkspaces,
+    site: &Site,
+) -> Result<(), IsolationError> {
+    let version = workspaces.git(site, "version", &["version"]).await?;
+    let mut numbers = version
+        .split_whitespace()
+        .nth(2)
+        .unwrap_or_default()
+        .split('.')
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    let found = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+    if found >= (2, 36) {
+        Ok(())
+    } else {
+        Err(IsolationError::GitTooOld)
+    }
 }
 
 /// Turn sparse-checkout mode on with every path included. Refuses, changing
 /// nothing, when the mode is on and Fabro did not turn it on.
-async fn enter_sparse_mode(
-    workspaces: &RunWorkspaces,
-    site: &Site,
-) -> Result<(), IsolationError> {
-    let enabled = workspaces
-        .git_status(site, "config", &[
-            "config",
-            "--bool",
-            "--get",
-            "core.sparseCheckout",
-        ])
-        .await?;
-    let ours = workspaces
-        .git_status(site, "config", &["config", "--get", MARKER])
-        .await?;
-    if enabled.as_deref() == Some("true") && ours.is_none() {
+async fn enter_sparse_mode(workspaces: &RunWorkspaces, site: &Site) -> Result<(), IsolationError> {
+    let enabled = config_value(workspaces, site, "core.sparseCheckout").await?;
+    let ours = config_value(workspaces, site, MARKER).await?;
+    if enabled.is_some_and(|value| value.eq_ignore_ascii_case("true")) && ours.is_none() {
         return Err(IsolationError::SparseCheckoutInUse);
     }
     let patterns = workspaces
@@ -202,7 +244,7 @@ async fn write_patterns(site: &Site, path: &str) -> Result<(), IsolationError> {
                 ],
                 "write sparse-checkout patterns",
                 &[],
-                std::time::Duration::from_secs(60),
+                std::time::Duration::from_mins(1),
             )
             .await?;
             if output.success {
@@ -227,10 +269,6 @@ mod tests {
 
     const WORKSPACE: &str = "invocation-0-scope-0";
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the tests read the workspace's history with git"
-    )]
     async fn git(path: &Path, args: &[&str]) -> String {
         let output = Command::new("git")
             .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])

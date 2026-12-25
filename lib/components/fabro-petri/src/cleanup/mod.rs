@@ -5,8 +5,8 @@
 //!
 //! - [`inventory`]: which files a decision is about;
 //! - [`classify`]: the decision about each of them, changing nothing;
-//! - [`files`]: reading and removing single workspace files, on the host or
-//!   in a sandbox, without following symlinks;
+//! - [`files`]: reading and removing single workspace files, on the host or in
+//!   a sandbox, without following symlinks;
 //! - [`isolation`]: hiding a versioned file from the working tree without a
 //!   deletion in the project's history;
 //! - [`register`]: the outputs a run leaves, which later runs may hide;
@@ -58,13 +58,27 @@ pub async fn decide(workspace: &Workspace<'_>) -> Vec<CleanupEntry> {
     {
         let reason = match error {
             IsolationError::SparseCheckoutInUse => CleanupReason::SparseCheckout,
-            IsolationError::Git(_) | IsolationError::Patterns(_) | IsolationError::File(_) => {
-                CleanupReason::CheckFailed
-            }
+            IsolationError::Git(_)
+            | IsolationError::Patterns(_)
+            | IsolationError::GitTooOld
+            | IsolationError::File(_) => CleanupReason::CheckFailed,
         };
-        decision
-            .entries
-            .push(classify::unclear(".", reason, None));
+        warn!(
+            error = %safe(&collect_chain(&error).join(": ")),
+            "stale files could not be hidden"
+        );
+        // What did leave the tree before the failure is recorded as gone.
+        for entry in &mut decision.entries {
+            if entry.reason == CleanupReason::Stale
+                && matches!(
+                    files::probe(workspace.site, &entry.path).await,
+                    Ok(Found::Missing)
+                )
+            {
+                entry.category = CleanupCategory::Removed;
+            }
+        }
+        decision.entries.push(classify::unclear(".", reason, None));
         return decision.entries;
     }
     for entry in &mut decision.entries {
@@ -110,14 +124,19 @@ pub fn blocked_message(entries: &[CleanupEntry]) -> String {
         .map(|entry| format!("{} ({})", entry.path, entry.reason))
         .collect();
     format!(
-        "workspace cleanup blocked the run: {}. Commit, move or remove these files, then start \
-         the run again",
+        "workspace cleanup blocked the run: {}. Commit or stash your own uncommitted changes, \
+         finish the runs still working, move or remove the other files, then start the run again",
         files.join(", ")
     )
 }
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "the tests build and read their workspaces directly"
+    )]
+
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -126,6 +145,7 @@ mod tests {
     use fabro_checkpoint::author::GitAuthor;
     use fabro_types::settings::run::RunCheckpointSettings;
     use fabro_types::{PlanningFile, PlanningFileProvenance, PlanningProducer, RunId};
+    use tokio::fs;
     use tokio::process::Command;
 
     use super::provenance::{Provenance, ProvenanceError};
@@ -152,7 +172,7 @@ mod tests {
                 return Err(ProvenanceError::Api(anyhow::anyhow!("unavailable")));
             }
             if let Some(path) = &self.rewrite {
-                tokio::fs::write(path, "changed meanwhile\n")
+                fs::write(path, "changed meanwhile\n")
                     .await
                     .expect("the file is rewritten");
             }
@@ -223,10 +243,6 @@ mod tests {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the tests build the workspace's history with git"
-    )]
     async fn git(path: &std::path::Path, args: &[&str]) -> String {
         let output = Command::new("git")
             .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
@@ -362,8 +378,10 @@ mod tests {
             "{entries:?}"
         );
         assert!(
-            entries.iter().any(|entry| entry.path == "tasks/docs.md"
-                && entry.reason == CleanupReason::UnsafePath),
+            entries
+                .iter()
+                .any(|entry| entry.path == "tasks/docs.md"
+                    && entry.reason == CleanupReason::UnsafePath),
             "{entries:?}"
         );
         assert_eq!(std::fs::read_to_string(&target).expect("kept"), "kept\n");
@@ -383,5 +401,51 @@ mod tests {
         let record = serde_json::to_string(&entries).expect("serializes");
         assert!(!record.contains(secret), "{record}");
         assert!(!blocked_message(&entries).contains(secret));
+    }
+
+    /// A failing Git command is not the answer "not versioned": nothing is
+    /// removed on it.
+    #[tokio::test]
+    async fn a_repository_git_cannot_read_keeps_every_file() {
+        let fixture = Fixture::new().await;
+        std::fs::write(fixture.path.join(".git/config"), "[broken\n").expect("the config");
+
+        let entries = fixture.decide(&Finished::default()).await;
+
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.category == CleanupCategory::Unclear),
+            "{entries:?}"
+        );
+        assert_eq!(fixture.read("tasks/plan.md").as_deref(), Some("old plan\n"));
+        assert_eq!(fixture.read("tasks/todo.md").as_deref(), Some("old todo\n"));
+    }
+
+    #[tokio::test]
+    async fn a_removal_that_fails_halfway_is_recorded_as_it_happened() {
+        let fixture = Fixture::new().await;
+        let provenance = Finished {
+            rewrite: Some(fixture.path.join("tasks/todo.md")),
+            ..Finished::default()
+        };
+
+        let entries = fixture.decide(&provenance).await;
+
+        assert_eq!(fixture.read("tasks/plan.md"), None);
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.path == "tasks/plan.md"
+                    && entry.category == CleanupCategory::Removed),
+            "{entries:?}"
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.path == "tasks/todo.md"
+                    && entry.category != CleanupCategory::Removed),
+            "{entries:?}"
+        );
     }
 }
