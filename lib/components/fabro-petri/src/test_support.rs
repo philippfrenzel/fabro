@@ -192,8 +192,12 @@ impl ProvenanceIndex for MemoryProvenance {
             .collect())
     }
 
-    async fn run(&self, run_id: &RunId) -> Result<Option<RunFacts>, ProvenanceError> {
-        Ok(sync::lock(&self.runs).get(run_id).cloned())
+    async fn runs(&self, run_ids: &[RunId]) -> Result<HashMap<RunId, RunFacts>, ProvenanceError> {
+        let runs = sync::lock(&self.runs);
+        Ok(run_ids
+            .iter()
+            .filter_map(|run_id| Some((*run_id, runs.get(run_id)?.clone())))
+            .collect())
     }
 
     async fn archived(&self, run_id: &RunId, hash: &BlobHash) -> Result<bool, ProvenanceError> {

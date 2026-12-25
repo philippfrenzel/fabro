@@ -8,10 +8,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use fabro_client::Client;
 use fabro_store::platform_records::PlanningOutputRecord;
-use fabro_store::{ArtifactStore, PlatformRecord, PlatformRecordKind, RunSummaryStore};
+use fabro_store::{ArtifactStore, RunSummaryStore};
 use fabro_types::{
     BlobHash, PlanningFile, PlanningFileProvenance, PlanningProducer, PlanningProvenanceRequest,
     RunId, RunTarget,
@@ -47,9 +46,9 @@ pub trait ProvenanceIndex: Send + Sync {
         paths: &[String],
     ) -> Result<Vec<(RunId, PlanningOutputRecord)>, ProvenanceError>;
 
-    /// The run's project and whether it has ended; `None` for a run that is
-    /// gone.
-    async fn run(&self, run_id: &RunId) -> Result<Option<RunFacts>, ProvenanceError>;
+    /// Each run's project and whether it has ended, read together. A run that
+    /// is gone is missing from the answer.
+    async fn runs(&self, run_ids: &[RunId]) -> Result<HashMap<RunId, RunFacts>, ProvenanceError>;
 
     /// Whether artifact storage holds this version of the run's file.
     async fn archived(&self, run_id: &RunId, hash: &BlobHash) -> Result<bool, ProvenanceError>;
@@ -83,15 +82,35 @@ impl<T: ProvenanceIndex + ?Sized> Provenance for T {
         run_id: &RunId,
         files: &[PlanningFile],
     ) -> Result<Vec<PlanningFileProvenance>, ProvenanceError> {
-        let project = self.run(run_id).await?.and_then(|facts| facts.project);
-        let outputs = match &project {
+        let project = self
+            .runs(&[*run_id])
+            .await?
+            .remove(run_id)
+            .and_then(|facts| facts.project);
+        let mut outputs = match &project {
             Some(_) => {
                 let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
                 self.outputs(&paths).await?
             }
             None => Vec::new(),
         };
-        let mut facts: HashMap<RunId, Option<RunFacts>> = HashMap::new();
+        outputs.retain(|(producer, _)| producer != run_id);
+        let producers: HashSet<RunId> = outputs.iter().map(|(producer, _)| *producer).collect();
+        let facts = self
+            .runs(&producers.into_iter().collect::<Vec<_>>())
+            .await?;
+        // Only the project's own runs count.
+        let mut by_path: HashMap<&str, Vec<(RunId, bool, &PlanningOutputRecord)>> = HashMap::new();
+        for (producer, output) in &outputs {
+            if let Some(found) = facts.get(producer)
+                && found.project == project
+            {
+                by_path
+                    .entry(&output.path)
+                    .or_default()
+                    .push((*producer, found.ended, output));
+            }
+        }
         let mut answers = Vec::with_capacity(files.len());
         for file in files {
             let mut answer = PlanningFileProvenance {
@@ -100,25 +119,13 @@ impl<T: ProvenanceIndex + ?Sized> Provenance for T {
                 other_content: false,
             };
             let mut seen = HashSet::new();
-            for (producer, output) in &outputs {
-                if producer == run_id || output.path != file.path {
-                    continue;
-                }
-                if !facts.contains_key(producer) {
-                    facts.insert(*producer, self.run(producer).await?);
-                }
-                let Some(Some(found)) = facts.get(producer) else {
-                    continue;
-                };
-                if found.project != project {
-                    continue;
-                }
+            for (producer, ended, output) in by_path.get(file.path.as_str()).into_iter().flatten() {
                 if output.fingerprint != file.fingerprint {
                     answer.other_content = true;
                 } else if seen.insert(*producer) {
                     answer.producers.push(PlanningProducer {
                         run_id:   *producer,
-                        ended:    found.ended,
+                        ended:    *ended,
                         issue:    output.issue,
                         archived: self.archived(producer, &output.fingerprint).await?,
                     });
@@ -159,23 +166,29 @@ impl ProvenanceIndex for StoreProvenance {
             .await?)
     }
 
-    async fn run(&self, run_id: &RunId) -> Result<Option<RunFacts>, ProvenanceError> {
-        let Some(run) = self.summaries.get(run_id, Utc::now()).await? else {
-            return Ok(None);
-        };
-        let created = self
-            .summaries
-            .platform_records()
-            .read_kind(run_id, PlatformRecordKind::RunCreated)
-            .await?;
-        let target = created.iter().find_map(|stored| match &stored.record {
-            PlatformRecord::RunCreated(created) => created.spec.target.as_ref(),
-            _ => None,
-        });
-        Ok(Some(RunFacts {
-            project: project_of(target).await,
-            ended:   run.lifecycle.status.is_terminal(),
-        }))
+    async fn runs(&self, run_ids: &[RunId]) -> Result<HashMap<RunId, RunFacts>, ProvenanceError> {
+        // Many runs share few targets, and a folder's project is read off
+        // the disk.
+        let mut projects: Vec<(Option<RunTarget>, Option<String>)> = Vec::new();
+        let mut facts = HashMap::new();
+        for (run_id, origin) in self.summaries.origins(run_ids).await? {
+            let known = projects
+                .iter()
+                .find(|(target, _)| *target == origin.target)
+                .map(|(_, project)| project.clone());
+            let project = if let Some(project) = known {
+                project
+            } else {
+                let project = project_of(origin.target.as_ref()).await;
+                projects.push((origin.target, project.clone()));
+                project
+            };
+            facts.insert(run_id, RunFacts {
+                project,
+                ended: origin.status.is_terminal(),
+            });
+        }
+        Ok(facts)
     }
 
     async fn archived(&self, run_id: &RunId, hash: &BlobHash) -> Result<bool, ProvenanceError> {
@@ -216,8 +229,11 @@ impl Provenance for HttpProvenance {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use chrono::Utc;
     use fabro_store::platform_records::{RunCreatedRecord, RunLifecycleKind, RunLifecycleRecord};
-    use fabro_store::test_support;
+    use fabro_store::{PlatformRecord, test_support};
     use fabro_types::{FailureReason, RunStatus, SuccessReason, test_support as types_support};
     use object_store::memory::InMemory;
 
@@ -288,6 +304,98 @@ mod tests {
         }
     }
 
+    /// Counts the reads of run facts on their way to the store.
+    struct Counted {
+        inner: StoreProvenance,
+        reads: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl ProvenanceIndex for Counted {
+        async fn outputs(
+            &self,
+            paths: &[String],
+        ) -> Result<Vec<(RunId, PlanningOutputRecord)>, ProvenanceError> {
+            self.inner.outputs(paths).await
+        }
+
+        async fn runs(
+            &self,
+            run_ids: &[RunId],
+        ) -> Result<HashMap<RunId, RunFacts>, ProvenanceError> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            self.inner.runs(run_ids).await
+        }
+
+        async fn archived(&self, run_id: &RunId, hash: &BlobHash) -> Result<bool, ProvenanceError> {
+            self.inner.archived(run_id, hash).await
+        }
+    }
+
+    /// The asking run is read once and all producers together once, however
+    /// many runs of any project wrote the file.
+    #[tokio::test]
+    async fn the_reads_of_a_lookup_do_not_grow_with_the_producers() {
+        let fixture = Fixture::new();
+        let asking = fixture.run(&[]).await;
+        let mut expected = HashSet::new();
+        for _ in 0..5 {
+            let producer = fixture.run(&[]).await;
+            fixture.write_plan(producer).await;
+            expected.insert(producer);
+            let foreign = fixture.run_on(Some("/elsewhere"), &[]).await;
+            fixture.write_plan(foreign).await;
+        }
+        let index = Counted {
+            inner: fixture.provenance,
+            reads: AtomicUsize::new(0),
+        };
+
+        let answers = index
+            .lookup(&asking, &[PlanningFile {
+                path:        PATH.to_string(),
+                fingerprint: BlobHash::new(PLAN),
+            }])
+            .await
+            .expect("the lookup answers");
+
+        let found: HashSet<RunId> = answers[0]
+            .producers
+            .iter()
+            .map(|producer| producer.run_id)
+            .collect();
+        assert_eq!(found, expected, "only the project's own runs");
+        assert_eq!(index.reads.load(Ordering::SeqCst), 2);
+    }
+
+    /// A run whose row is gone, or that had no target, belongs to no project.
+    #[tokio::test]
+    async fn a_run_without_a_row_or_a_target_is_no_producer() {
+        let fixture = Fixture::new();
+        let asking = fixture.run(&[]).await;
+        fixture.write_plan(RunId::new()).await;
+        let targetless = fixture.run_on(None, &[]).await;
+        fixture.write_plan(targetless).await;
+
+        let facts = fixture
+            .provenance
+            .runs(&[targetless])
+            .await
+            .expect("the facts read");
+        let answers = fixture
+            .provenance
+            .lookup(&asking, &[PlanningFile {
+                path:        PATH.to_string(),
+                fingerprint: BlobHash::new(PLAN),
+            }])
+            .await
+            .expect("the lookup answers");
+
+        assert_eq!(facts[&targetless].project, None);
+        assert_eq!(answers[0].producers, vec![]);
+        assert!(!answers[0].other_content);
+    }
+
     /// The server's stores over one in-memory database.
     struct Fixture {
         projector:  Arc<Projector>,
@@ -323,11 +431,19 @@ mod tests {
 
         /// A projected run of the one project that went through `transitions`.
         async fn run(&self, transitions: &[(RunLifecycleKind, RunStatus)]) -> RunId {
+            self.run_on(Some("/project"), transitions).await
+        }
+
+        async fn run_on(
+            &self,
+            folder: Option<&str>,
+            transitions: &[(RunLifecycleKind, RunStatus)],
+        ) -> RunId {
             let run_id = RunId::new();
             let mut spec = types_support::test_run_spec();
             spec.run_id = run_id;
-            spec.target = Some(RunTarget::Folder {
-                path: "/project".to_string(),
+            spec.target = folder.map(|path| RunTarget::Folder {
+                path: path.to_string(),
             });
             self.append(
                 run_id,
