@@ -148,6 +148,7 @@ impl Harness {
                 ..RunGitSettings::default()
             },
             artifacts:       self.artifacts.clone(),
+            temporary:       Vec::new(),
             test_gates:      None,
             artifact_writer: Arc::new(StoreArtifactWriter::new(self.artifact_store.clone())),
             source:          self.source.clone(),

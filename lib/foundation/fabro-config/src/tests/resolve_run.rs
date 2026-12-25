@@ -99,6 +99,56 @@ include = ["/tmp/*.md", "../reports/*.md", "src/[abc"]
 }
 
 #[test]
+fn accepts_declared_temporary_outputs() {
+    let settings = workflow_settings_from_toml(
+        r#"
+_version = 1
+
+[run.artifacts]
+temporary = ["notes/handover.md", "docs/spec-notes.md"]
+"#,
+    )
+    .expect("plain file paths resolve")
+    .run;
+
+    assert_eq!(settings.artifacts.temporary, vec![
+        "notes/handover.md",
+        "docs/spec-notes.md"
+    ]);
+}
+
+/// A declaration can never cover globs, paths outside the workspace or the
+/// files a project keeps for good.
+#[test]
+fn rejects_temporary_outputs_that_are_not_single_removable_files() {
+    let refused = [
+        "tasks/*.md",
+        "tasks/{a,b}.md",
+        "/etc/passwd",
+        "../notes.md",
+        "tasks/",
+        ".git/config",
+        ".fabro/workflows/x.md",
+        ".claude/settings.json",
+        "AGENTS.md",
+        "docs/claude.md",
+        "SPEC.md",
+        "specs/api.md",
+        "docs/adr/0001-x.md",
+        "tasks/ADR/0001-x.md",
+        "{{ vars.name }}.md",
+    ];
+    for path in refused {
+        let error = workflow_settings_from_toml(&format!(
+            "_version = 1\n\n[run.artifacts]\ntemporary = [\"{path}\"]\n"
+        ))
+        .expect_err(path);
+        let message = format!("{error:?}");
+        assert!(message.contains("run.artifacts.temporary[0]"), "{path}: {message}");
+    }
+}
+
+#[test]
 fn resolves_run_defaults_from_empty_settings() {
     let settings = super::workflow_settings_from_layer(SettingsLayer::default())
         .expect("empty settings should resolve")

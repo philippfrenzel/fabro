@@ -839,5 +839,9 @@ pub struct RunPullRequestLayer {
 #[serde(deny_unknown_fields)]
 pub struct RunArtifactsLayer {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub include: Vec<String>,
+    pub include:   Vec<String>,
+    /// Files the workflow writes for one run only, beside the known handover
+    /// files: exact relative paths, registered and checked like them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub temporary: Vec<String>,
 }

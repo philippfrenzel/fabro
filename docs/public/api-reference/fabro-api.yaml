@@ -17234,6 +17234,11 @@ components:
           type: array
           items:
             type: string
+        temporary:
+          type: array
+          description: Extra files that hold one run's handover.
+          items:
+            type: string
 
     SystemInfoResponse:
       description: Runtime information for the active Fabro server process.

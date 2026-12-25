@@ -80,11 +80,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Prüfung: `cargo nextest run -p fabro-petri --test cleanup --test resume --test hooks`; `cargo nextest run -p fabro-cli -- scenario::petri_fork`
   - Dateien: `lib/components/fabro-petri/src/hooks.rs`, `src/cleanup/mod.rs`, `tests/cleanup.rs`, `lib/apps/fabro-cli/tests/it/scenario/petri_fork.rs`
 
-- [ ] **Aufgabe 8: Eigene temporäre Ausgaben deklarieren** (M, abhängig von: 4)
+- [x] **Aufgabe 8: Eigene temporäre Ausgaben deklarieren** (M, abhängig von: 4)
   - Akzeptanz:
-    - [ ] `[run.artifacts] temporary` ergänzt die bekannten Pfade für Registrierung und Prüfung. `fabro validate` nimmt eine `workflow.toml` damit an.
-    - [ ] Globs, absolute Pfade, `..` und geschützte Ziele (Specs, ADR-Verzeichnisse, `.fabro/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`) werden mit verständlicher Meldung abgelehnt.
-    - [ ] Eine Deklaration ohne Herkunftsnachweis führt nie zum Entfernen.
+    - [x] `[run.artifacts] temporary` ergänzt die bekannten Pfade für Registrierung und Prüfung. `fabro validate` nimmt eine `workflow.toml` damit an.
+    - [x] Globs, absolute Pfade, `..` und geschützte Ziele (Specs, ADR-Verzeichnisse, `.fabro/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`) werden mit verständlicher Meldung abgelehnt.
+    - [x] Eine Deklaration ohne Herkunftsnachweis führt nie zum Entfernen.
   - Prüfung: `cargo nextest run -p fabro-config -p fabro-petri`
   - Dateien: `lib/foundation/fabro-config/src/layers/run.rs`, `src/resolve/run.rs`, `src/tests/resolve_run.rs`, `lib/foundation/fabro-types/src/settings/run.rs`, `lib/components/fabro-petri/src/hooks.rs`
 

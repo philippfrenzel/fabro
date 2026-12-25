@@ -72,6 +72,15 @@ fn marker_workflow() -> String {
     )
 }
 
+/// The `[run.artifacts] temporary` paths of `settings`.
+fn temporary_of(settings: &str) -> Vec<String> {
+    settings
+        .split_once("temporary = [\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(path, _)| vec![path.to_string()])
+        .unwrap_or_default()
+}
+
 fn admit(workflow: &str, settings: &str, repository: Option<PathBuf>) -> AdmittedGraphs {
     let admitted = check::check(&CheckRequest {
         bundle:             Bundle {
@@ -342,6 +351,7 @@ impl Harness {
                 ..RunGitSettings::default()
             },
             artifacts: Vec::new(),
+            temporary: temporary_of(settings),
             test_gates: None,
             artifact_writer: if self.reject_content {
                 Arc::new(RejectContent)
@@ -919,4 +929,44 @@ async fn a_child_keeps_the_inherited_workspace_as_its_parent_left_it() {
 
     assert_eq!(outcome.status, RunStatus::Success, "{outcome:?}");
     assert_eq!(b.decisions().len(), 1, "{:?}", b.decisions());
+}
+
+const DECLARING: &str = "_version = 1\n\n[workflow]\ngraph = \"workflow.fabro\"\n\n[run.artifacts]\ntemporary = [\"notes/handover.md\"]\n";
+
+/// A declared output is registered and, unchanged and after its run ended,
+/// hidden like a known file; a declaration alone never removes anything.
+#[tokio::test]
+async fn a_declared_output_needs_provenance_like_a_known_one() {
+    let mut a = Harness::new(false);
+    a.run(
+        &workflow(
+            "  note [shape=parallelogram, script=\"mkdir -p notes && echo n > notes/handover.md\"]",
+            "  start -> note -> exit",
+        ),
+        DECLARING,
+    )
+    .await;
+    assert_eq!(a.outputs()[0].path, "notes/handover.md", "{:?}", a.outputs());
+    assert_eq!(a.outputs()[0].purpose, "declared");
+
+    for (content, status) in [("n\n", RunStatus::Success), ("mine\n", RunStatus::Failed)] {
+        let mut b = Harness::with_upstream(false, &[("notes/handover.md", content)]).await;
+        b.records = Arc::clone(&a.records);
+        b.artifacts = a.artifacts.clone();
+        let provenance = Arc::new(MemoryProvenance::new(
+            Arc::clone(&b.records),
+            b.artifacts.clone(),
+        ));
+        provenance.set_run(a.run_id, "project", true);
+        provenance.set_run(b.run_id, "project", false);
+        b.provenance = Some(provenance);
+
+        let outcome = b.run(&marker_workflow(), DECLARING).await;
+
+        assert_eq!(outcome.status, status, "{outcome:?}");
+        assert_eq!(
+            b.read("notes/handover.md").is_none(),
+            status == RunStatus::Success
+        );
+    }
 }

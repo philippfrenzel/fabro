@@ -249,6 +249,9 @@ pub struct HooksSpec {
     /// The `[run.artifacts] include` patterns: which files of a stage's
     /// workspace are collected after the stage.
     pub artifacts:       Vec<String>,
+    /// The `[run.artifacts] temporary` paths: registered and checked like the
+    /// known handover files.
+    pub temporary:       Vec<String>,
     /// A test's gate directory: a checkpoint point named by a `.hold` file
     /// there waits for its `.release` file. `None` outside tests.
     pub test_gates:      Option<PathBuf>,
@@ -305,6 +308,7 @@ impl HooksSpec {
             records,
             git: RunGitSettings::from(settings),
             artifacts: settings.artifacts.include.clone(),
+            temporary: settings.artifacts.temporary.clone(),
             test_gates: None,
             artifact_writer,
             source: None,
@@ -499,6 +503,8 @@ struct CleanupGate {
     /// The local folder the run targets, when it does.
     folder:     Option<PathBuf>,
     provenance: Option<Arc<dyn Provenance>>,
+    /// The run's declared temporary outputs.
+    declared:   Vec<String>,
     /// The workspaces released to the run's nodes.
     released: Mutex<HashMap<String, Released>>,
     /// Every output version registered so far, read from the store once.
@@ -603,6 +609,7 @@ impl FabroHooks {
             scopes: ScopeEnvs::default(),
             cleanup: CleanupGate {
                 folder: spec.folder,
+                declared: spec.temporary,
                 provenance: spec.provenance,
                 ..CleanupGate::default()
             },
@@ -1030,7 +1037,7 @@ impl FabroHooks {
             run_id: self.run_id,
             workspaces: &self.workspaces,
             site,
-            declared: &[],
+            declared: &self.cleanup.declared,
             git: self.checkpoint_enabled && self.cleanup.folder.is_none(),
             folder: self.cleanup.folder.as_deref(),
             provenance: self.cleanup.provenance.as_deref(),
@@ -1116,7 +1123,7 @@ impl FabroHooks {
                 ))
             })
             .await?;
-        for output in cleanup::register::outputs(&site, &[], &baseline).await {
+        for output in cleanup::register::outputs(&site, &self.cleanup.declared, &baseline).await {
             let version = (output.path.clone(), output.fingerprint);
             if sync::lock(registered).contains(&version) {
                 continue;
@@ -2305,6 +2312,7 @@ mod tests {
                 records,
                 git: RunGitSettings::default(),
                 artifacts: vec!["assets/**".to_string()],
+                temporary: Vec::new(),
                 test_gates: None,
                 artifact_writer,
                 source: None,

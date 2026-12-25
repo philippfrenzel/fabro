@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use fabro_types::GitHubRepositorySlug;
 use fabro_types::settings::InterpString;
 use fabro_types::settings::interp::ResolveCtx;
+use fabro_types::settings::run::temporary_path;
 use fabro_types::settings::run::{
     ArtifactsSettings, GitAuthorSettings, HookDefinition, HookType, InterviewProviderSettings,
     McpServerSettings, McpTransport, MergeStrategy, NotificationProviderSettings,
@@ -718,11 +719,22 @@ fn resolve_artifacts(
                 });
             }
         }
+        for (index, path) in artifacts.temporary.iter().enumerate() {
+            if let Err(error) = temporary_path::check(path) {
+                errors.push(ResolveError::Invalid {
+                    path:   format!("run.artifacts.temporary[{index}]"),
+                    reason: error.to_string(),
+                });
+            }
+        }
     }
 
     ArtifactsSettings {
-        include: artifacts
+        include:   artifacts
             .map(|artifacts| artifacts.include.clone())
+            .unwrap_or_default(),
+        temporary: artifacts
+            .map(|artifacts| artifacts.temporary.clone())
             .unwrap_or_default(),
     }
 }
