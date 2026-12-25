@@ -101,11 +101,11 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
 
 ## Phase 4: Auslieferung
 
-- [ ] **Aufgabe 10: agent-skills auf das Cleanup umstellen** (M, abhängig von: 9)
+- [x] **Aufgabe 10: agent-skills auf das Cleanup umstellen** (M, abhängig von: 9)
   - Akzeptanz:
-    - [ ] `setup` installiert nur noch Skills und löscht nichts unter `tasks/`.
-    - [ ] `prompts/docs.md` entfernt keine von Fabro ausgeblendeten Dateien. `prompts/plan.md` behält den Schutz offener Aufgaben.
-    - [ ] Das Prüfskript verbietet `rm` auf `tasks/` in `setup`, die zwei überholten Regeln sind korrigiert, und es endet mit 0.
+    - [x] `setup` installiert nur noch Skills und löscht nichts unter `tasks/`.
+    - [x] `prompts/docs.md` entfernt keine von Fabro ausgeblendeten Dateien. `prompts/plan.md` behält den Schutz offener Aufgaben.
+    - [x] Das Prüfskript verbietet `rm` auf `tasks/` in `setup`, die zwei überholten Regeln sind korrigiert, und es endet mit 0.
   - Prüfung: `cargo build -p fabro-cli && FABRO="$PWD/target/debug/fabro" bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills`
   - Dateien: `.fabro/workflows/agent-skills/workflow.fabro`, `prompts/{docs,plan}.md`, `.fabro/workflows/check-triage-routing.sh`
 
