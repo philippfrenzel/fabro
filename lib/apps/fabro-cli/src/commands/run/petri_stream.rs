@@ -987,6 +987,7 @@ fn format_platform_record(ts: &str, record: &Value, styles: &Styles) -> Option<S
                 count("files_changed")
             ))
         }
+        "workspace.cleanup" => Some(format_cleanup(ts, record, styles)),
         "artifact.collected" => {
             let path = record.get("path").and_then(Value::as_str).unwrap_or("?");
             let bytes = record.get("bytes").and_then(Value::as_u64).unwrap_or(0);
@@ -1001,6 +1002,42 @@ fn format_platform_record(ts: &str, record: &Value, styles: &Styles) -> Option<S
             styles.dim.apply_to(format!("\u{00b7} {other}"))
         )),
     }
+}
+
+/// The cleanup decision of one workspace; a blocked one names the files and
+/// what to do about them.
+fn format_cleanup(ts: &str, record: &Value, styles: &Styles) -> String {
+    let text = |key: &str| record.get(key).and_then(Value::as_str).unwrap_or("?");
+    let count = |key: &str| record.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let outcome = text("outcome");
+    let mut line = format!(
+        "{ts}   Cleanup: {outcome} (removed {}, kept {}, unclear {})",
+        count("removed"),
+        count("kept"),
+        count("unclear"),
+    );
+    if outcome != "blocked" {
+        return line;
+    }
+    let entries = record.get("entries").and_then(Value::as_array);
+    for entry in entries.into_iter().flatten() {
+        if entry.get("category").and_then(Value::as_str) != Some("unclear") {
+            continue;
+        }
+        let field = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or("?");
+        line.push_str(&format!(
+            "\n            {} ({})",
+            field("path"),
+            field("reason")
+        ));
+    }
+    line.push_str(&format!(
+        "\n            {}",
+        styles
+            .dim
+            .apply_to("Commit, move or remove these files, then start the run again.")
+    ));
+    line
 }
 
 fn short_sha(sha: &str) -> String {
@@ -1263,6 +1300,30 @@ mod tests {
         assert_eq!(exit_code_of(&finished), Some(0));
         let line = format_pretty(&finished, &styles, &mut state).expect("a lifecycle line");
         assert!(line.contains("\u{00b7} succeeded"), "{line}");
+    }
+
+    #[test]
+    fn a_cleanup_record_renders_its_outcome_and_what_blocks_it() {
+        let styles = Styles::new(false);
+        let mut state = PrettyState::default();
+        let cleared = platform(
+            2,
+            &json!({"kind": "workspace.cleanup", "workspace": "w", "outcome": "cleared",
+                "removed": 2, "kept": 1, "unclear": 0, "entries": []}),
+        );
+        let line = format_pretty(&cleared, &styles, &mut state).expect("a cleanup line");
+        assert!(line.contains("Cleanup: cleared (removed 2, kept 1, unclear 0)"), "{line}");
+
+        let blocked = platform(
+            3,
+            &json!({"kind": "workspace.cleanup", "workspace": "w", "outcome": "blocked",
+                "removed": 0, "kept": 0, "unclear": 1, "entries": [
+                {"path": "tasks/plan.md", "category": "unclear", "reason": "no_provenance"}]}),
+        );
+        let line = format_pretty(&blocked, &styles, &mut state).expect("a cleanup line");
+        assert!(line.contains("Cleanup: blocked"), "{line}");
+        assert!(line.contains("tasks/plan.md (no_provenance)"), "{line}");
+        assert!(line.contains("start the run again"), "{line}");
     }
 
     #[test]

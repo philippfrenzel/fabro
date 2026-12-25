@@ -13,10 +13,10 @@ Plan und Entscheidungen: `tasks/plan.md`. Reihenfolge wie aufgeführt. Tests zue
   - Dateien: `lib/components/fabro-petri/src/cleanup/{mod,isolation}.rs`, `src/lib.rs`, `src/checkpoint.rs`
   - Rückfall: Hält der Ansatz nicht, blockieren versionierte Altdateien immer (Spec, Verhalten 4). Dann weiter mit Aufgabe 2 und das Ergebnis melden.
 
-- [ ] **Aufgabe 2: Cleanup-Ergebnis in der Laufhistorie zeigen** (M, abhängig von: keine)
+- [x] **Aufgabe 2: Cleanup-Ergebnis in der Laufhistorie zeigen** (M, abhängig von: keine)
   - Akzeptanz:
-    - [ ] `workspace.cleanup` speichert Arbeitsbereich, Ergebnis, Zählwerte und Einträge (Pfad, Kategorie entfernt/erhalten/unklar, Ursprungslauf, Grund als Enum) und übersteht einen JSON-Roundtrip.
-    - [ ] `fabro events --pretty` zeigt „Cleanup“ mit Ergebnis und Zählwerten, bei Blockade auch Pfade und nächsten Schritt. Die Web-Ereignisliste zeigt den Record.
+    - [x] `workspace.cleanup` speichert Arbeitsbereich, Ergebnis, Zählwerte und Einträge (Pfad, Kategorie entfernt/erhalten/unklar, Ursprungslauf, Grund als Enum) und übersteht einen JSON-Roundtrip.
+    - [x] `fabro events --pretty` zeigt „Cleanup“ mit Ergebnis und Zählwerten, bei Blockade auch Pfade und nächsten Schritt. Die Web-Ereignisliste zeigt den Record.
   - Prüfung: `cargo nextest run -p fabro-store -p fabro-cli -- cleanup`; `cd apps/fabro-web && bun run test && bun run typecheck`
   - Dateien: `lib/components/fabro-store/src/platform_records.rs`, `lib/components/fabro-petri/src/projection/platform.rs`, `lib/apps/fabro-cli/src/commands/run/petri_stream.rs`, `apps/fabro-web/app/lib/petri-stream.test.ts`, `docs/public/api-reference/fabro-api.yaml`
 

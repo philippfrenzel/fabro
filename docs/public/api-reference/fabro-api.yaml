@@ -11202,7 +11202,11 @@ components:
         is one of `run.created`, `run.lifecycle`, `run.title`, `run.parent`,
         `run.archived`, `run.unarchived`, `run.superseded`, `run.notice`,
         `interview.answered`, `run.branch`, `git.identity`, `checkpoint`,
-        `pull_request.created`, `notification.sent`, `run.paired`.
+        `pull_request.created`, `notification.sent`, `run.paired`,
+        `workspace.cleanup`. A `workspace.cleanup` record is the mandatory
+        cleanup decision for one workspace: `{workspace, outcome: cleared |
+        blocked, removed, kept, unclear, entries: [{path, category: removed |
+        kept | unclear, source_run?, reason}]}`.
       type: object
       required:
         - run_id

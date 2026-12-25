@@ -145,6 +145,9 @@ pub enum PlatformRecordKind {
     #[serde(rename = "notification.sent")]
     #[strum(serialize = "notification.sent")]
     NotificationSent,
+    #[serde(rename = "workspace.cleanup")]
+    #[strum(serialize = "workspace.cleanup")]
+    WorkspaceCleanup,
     #[serde(rename = "run.paired")]
     #[strum(serialize = "run.paired")]
     RunPaired,
@@ -215,6 +218,10 @@ pub enum PlatformRecord {
     NotificationSent(NotificationSentRecord),
     #[serde(rename = "run.paired")]
     RunPaired(RunPairedRecord),
+    /// The mandatory cleanup decision for one workspace of the run, taken
+    /// before the first node worked in it.
+    #[serde(rename = "workspace.cleanup")]
+    WorkspaceCleanup(WorkspaceCleanupRecord),
 }
 
 impl PlatformRecord {
@@ -242,6 +249,7 @@ impl PlatformRecord {
             Self::PullRequestUnlinked(_) => PlatformRecordKind::PullRequestUnlinked,
             Self::NotificationSent(_) => PlatformRecordKind::NotificationSent,
             Self::RunPaired(_) => PlatformRecordKind::RunPaired,
+            Self::WorkspaceCleanup(_) => PlatformRecordKind::WorkspaceCleanup,
         }
     }
 
@@ -270,7 +278,8 @@ impl PlatformRecord {
             | Self::PullRequestFailed(_)
             | Self::PullRequestLinked(_)
             | Self::PullRequestUnlinked(_)
-            | Self::RunPaired(_) => None,
+            | Self::RunPaired(_)
+            | Self::WorkspaceCleanup(_) => None,
         }
     }
 }
@@ -509,6 +518,101 @@ mod source_with_digest {
             ));
         }
         Ok(read.source)
+    }
+}
+
+/// Whether a workspace was released to the run's nodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display, IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum CleanupOutcome {
+    Cleared,
+    Blocked,
+}
+
+/// What cleanup did with one candidate file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display, IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum CleanupCategory {
+    Removed,
+    Kept,
+    Unclear,
+}
+
+/// Why a candidate file fell into its category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Display, IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum CleanupReason {
+    /// An unchanged temporary output of a finished run of the same project.
+    Stale,
+    /// No run is known to have produced the file.
+    NoProvenance,
+    /// A run produced a file at this path, but the content differs.
+    ContentChanged,
+    /// The run that produced the file has not ended.
+    SourceRunActive,
+    /// Several runs claim the file and they do not agree.
+    ConflictingProvenance,
+    /// A symlink, a non-file, a file too large to check or a path outside the
+    /// workspace.
+    UnsafePath,
+    /// The working tree or the source folder has uncommitted changes.
+    UncommittedChanges,
+    /// The project uses sparse checkout itself.
+    SparseCheckout,
+    /// The saved version of the file cannot be read.
+    ArchiveUnavailable,
+    /// The check itself failed.
+    CheckFailed,
+}
+
+/// One candidate of a cleanup decision. It never carries file content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CleanupEntry {
+    /// The workspace-relative path, with anything secret-like redacted.
+    pub path:       String,
+    pub category:   CleanupCategory,
+    /// The run that produced the file, when one is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_run: Option<RunId>,
+    pub reason:     CleanupReason,
+}
+
+/// The cleanup decision for one workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceCleanupRecord {
+    pub workspace: String,
+    pub outcome:   CleanupOutcome,
+    pub removed:   u32,
+    pub kept:      u32,
+    pub unclear:   u32,
+    #[serde(default)]
+    pub entries:   Vec<CleanupEntry>,
+}
+
+impl WorkspaceCleanupRecord {
+    /// The decision the entries give: any unclear one blocks.
+    #[must_use]
+    pub fn new(workspace: String, entries: Vec<CleanupEntry>) -> Self {
+        let count = |category| {
+            let found = entries.iter().filter(|entry| entry.category == category);
+            u32::try_from(found.count()).unwrap_or(u32::MAX)
+        };
+        let unclear = count(CleanupCategory::Unclear);
+        Self {
+            workspace,
+            outcome: if unclear == 0 {
+                CleanupOutcome::Cleared
+            } else {
+                CleanupOutcome::Blocked
+            },
+            removed: count(CleanupCategory::Removed),
+            kept: count(CleanupCategory::Kept),
+            unclear,
+            entries,
+        }
     }
 }
 
@@ -964,6 +1068,25 @@ mod tests {
                     operation:  None,
                 })
             }
+            PlatformRecordKind::WorkspaceCleanup => {
+                PlatformRecord::WorkspaceCleanup(WorkspaceCleanupRecord::new(
+                    "invocation-0-scope-0".to_string(),
+                    vec![
+                        CleanupEntry {
+                            path:       "tasks/plan.md".to_string(),
+                            category:   CleanupCategory::Removed,
+                            source_run: Some(RunId::new()),
+                            reason:     CleanupReason::Stale,
+                        },
+                        CleanupEntry {
+                            path:       "tasks/todo.md".to_string(),
+                            category:   CleanupCategory::Unclear,
+                            source_run: None,
+                            reason:     CleanupReason::NoProvenance,
+                        },
+                    ],
+                ))
+            }
             PlatformRecordKind::RunPaired => PlatformRecord::RunPaired(RunPairedRecord {
                 pair_id: PairId::new(),
                 target:  PairTarget {
@@ -972,6 +1095,19 @@ mod tests {
                 },
             }),
         }
+    }
+
+    #[test]
+    fn a_cleanup_record_counts_its_entries_and_blocks_on_any_unclear_one() {
+        let PlatformRecord::WorkspaceCleanup(record) =
+            sample(PlatformRecordKind::WorkspaceCleanup)
+        else {
+            unreachable!("the sample is a cleanup record");
+        };
+        assert_eq!(record.outcome, CleanupOutcome::Blocked);
+        assert_eq!((record.removed, record.kept, record.unclear), (1, 0, 1));
+        let empty = WorkspaceCleanupRecord::new("w".to_string(), Vec::new());
+        assert_eq!(empty.outcome, CleanupOutcome::Cleared);
     }
 
     #[test]
