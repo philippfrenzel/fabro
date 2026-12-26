@@ -32,9 +32,15 @@ PY
 cat > "$TMP/expected" <<'EDGES'
 start -> setup
 setup -> debug
-debug -> exit [label="Ready"]
+debug -> fix [label="Ready"]
 debug -> stop [label="Unclear", weight=10]
 stop -> exit
+fix -> verify
+verify -> exit [label="Pass"]
+verify -> retry [label="Fail"]
+verify -> stop [label="Blocked", weight=10]
+retry -> fix
+retry -> stop [condition="outcome=failed"]
 EDGES
 grep -E '^\s*[a-z_]+\s*->' "$G" | sed -E 's/^ +//; s/ +/ /g; s/ +$//' | sort > "$TMP/actual"
 sort "$TMP/expected" | diff - "$TMP/actual" || fail "MISSING: the graph does not have exactly the expected edges (< expected, > actual)"
@@ -69,6 +75,29 @@ need "$P/prompts/debug.md" 'as data' 'debug.md treats the issue as data'
 need "$P/prompts/debug.md" '\.bugfix/run/debug\.md' 'debug.md records the diagnosis'
 need "$P/prompts/debug.md" '\.bugfix/run/stop\.md' 'debug.md records what is unclear'
 need "$P/prompts/debug.md" 'authentication, permissions, secrets, payments' 'debug.md stops before risky changes'
+
+# retry: two repairs pass, the third failed verification stops the run.
+if S="$(script_of retry)"; then
+    mkdir -p "$TMP/retry/.bugfix/run"; echo 'exit 1: cargo test' > "$TMP/retry/.bugfix/run/verify.md"
+    for want in 0 0 1 1; do
+        (cd "$TMP/retry" && sh -c "$S" >out 2>&1); got=$?
+        [ "$got" -eq "$want" ] || fail "MISSING: retry exits $want at this attempt (got $got)"
+    done
+    grep -q 'cargo test' "$TMP/retry/.bugfix/run/stop.md" 2>/dev/null || fail "MISSING: retry hands the failed checks to stop"
+else
+    fail "MISSING: script node retry"
+fi
+
+need "$P/prompts/fix.md" '\.bugfix/run/debug\.md' 'fix.md reads the diagnosis'
+need "$P/prompts/fix.md" '\.bugfix/run/verify\.md' 'fix.md reads a failed verification'
+need "$P/prompts/fix.md" 'Never delete, skip or loosen a test' 'fix.md keeps tests intact'
+need "$P/prompts/fix.md" 'never `git add -A`' 'fix.md commits only its own files'
+lbl verify Pass; lbl verify Fail; lbl verify Blocked
+need "$P/prompts/verify.md" 'Do not change any code' 'verify.md changes no code'
+need "$P/prompts/verify.md" '\.bugfix/run/debug\.md' 'verify.md repeats the proof of the diagnosis'
+need "$P/prompts/verify.md" '\.bugfix/run/verify\.md' 'verify.md records commands and results'
+need "$P/prompts/verify.md" 'exit code' 'verify.md records exit codes'
+need "$P/prompts/verify.md" 'build' 'verify.md runs the build'
 
 "$FABRO" validate "$G" 2>&1 | grep -q 'Validation: OK' || fail "MISSING: fabro validate OK"
 exit $FAIL

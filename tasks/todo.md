@@ -40,7 +40,7 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
   Umfang: M
 
-- [ ] **Task 2: Ursache beheben und Ergebnis prüfen**
+- [x] **Task 2: Ursache beheben und Ergebnis prüfen**
 
   `fix` und `verify` zwischen `debug` und `exit` einfügen.
 
@@ -59,9 +59,9 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
 ### Checkpoint 1
 
-- [ ] Die Standardprüfung ist grün.
-- [ ] Von `stop` führt nur eine Kante weg, und zwar zu `exit`.
-- [ ] Der Graph enthält weder ein Gate noch Triage, Spec, Plan, Review, ADR oder Doku-Phase.
+- [x] Die Standardprüfung ist grün.
+- [x] Von `stop` führt nur eine Kante weg, und zwar zu `exit`.
+- [x] Der Graph enthält weder ein Gate noch Triage, Spec, Plan, Review, ADR oder Doku-Phase.
 
 ## Phase 2: Abschluss
 
