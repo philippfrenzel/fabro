@@ -71,6 +71,23 @@ d=$(repo stop); echo 'REPORT-MARKER' > "$d/.superpowers/run/report.md"
 expect fail stopped "$d" 'stopped fails the run'
 need "$T/out" 'REPORT-MARKER' 'stopped prints the report'
 
+# The issue commands in diagnose.md, with stand-ins for `curl` and `gh`: only a GitHub origin
+# is asked for its issue, so no local path and no token leaves the host otherwise.
+mkdir -p "$T/fetch"
+printf '#!/bin/sh\nfor a; do u=$a; done; echo "$u" >> "%s/urls"\n' "$T" > "$T/fetch/curl"
+printf '#!/bin/sh\necho tok\n' > "$T/fetch/gh"; chmod +x "$T/fetch/curl" "$T/fetch/gh"
+awk '/^```bash$/{f=1;next} /^```$/{if(f)exit} f' "$D" | sed 's/<number>/7/g' > "$T/fetch.sh"
+# fetch <name> <origin> <expected first URL, or "">
+fetch() {
+  d=$(repo "fetch-$1"); git -C "$d" remote add origin "$2"; : > "$T/urls"
+  ( cd "$d" && PATH="$T/fetch:$PATH" GITHUB_TOKEN=tok GITHUB_API_URL= bash "$T/fetch.sh" ) > "$T/out" 2>&1
+  [ "$(head -n 1 "$T/urls")" = "$3" ] || { echo "BEHAVIOUR: issue fetch for $1 asked: $(head -n 1 "$T/urls")"; FAIL=1; }
+}
+fetch github https://github.com/o/r.git https://api.github.com/repos/o/r/issues/7
+fetch ssh git@github.com:o/r.git https://api.github.com/repos/o/r/issues/7
+fetch local "file://$T/somewhere" ''
+fetch elsewhere https://gitlab.com/o/r.git ''
+
 # --- fix and proof -----------------------------------------------------------------------
 need "$G" 'red_check\s*->\s*fix\s*\[condition="outcome=succeeded"\]' 'edge red_check -> fix'
 need "$G" 'fix\s*->\s*verify\s*\[label="Fixed"\]' 'edge fix -> verify (Fixed)'
