@@ -118,6 +118,8 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
   Prüfung: Laufverlauf mit `fabro events`, Diff und Bericht je Lauf gegen die Kriterien 2 bis 5 der Spec abgleichen. Befehle und Ergebnisse in die Stufenantwort schreiben. Nicht ausführbare Läufe bleiben offen und werden mit Grund genannt. Findet ein Lauf einen Fehler im Paket, zuerst eine Regel in `check-bugfix.sh` ergänzen und dann korrigieren.
 
+  **Offen (Stand Build):** Die Probeläufe mit echten Agenten liefen nicht. Ein isolierter Server hat keine Anmeldung für das Agenten-Abo (`debug`: `Authentication required`), und Zugangsdaten wurden nicht in den Testserver übertragen. Ersatzweise belegt, mit echter Engine und einem Skript statt Agent: Erfolg endet mit `skipped` ohne PR; unklare Meldung und fehlendes Label enden vor `fix` bei `stop`; dauerhaft scheiternde Prüfung endet nach zwei Reparaturen bei `stop` ohne `finish`; `Blocked` endet bei `stop`; fehlendes PR-Ergebnis scheitert an `confirm`. Nicht belegt: das Verhalten der Prompts mit einem echten Agenten (Diagnose, Regressionstest rot/grün, Bericht).
+
   Abhängigkeiten: Task 4
 
   Dateien: im Normalfall keine
