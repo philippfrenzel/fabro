@@ -31,12 +31,12 @@ Plan: `tasks/plan.md`. `fabro` liegt auf diesem Host unter `~/.fabro/bin/fabro`.
 
 ## Phase 2: Abschluss
 
-- [ ] **Aufgabe 3: Freigabe erzeugt genau einen Draft-PR** (M, nach 2)
+- [x] **Aufgabe 3: Freigabe erzeugt genau einen Draft-PR** (M, nach 2)
   - Umfang: `publish_gate` und `open_pr` ergänzen, native PR-Erstellung in `workflow.toml` ausgeschaltet lassen.
   - Kriterien:
-    - [ ] Das Gate zeigt den Bericht. Die erste Option beendet den Lauf ohne PR, auch mit `--auto-approve`.
-    - [ ] Nach Zustimmung entsteht ein Draft-PR mit Nachweis und ggf. `Refs #N`. Ein offener PR desselben Branches wird erkannt und nicht doppelt angelegt.
-    - [ ] Ohne GitHub-Origin endet der Lauf mit Bericht. Fehlendes Token, Push- oder API-Fehler werden gemeldet und beenden den Lauf als fehlgeschlagen.
+    - [x] Das Gate zeigt den Bericht. Die erste Option beendet den Lauf ohne PR, auch mit `--auto-approve`.
+    - [x] Nach Zustimmung entsteht ein Draft-PR mit Nachweis und ggf. `Refs #N`. Ein offener PR desselben Branches wird erkannt und nicht doppelt angelegt.
+    - [x] Ohne GitHub-Origin endet der Lauf mit Bericht. Fehlendes Token, Push- oder API-Fehler werden gemeldet und beenden den Lauf als fehlgeschlagen.
   - Prüfung: wie Aufgabe 1. Das PR-Skript gegen einen lokalen API-Ersatz ausführen (neu, vorhanden, Fehler, ohne Token, ohne GitHub-Origin) und die Schreibzugriffe zählen: 1, 0, 1, 0, 0.
   - Dateien: `.fabro/workflows/bug/{workflow.toml,workflow.fabro,prompts/open-pr.md}`, `.fabro/workflows/check-bug.sh`, `fabro-dot`-Snapshot
 

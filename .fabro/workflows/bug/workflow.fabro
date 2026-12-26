@@ -27,6 +27,11 @@ digraph Bug {
     verify [label="Verify", prompt="@prompts/verify.md"]
     // The same test, unchanged, must now pass, and verify's verdict must be for this code.
     check [label="Proof check", shape=parallelogram, script="R=.superpowers/run; no() { echo \"check: $1\" | tee -a $R/report.md; exit 1; }; [ -z \"$(git status --porcelain)\" ] || no 'uncommitted changes'; [ \"$(head -n 1 $R/verify.md 2>/dev/null)\" = 'Verdict: Pass' ] || no 'verification did not pass'; C=$(sed -n '2s/^Commit: *//p' $R/verify.md); { [ -n \"$C\" ] && git diff --quiet \"$C\" HEAD -- 2>/dev/null; } || no 'code differs from what verify checked'; [ -f $R/regression.sh ] && [ \"$(git hash-object $R/regression.sh)\" = \"$(cat $R/regression.hash 2>/dev/null)\" ] || no 'the test command changed after the red check'; rc=0; bash $R/regression.sh >$R/green.log 2>&1 || rc=$?; tail -n 40 $R/green.log; [ $rc -eq 0 ] || no \"the regression test fails (exit $rc)\"; echo 'check: the regression test passes' >> $R/report.md; cat $R/report.md"]
+    // Publishing is the one thing a human decides.
+    publish_gate [shape=hexagon, label="Publish the fix? Read the report above"]
+    open_pr [label="Open pull request", prompt="@prompts/open-pr.md"]
+    // The script's result, not the agent's word, says whether publishing worked.
+    pr_check [label="Pull request check", shape=parallelogram, on_failure="exit", script="f=.superpowers/run/pr-result; cat $f 2>/dev/null || echo 'PR_RESULT: none, the pull request script did not run'; grep -Eq '^PR_RESULT: (created|exists|skipped)' $f 2>/dev/null"]
     stopped [label="Stopped", shape=parallelogram, on_failure="exit", script="echo '--- Bug run stopped ---'; cat .superpowers/run/report.md 2>/dev/null || echo 'No report was written: see the output of the stage before this one.'; exit 1"]
 
     start -> setup -> diagnose
@@ -46,8 +51,14 @@ digraph Bug {
     verify -> check   [label="Pass"]
     verify -> stopped [label="Stop", weight=10]
 
-    check -> exit    [condition="outcome=succeeded"]
+    check -> publish_gate [condition="outcome=succeeded"]
     check -> stopped
+
+    // The first option must not publish: --auto-approve picks it.
+    publish_gate -> exit    [label="[K] Finish without a pull request"]
+    publish_gate -> open_pr [label="[P] Push and open a draft pull request"]
+    open_pr -> pr_check
+    pr_check -> exit
 
     stopped -> exit
 }
