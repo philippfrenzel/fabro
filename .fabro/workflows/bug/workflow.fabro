@@ -22,7 +22,11 @@ digraph Bug {
 
     diagnose [label="Diagnose", prompt="@prompts/diagnose.md"]
     // The test must fail before anything is fixed.
-    red_check [label="Red check", shape=parallelogram, script="R=.superpowers/run; no() { echo \"red_check: $1\" | tee -a $R/report.md; exit 1; }; [ -s $R/regression.sh ] || no 'no regression test command'; C=$(cat $R/test-commit 2>/dev/null || true); { [ -n \"$C\" ] && git cat-file -e \"$C^{commit}\" 2>/dev/null; } || no 'no committed regression test'; rc=0; bash $R/regression.sh >$R/red.log 2>&1 || rc=$?; tail -n 40 $R/red.log; [ $rc -ne 0 ] || no 'the test already passes before the fix'; [ $rc -lt 126 ] || no \"the test command could not run (exit $rc)\"; echo \"red_check: the test fails before the fix (exit $rc)\" | tee -a $R/report.md"]
+    red_check [label="Red check", shape=parallelogram, script="R=.superpowers/run; no() { echo \"red_check: $1\" | tee -a $R/report.md; exit 1; }; [ -s $R/regression.sh ] || no 'no regression test command'; C=$(cat $R/test-commit 2>/dev/null || true); { [ -n \"$C\" ] && git cat-file -e \"$C^{commit}\" 2>/dev/null; } || no 'no committed regression test'; rc=0; bash $R/regression.sh >$R/red.log 2>&1 || rc=$?; tail -n 40 $R/red.log; [ $rc -ne 0 ] || no 'the test already passes before the fix'; [ $rc -lt 126 ] || no \"the test command could not run (exit $rc)\"; git hash-object $R/regression.sh > $R/regression.hash; echo \"red_check: the test fails before the fix (exit $rc)\" | tee -a $R/report.md"]
+    fix [label="Fix", class="implementation", prompt="@prompts/fix.md"]
+    verify [label="Verify", prompt="@prompts/verify.md"]
+    // The same test, unchanged, must now pass, and verify's verdict must be for this code.
+    check [label="Proof check", shape=parallelogram, script="R=.superpowers/run; no() { echo \"check: $1\" | tee -a $R/report.md; exit 1; }; [ -z \"$(git status --porcelain)\" ] || no 'uncommitted changes'; [ \"$(head -n 1 $R/verify.md 2>/dev/null)\" = 'Verdict: Pass' ] || no 'verification did not pass'; C=$(sed -n '2s/^Commit: *//p' $R/verify.md); { [ -n \"$C\" ] && git diff --quiet \"$C\" HEAD -- 2>/dev/null; } || no 'code differs from what verify checked'; [ -f $R/regression.sh ] && [ \"$(git hash-object $R/regression.sh)\" = \"$(cat $R/regression.hash 2>/dev/null)\" ] || no 'the test command changed after the red check'; rc=0; bash $R/regression.sh >$R/green.log 2>&1 || rc=$?; tail -n 40 $R/green.log; [ $rc -eq 0 ] || no \"the regression test fails (exit $rc)\"; echo 'check: the regression test passes' >> $R/report.md; cat $R/report.md"]
     stopped [label="Stopped", shape=parallelogram, on_failure="exit", script="echo '--- Bug run stopped ---'; cat .superpowers/run/report.md 2>/dev/null || echo 'No report was written: see the output of the stage before this one.'; exit 1"]
 
     start -> setup -> diagnose
@@ -32,8 +36,18 @@ digraph Bug {
     diagnose -> stopped   [label="Stop", weight=10]
 
     // Anything but a success falls through to `stopped`.
-    red_check -> exit    [condition="outcome=succeeded"]
+    red_check -> fix     [condition="outcome=succeeded"]
     red_check -> stopped
+
+    // No way back from verify to fix: fix works until the test is green within its own stage.
+    fix -> verify  [label="Fixed"]
+    fix -> stopped [label="Stop", weight=10]
+
+    verify -> check   [label="Pass"]
+    verify -> stopped [label="Stop", weight=10]
+
+    check -> exit    [condition="outcome=succeeded"]
+    check -> stopped
 
     stopped -> exit
 }

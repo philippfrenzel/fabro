@@ -15,12 +15,12 @@ Plan: `tasks/plan.md`. `fabro` liegt auf diesem Host unter `~/.fabro/bin/fabro`.
   - Prüfung: `fabro validate .fabro/workflows/bug/workflow.toml`, `bash .fabro/workflows/check-bug.sh .fabro/workflows/bug`, Snapshot-Test. `red_check` einzeln mit rotem, grünem und fehlendem Testbefehl ausführen.
   - Dateien: `.fabro/workflows/bug/{workflow.toml,workflow.fabro,prompts/diagnose.md}`, `.fabro/workflows/check-bug.sh`, `fabro-dot`-Snapshot
 
-- [ ] **Aufgabe 2: Fix wird nur mit grünem Nachweis weitergereicht** (M, nach 1)
+- [x] **Aufgabe 2: Fix wird nur mit grünem Nachweis weitergereicht** (M, nach 1)
   - Umfang: `fix`, `verify` und `check` ergänzen. `check` führt vorläufig zu `exit`.
   - Kriterien:
-    - [ ] `fix.md` behebt nur die belegte Ursache, lässt den Test unverändert und stoppt, wenn die Ursache nicht stimmt oder ein „Ask first“-Eingriff nötig wird.
-    - [ ] `verify.md` ändert keinen Code, vergleicht den Test mit seinem ersten Commit, führt die betroffenen Projekttests aus und schreibt Ursache, Änderung, Befehle und Ergebnisse in den Bericht. Rote oder fehlende Prüfungen führen zu `stopped`.
-    - [ ] `check` sperrt bei rotem Regressionstest, fehlendem `Verdict: Pass`, nachträglich geändertem Code oder unsauberem Arbeitsbaum.
+    - [x] `fix.md` behebt nur die belegte Ursache, lässt den Test unverändert und stoppt, wenn die Ursache nicht stimmt oder ein „Ask first“-Eingriff nötig wird.
+    - [x] `verify.md` ändert keinen Code, vergleicht den Test mit seinem ersten Commit, führt die betroffenen Projekttests aus und schreibt Ursache, Änderung, Befehle und Ergebnisse in den Bericht. Rote oder fehlende Prüfungen führen zu `stopped`.
+    - [x] `check` sperrt bei rotem Regressionstest, fehlendem `Verdict: Pass`, nachträglich geändertem Code oder unsauberem Arbeitsbaum.
   - Prüfung: wie Aufgabe 1. `check` einzeln mit dem Gutfall und allen vier Sperrfällen ausführen.
   - Dateien: `.fabro/workflows/bug/{workflow.fabro,prompts/fix.md,prompts/verify.md}`, `.fabro/workflows/check-bug.sh`, `fabro-dot`-Snapshot
 
