@@ -40,10 +40,10 @@ Plan: `tasks/plan.md`. `fabro` liegt auf diesem Host unter `~/.fabro/bin/fabro`.
   - Prüfung: wie Aufgabe 1. Das PR-Skript gegen einen lokalen API-Ersatz ausführen (neu, vorhanden, Fehler, ohne Token, ohne GitHub-Origin) und die Schreibzugriffe zählen: 1, 0, 1, 0, 0.
   - Dateien: `.fabro/workflows/bug/{workflow.toml,workflow.fabro,prompts/open-pr.md}`, `.fabro/workflows/check-bug.sh`, `fabro-dot`-Snapshot
 
-- [ ] **Aufgabe 4: README erklärt Aufruf und Abbruchfälle** (XS, nach 3)
+- [x] **Aufgabe 4: README erklärt Aufruf und Abbruchfälle** (XS, nach 3)
   - Kriterien:
-    - [ ] Aufruf mit Issue und mit freier Fehlerbeschreibung, Ablauf, Freigabe und jeder Abbruchfall sind beschrieben.
-    - [ ] Klar ist, dass das Issue offen bleibt und wann die längeren Workflows besser passen.
+    - [x] Aufruf mit Issue und mit freier Fehlerbeschreibung, Ablauf, Freigabe und jeder Abbruchfall sind beschrieben.
+    - [x] Klar ist, dass das Issue offen bleibt und wann die längeren Workflows besser passen.
   - Prüfung: jede Aussage mit Graph und Prompts abgleichen, dokumentierte Befehle ausführen oder als nicht ausgeführt melden.
   - Dateien: `.fabro/workflows/bug/README.md`
 
