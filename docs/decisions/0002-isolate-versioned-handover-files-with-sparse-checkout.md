@@ -11,7 +11,7 @@ Source issue: #38 (*Add mandatory pre-workflow cleanup for stale plans and TODO 
 
 Fabro workflows frequently commit handover files (such as `tasks/plan.md` and `tasks/todo.md`) into run checkpoint commits. When a subsequent run starts from a branch that still contains those committed files, mandatory pre-workflow cleanup (ADR-0001) must remove them from the working tree so the new run does not read stale instructions.
 
-However, `SPEC.md` (Verhalten 4) requires isolating versioned stale files **without** creating a deletion diff in the project's Git history, while still allowing the new run to write and commit its own new files at those exact paths (for example, a fresh `tasks/plan.md`).
+However, the spec of issue #38 (`SPEC.md` at commit `ff5eab8`, Verhalten 4) requires isolating versioned stale files **without** creating a deletion diff in the project's Git history, while still allowing the new run to write and commit its own new files at those exact paths (for example, a fresh `tasks/plan.md`).
 
 Testing during planning (`tasks/plan.md`, Finding 3, verified with Git 2.43) showed that setting Git's `skip-worktree` bit alone causes `git add` and `git status` to silently ignore newly created files at the same path, which would silently drop the new run's planning artifacts from checkpoints.
 
@@ -36,7 +36,7 @@ Isolate tracked stale handover files in the run's workspace (`lib/components/fab
 
 ### Commit a `git rm` deletion in the run's branch
 - **Pros:** Works on all Git versions and does not conflict with existing sparse-checkout setups.
-- **Cons:** Introduces deletion diffs for earlier runs' files in the run branch and pull request, polluting project history and violating `SPEC.md` (Verhalten 4).
+- **Cons:** Introduces deletion diffs for earlier runs' files in the run branch and pull request, polluting project history and violating the spec of issue #38 (Verhalten 4).
 - **Rejected:** Breaks the zero-delete-diff isolation requirement.
 
 ### Block unconditionally whenever any stale handover file is tracked in Git

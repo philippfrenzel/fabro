@@ -15,7 +15,7 @@ When multiple issues are worked sequentially in the same repository or workspace
 2. Blind file deletion could remove uncommitted user edits, tracked project documentation, or outputs of another still-active run, and produced deletion diffs when files were tracked.
 3. No durable audit trail recorded why a file was removed, kept, or rejected.
 
-Requirements from `SPEC.md`, `tasks/plan.md`, and `tasks/questions.md` establish that cleanup must be a mandatory precondition before any workflow node executes, must never rely on filenames, ages, or issue numbers alone to justify removing a file, must preserve prior versions in artifact storage, and must fail closed without commits or pushes whenever any candidate is unclear or unsafe.
+Requirements from the spec, plan and questions of issue #38 (`SPEC.md`, `tasks/plan.md` and `tasks/questions.md` at commit `ff5eab8`) establish that cleanup must be a mandatory precondition before any workflow node executes, must never rely on filenames, ages, or issue numbers alone to justify removing a file, must preserve prior versions in artifact storage, and must fail closed without commits or pushes whenever any candidate is unclear or unsafe.
 
 Three open questions were settled by approving the spec and plan with their default answers: Q1, how Fabro proves that a file is an earlier run's output; Q2, whether a fresh run may start with unrelated uncommitted changes; Q3, whether an API `retry` takes over the origin run's planning. The decision below names the chosen answer (A) and the alternatives section the rejected one (B).
 
