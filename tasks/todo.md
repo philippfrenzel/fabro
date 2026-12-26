@@ -26,8 +26,8 @@ Plan: `tasks/plan.md`. `fabro` liegt auf diesem Host unter `~/.fabro/bin/fabro`.
 
 ### Checkpoint A
 
-- [ ] Validierung, Paketprüfung und Snapshot-Test sind grün.
-- [ ] Im Wegwerf-Repository läuft ein bekannter Defekt von rot nach grün, ein nicht reproduzierbares Symptom endet ohne Fix.
+- [x] Validierung, Paketprüfung und Snapshot-Test sind grün.
+- [x] Im Wegwerf-Repository läuft ein bekannter Defekt von rot nach grün, ein nicht reproduzierbares Symptom endet ohne Fix.
 
 ## Phase 2: Abschluss
 
@@ -47,15 +47,31 @@ Plan: `tasks/plan.md`. `fabro` liegt auf diesem Host unter `~/.fabro/bin/fabro`.
   - Prüfung: jede Aussage mit Graph und Prompts abgleichen, dokumentierte Befehle ausführen oder als nicht ausgeführt melden.
   - Dateien: `.fabro/workflows/bug/README.md`
 
-- [ ] **Aufgabe 5: Gesamten Ablauf abnehmen** (S, nach 4, nur Korrekturen am Paket)
+- [x] **Aufgabe 5: Gesamten Ablauf abnehmen** (S, nach 4, nur Korrekturen am Paket)
   - Kriterien:
-    - [ ] Im Wegwerf-Repository sind geprüft: rot → grün bis zum Gate, nicht reproduzierbares Symptom, scheiternder Folgetest, fehlender Issue-Zugriff, Ablehnung und Zustimmung.
-    - [ ] Für jeden Fall sind Bericht, Diff und Zahl der PR-Schreibzugriffe festgehalten. Nicht ausführbare Fälle sind mit Grund benannt.
-    - [ ] Kein echter PR ist entstanden, die bestehenden Workflows sind unverändert.
+    - [x] Im Wegwerf-Repository sind geprüft: rot → grün bis zum Gate, nicht reproduzierbares Symptom, scheiternder Folgetest, fehlender Issue-Zugriff, Ablehnung und Zustimmung.
+    - [x] Für jeden Fall sind Bericht, Diff und Zahl der PR-Schreibzugriffe festgehalten. Nicht ausführbare Fälle sind mit Grund benannt.
+    - [x] Kein echter PR ist entstanden, die bestehenden Workflows sind unverändert.
   - Prüfung: Fälle mit `fabro run bug --environment local --goal "..."` ausführen, danach `git diff --stat main...HEAD -- .fabro lib` lesen.
 
 ### Checkpoint B
 
-- [ ] Alle fünf Erfolgskriterien der Spec sind einzeln belegt.
-- [ ] `fabro validate`, `check-bug.sh`, `git diff --check` und `cargo nextest run -p fabro-dot` sind grün.
-- [ ] Bereit für das Review.
+- [x] Alle fünf Erfolgskriterien der Spec sind einzeln belegt.
+- [x] `fabro validate`, `check-bug.sh`, `git diff --check` und `cargo nextest run -p fabro-dot` sind grün.
+- [x] Bereit für das Review.
+
+## Abnahme (2026-12-26)
+
+Echte Läufe in Wegwerf-Repositories ohne GitHub-Origin (`--environment local --auto-approve`):
+
+| Fall | Lauf | Ergebnis | Bericht und Diff | PR-Schreibzugriffe |
+|---|---|---|---|---|
+| Bekannter Defekt, Ablehnung | `01MASVGD9F34R2FHKJHRE3X3ZV` | rot → grün, Gate, erste Option, Erfolg | `stats.py` +2, `test_stats.py` +3 | 0 |
+| Nicht reproduzierbar | `01MASVJP6GS8C456GVGS3DFC1G` | `stopped`, Grund und fehlender Nachweis | kein Diff | 0 |
+| Scheiternder Folgetest | `01MASVJP6YZ732GPKYT4PWMZA2` | `verify` stoppt, Fehler auch auf dem Basis-Commit belegt | Fix committet, nicht veröffentlicht | 0 |
+| Issue nicht lesbar | `01MASVJP7Q3TCXMZ3WGCJ2B6E6` | `stopped` in `diagnose` | kein Diff | 0 |
+| Zustimmung | `01MASVJP7WKRA0XKN39X9NZDNF` | `open_pr` und `pr_check`, `PR_RESULT: skipped` (kein GitHub-Origin) | wie Gutfall, Gate-Kanten nur in der Wegwerf-Kopie getauscht | 0 |
+
+Nicht ausgeführt: ein Draft-PR auf echtem GitHub (bewusst) und eine von Hand beantwortete Freigabe.
+Anlegen, vorhandener PR, API-Fehler, fehlendes Token und Push-Fehler prüft `check-bug.sh`
+gegen einen lokalen API-Ersatz.
