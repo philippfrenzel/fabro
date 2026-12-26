@@ -82,7 +82,7 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
   Umfang: M
 
-- [ ] **Task 4: Draft-PR genau einmal veröffentlichen**
+- [x] **Task 4: Draft-PR genau einmal veröffentlichen**
 
   Das PR-Skript aus `superpowers/prompts/open-pr.md` in `finish.md` übernehmen und `confirm` ergänzen. `check-bugfix.sh` führt das Skript aus dem Prompt mit einem temporären Git-Repository und ersetzten HTTP-Aufrufen aus.
 
@@ -101,9 +101,9 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
 ### Checkpoint 2
 
-- [ ] Die Standardprüfung ist grün.
-- [ ] `bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills` endet mit 0.
-- [ ] `superpowers`, `agent-skills` und die Engine sind unverändert.
+- [x] Die Standardprüfung ist grün.
+- [x] `bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills` endet mit 0.
+- [x] `superpowers`, `agent-skills` und die Engine sind unverändert.
 
 ## Phase 3: Nachweis im Lauf
 

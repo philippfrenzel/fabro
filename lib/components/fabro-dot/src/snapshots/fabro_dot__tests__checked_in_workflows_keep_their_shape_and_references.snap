@@ -20,7 +20,7 @@ expression: report
   file:prompt:prompts/persona-test-engineer.md@test_engineer
   file:prompt:prompts/ship-decision.md@decision
   file:prompt:prompts/open-pr.md@open_pr
-.fabro/workflows/bugfix/workflow.fabro: Bugfix nodes=9 edges=12
+.fabro/workflows/bugfix/workflow.fabro: Bugfix nodes=10 edges=13
   goal-inline
   file:prompt:prompts/debug.md@debug
   file:prompt:prompts/fix.md@fix

@@ -29,7 +29,9 @@ digraph Bugfix {
     // Counts the repairs: a max_visits limit would end the run without reaching `stop`.
     retry [label="Repair (at most twice)", script="mkdir -p .bugfix/run; n=$(cat .bugfix/run/repairs 2>/dev/null || echo 0); if [ \"$n\" -ge 2 ]; then { echo 'Verification still fails after two repairs.'; cat .bugfix/run/verify.md 2>/dev/null; } > .bugfix/run/stop.md; exit 1; fi; echo $((n+1)) > .bugfix/run/repairs; echo \"repair $((n+1)) of 2\""]
 
-    finish [label="Report", prompt="@prompts/finish.md"]
+    finish [label="Report and draft pull request", prompt="@prompts/finish.md"]
+    // The publication outcome counts by exit code, not by what the agent says.
+    confirm [label="Confirm publication", script="f=.bugfix/run/pr-result; if [ ! -s \"$f\" ]; then echo 'Publication failed: the script recorded no result.'; exit 1; fi; cat \"$f\"; grep -qE '^(created|updated|skipped)' \"$f\""]
 
     // Prints why the run stops and fails it.
     stop [label="Stop: needs clarification", script="if [ -s .bugfix/run/stop.md ]; then cat .bugfix/run/stop.md; else echo 'Stopped without a recorded reason: see the reply of the previous stage.'; fi; exit 1"]
@@ -48,7 +50,8 @@ digraph Bugfix {
     retry -> fix
     retry -> stop [condition="outcome=failed"]
 
-    finish -> exit
+    finish -> confirm
+    confirm -> exit
 
     // Never taken (stop always fails); the graph needs a path to the exit.
     stop -> exit

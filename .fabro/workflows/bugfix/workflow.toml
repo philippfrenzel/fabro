@@ -5,6 +5,16 @@ name = "bugfix"
 description = "Systematic debugging -> fix -> verify -> draft pull request, without gates"
 graph = "workflow.fabro"
 
-# Read issues so a run can take a GitHub issue as its bug report ("... for issue #12").
+# Fabro's own pull request creation is off: the report stage creates the only draft PR, with a
+# description that follows the target repository's template.
+[run.pull_request]
+enabled = false
+draft = true
+auto_merge = false
+
+# Read issues so a run can take a GitHub issue as its bug report ("... for issue #12");
+# write pull requests (and read contents, which GitHub requires) for the draft PR.
 [run.integrations.github.permissions]
 issues = "read"
+pull_requests = "write"
+contents = "read"
