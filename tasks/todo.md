@@ -65,7 +65,7 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
 ## Phase 2: Abschluss
 
-- [ ] **Task 3: Lokalen Lauf mit Bericht abschließen**
+- [x] **Task 3: Lokalen Lauf mit Bericht abschließen**
 
   `finish` nach `verify` einfügen. Der Schritt schreibt den Bericht, noch ohne PR.
 

@@ -35,8 +35,9 @@ setup -> debug
 debug -> fix [label="Ready"]
 debug -> stop [label="Unclear", weight=10]
 stop -> exit
+finish -> exit
 fix -> verify
-verify -> exit [label="Pass"]
+verify -> finish [label="Pass"]
 verify -> retry [label="Fail"]
 verify -> stop [label="Blocked", weight=10]
 retry -> fix
@@ -98,6 +99,18 @@ need "$P/prompts/verify.md" '\.bugfix/run/debug\.md' 'verify.md repeats the proo
 need "$P/prompts/verify.md" '\.bugfix/run/verify\.md' 'verify.md records commands and results'
 need "$P/prompts/verify.md" 'exit code' 'verify.md records exit codes'
 need "$P/prompts/verify.md" 'build' 'verify.md runs the build'
+
+F="$P/prompts/finish.md"
+need "$F" '\.bugfix/run/debug\.md' 'finish.md reads the diagnosis'
+need "$F" '\.bugfix/run/verify\.md' 'finish.md reads the verification'
+need "$F" 'git log' 'finish.md reads the change'
+need "$F" '\.bugfix/run/report\.md' 'finish.md writes the report'
+need "$F" 'language' 'finish.md writes in the language of the report'
+need "$F" 'Do not change code' 'finish.md changes no code'
+need "$F" 'do not merge' 'finish.md never merges'
+need "$F" 'do not close' 'finish.md never closes issues'
+# finish only reads files this run produced (setup clears .bugfix/run).
+forbid "$F" 'tasks/|\.superpowers/run' 'finish.md reads no artifacts of other workflows'
 
 "$FABRO" validate "$G" 2>&1 | grep -q 'Validation: OK' || fail "MISSING: fabro validate OK"
 exit $FAIL
