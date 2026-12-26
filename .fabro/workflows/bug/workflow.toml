@@ -1,0 +1,20 @@
+_version = 1
+
+[workflow]
+name = "bug"
+description = "Short bug fix: diagnose with a failing test -> fix -> verify -> draft pull request"
+graph = "workflow.fabro"
+
+# Fabro's own pull request creation is off: the workflow opens the draft pull request itself,
+# after the human agreed. With both on, a run would open two.
+[run.pull_request]
+enabled = false
+draft = true
+auto_merge = false
+
+# Read the issue named in the goal; write pull requests (and read contents, which GitHub
+# requires) for the draft pull request. No write access to issues: the issue stays open.
+[run.integrations.github.permissions]
+issues = "read"
+pull_requests = "write"
+contents = "read"

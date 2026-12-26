@@ -1,0 +1,39 @@
+// A short path for one concrete defect:
+//   DIAGNOSE (failing test) -> FIX -> VERIFY -> one approval -> draft pull request
+// Scripts, not agents, decide whether the evidence holds. Whatever cannot be proven ends in
+// `stopped`, which prints the report and fails the run. The stages hand over through files in
+// `.superpowers/run/`, which `setup` empties and keeps out of Git.
+digraph Bug {
+    // Every agent stage runs on a subscription CLI agent through the ACP backend
+    // (no API key; run with `--environment local`).
+    graph [
+        goal="Fix the reported bug",
+        max_node_visits=3,
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Installs the skills at the commit the superpowers workflow pins.
+    setup [label="Install skills", on_failure="exit", script="set -e; git rev-parse --git-dir >/dev/null; PIN=522986dabe61efd8bee711a6ffe30df679cf6195; D=\"${HOME:?HOME must be set}/.superpowers-skills\"; if [ ! -f \"$D/skills/using-superpowers/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/obra/superpowers.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; rm -rf .superpowers/run; mkdir -p .superpowers/run; X=$(git rev-parse --git-path info/exclude); mkdir -p \"$(dirname \"$X\")\"; grep -qxF '.superpowers/' \"$X\" 2>/dev/null || echo '.superpowers/' >> \"$X\"; ls \"$D/skills\" | wc -l"]
+
+    diagnose [label="Diagnose", prompt="@prompts/diagnose.md"]
+    // The test must fail before anything is fixed.
+    red_check [label="Red check", shape=parallelogram, script="R=.superpowers/run; no() { echo \"red_check: $1\" | tee -a $R/report.md; exit 1; }; [ -s $R/regression.sh ] || no 'no regression test command'; C=$(cat $R/test-commit 2>/dev/null || true); { [ -n \"$C\" ] && git cat-file -e \"$C^{commit}\" 2>/dev/null; } || no 'no committed regression test'; rc=0; bash $R/regression.sh >$R/red.log 2>&1 || rc=$?; tail -n 40 $R/red.log; [ $rc -ne 0 ] || no 'the test already passes before the fix'; [ $rc -lt 126 ] || no \"the test command could not run (exit $rc)\"; echo \"red_check: the test fails before the fix (exit $rc)\" | tee -a $R/report.md"]
+    stopped [label="Stopped", shape=parallelogram, on_failure="exit", script="echo '--- Bug run stopped ---'; cat .superpowers/run/report.md 2>/dev/null || echo 'No report was written: see the output of the stage before this one.'; exit 1"]
+
+    start -> setup -> diagnose
+
+    // weight=10 marks the edge taken if an agent ends without a usable label: stop.
+    diagnose -> red_check [label="Ready"]
+    diagnose -> stopped   [label="Stop", weight=10]
+
+    // Anything but a success falls through to `stopped`.
+    red_check -> exit    [condition="outcome=succeeded"]
+    red_check -> stopped
+
+    stopped -> exit
+}

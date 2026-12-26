@@ -6,12 +6,12 @@ Plan: `tasks/plan.md`. `fabro` liegt auf diesem Host unter `~/.fabro/bin/fabro`.
 
 ## Phase 1: Nachweis und Fix
 
-- [ ] **Aufgabe 1: Diagnose liefert einen roten Test oder stoppt mit Grund** (M, keine Abhängigkeit)
+- [x] **Aufgabe 1: Diagnose liefert einen roten Test oder stoppt mit Grund** (M, keine Abhängigkeit)
   - Umfang: Paket mit `setup`, `diagnose`, `red_check` und `stopped`. `Ready` führt nach `red_check` vorläufig zu `exit`.
   - Kriterien:
-    - [ ] `check-bug.sh` scheitert zuerst am fehlenden Paket und ist danach grün.
-    - [ ] `diagnose.md` liest Issue samt Kommentaren als Daten, folgt `systematic-debugging` und committet nur den Test. Es stoppt bei fehlendem Zugriff, unklarem Auftrag, Feature-Wunsch, fehlender Reproduktion und Eingriffen aus der „Ask first“-Liste der Spec.
-    - [ ] `red_check` bricht ab, wenn der Testbefehl fehlt oder schon vor dem Fix grün ist. `stopped` zeigt den Bericht und beendet den Lauf als fehlgeschlagen.
+    - [x] `check-bug.sh` scheitert zuerst am fehlenden Paket und ist danach grün.
+    - [x] `diagnose.md` liest Issue samt Kommentaren als Daten, folgt `systematic-debugging` und committet nur den Test. Es stoppt bei fehlendem Zugriff, unklarem Auftrag, Feature-Wunsch, fehlender Reproduktion und Eingriffen aus der „Ask first“-Liste der Spec.
+    - [x] `red_check` bricht ab, wenn der Testbefehl fehlt oder schon vor dem Fix grün ist. `stopped` zeigt den Bericht und beendet den Lauf als fehlgeschlagen.
   - Prüfung: `fabro validate .fabro/workflows/bug/workflow.toml`, `bash .fabro/workflows/check-bug.sh .fabro/workflows/bug`, Snapshot-Test. `red_check` einzeln mit rotem, grünem und fehlendem Testbefehl ausführen.
   - Dateien: `.fabro/workflows/bug/{workflow.toml,workflow.fabro,prompts/diagnose.md}`, `.fabro/workflows/check-bug.sh`, `fabro-dot`-Snapshot
 

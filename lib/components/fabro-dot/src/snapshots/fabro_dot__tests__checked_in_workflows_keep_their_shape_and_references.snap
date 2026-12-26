@@ -20,6 +20,9 @@ expression: report
   file:prompt:prompts/persona-test-engineer.md@test_engineer
   file:prompt:prompts/ship-decision.md@decision
   file:prompt:prompts/open-pr.md@open_pr
+.fabro/workflows/bug/workflow.fabro: Bug nodes=6 edges=7
+  goal-inline
+  file:prompt:prompts/diagnose.md@diagnose
 .fabro/workflows/card-game/workflow.fabro: CardGame nodes=20 edges=31
   goal-inline
   inline@expand_spec
