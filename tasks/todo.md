@@ -23,7 +23,7 @@ Der Snapshot-Diff darf nur den Eintrag für `bugfix` betreffen. In jedem Task zu
 
 ## Phase 1: Vom Fehler zum geprüften Fix
 
-- [ ] **Task 1: Fehler diagnostizieren oder mit Klärungsbedarf stoppen**
+- [x] **Task 1: Fehler diagnostizieren oder mit Klärungsbedarf stoppen**
 
   `setup` und `debug` anlegen, dazu `stop`. `Ready` führt vorläufig zu `exit`.
 

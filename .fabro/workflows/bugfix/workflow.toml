@@ -1,0 +1,10 @@
+_version = 1
+
+[workflow]
+name = "bugfix"
+description = "Systematic debugging -> fix -> verify -> draft pull request, without gates"
+graph = "workflow.fabro"
+
+# Read issues so a run can take a GitHub issue as its bug report ("... for issue #12").
+[run.integrations.github.permissions]
+issues = "read"

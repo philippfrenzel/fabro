@@ -1,0 +1,38 @@
+// Short bugfix lane: root cause -> fix -> verify -> report and draft pull request.
+// No triage, spec, plan, review or human gate; feature work belongs in the other
+// workflows. Anything unclear, risky or unverified goes to `stop`, which fails the run.
+// The run's working files live in `.bugfix/run/`, which `setup` clears and adds to the
+// repository's local git exclude.
+digraph Bugfix {
+    // A failed node stops the run: only explicit routes apply after a failure
+    // (docs/public/workflows/transitions.mdx, "Failed-node routing policy").
+    graph [
+        goal="Fix the reported bug at its root cause",
+        on_failure="exit",
+        max_node_visits=10,
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Same skills pin as superpowers: both share ~/.superpowers-skills.
+    setup [label="Install skills", script="set -e; PIN=522986dabe61efd8bee711a6ffe30df679cf6195; D=\"${HOME:?HOME must be set}/.superpowers-skills\"; if [ ! -f \"$D/skills/using-superpowers/SKILL.md\" ] || [ \"$(git -C \"$D\" rev-parse HEAD 2>/dev/null || true)\" != \"$PIN\" ]; then rm -rf \"$D\"; git init -q \"$D\"; git -C \"$D\" fetch -q --depth 1 https://github.com/obra/superpowers.git \"$PIN\"; git -C \"$D\" checkout -q FETCH_HEAD; fi; rm -rf .bugfix/run; mkdir -p .bugfix/run; if git rev-parse --git-dir >/dev/null 2>&1; then X=$(git rev-parse --git-path info/exclude); mkdir -p \"$(dirname \"$X\")\"; grep -qxF '.bugfix/' \"$X\" 2>/dev/null || echo '.bugfix/' >> \"$X\"; fi; ls \"$D/skills\" | wc -l"]
+
+    debug [label="Systematic debugging", prompt="@prompts/debug.md"]
+
+    // Prints why the run stops and fails it.
+    stop [label="Stop: needs clarification", script="if [ -s .bugfix/run/stop.md ]; then cat .bugfix/run/stop.md; else echo 'Stopped without a recorded reason: see the reply of the previous stage.'; fi; exit 1"]
+
+    start -> setup
+    setup -> debug
+
+    // weight=10 marks the safe edge taken if an agent ends without a usable label.
+    debug -> exit [label="Ready"]
+    debug -> stop [label="Unclear", weight=10]
+
+    // Never taken (stop always fails); the graph needs a path to the exit.
+    stop -> exit
+}
