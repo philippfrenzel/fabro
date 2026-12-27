@@ -324,6 +324,19 @@ Many CLI tests use `insta` inline snapshots. When a snapshot needs updating:
 
 Never run `cargo insta accept` without first checking what's pending — it accepts *all* pending snapshots, which may include unrelated changes.
 
+## Repository workflows
+
+The workflows used on this repository itself live in `.fabro/workflows/<name>/`.
+
+- **`bugfix`** — the short lane for one concrete defect: `fabro run bugfix --goal "Fix issue #12"`, or describe the bug in the goal. It diagnoses the root cause, fixes it, verifies the fix and reports, with no human gate. Features and larger changes belong in `superpowers` or `agent-skills`.
+  - The run fails at its `stop` node, with the reason, when the bug does not reproduce, the cause stays unproven, the report is a feature request, a check cannot be run, or verification still fails after two repairs.
+  - It also stops when the fix would touch authentication, permissions, secrets, payments, destructive data changes or deployments. To allow that, start a new run whose goal explicitly approves the change.
+  - With a GitHub `origin` it opens one draft pull request, or updates the one already open for the branch, with `Refs #N`. Merging and closing the issue stay with a human. A failed publication fails the run. Without a GitHub `origin` the fix stays on the local branch.
+  - Its working files are in `.bugfix/run/`, which git ignores locally. The next run in the same workspace clears them.
+- `bugfix` and `superpowers` share `~/.superpowers-skills`, so their skill pins must be equal. Change both `PIN` values together.
+- After editing `bugfix`, run `bash .fabro/workflows/check-bugfix.sh .fabro/workflows/bugfix`; after editing `agent-skills`, run `bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills`. CI runs neither script.
+- Adding a workflow, or changing its graph shape or file references, changes the `fabro-dot` snapshot `checked_in_workflows_keep_their_shape_and_references`: run `cargo nextest run -p fabro-dot` and review the snapshot diff.
+
 ## Testing workflows
 
 - `fabro run <name>` — run a workflow by name (resolves `.fabro/workflows/<name>/workflow.toml`), e.g. `fabro run repl`
