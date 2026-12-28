@@ -24,6 +24,7 @@ import {
   type ApiQuestion,
   type AskFabro,
 } from "@qltysh/fabro-api-client";
+import { useIsPhone } from "../../components/phone-disclosure";
 
 const ASK_FABRO_UNAVAILABLE_TOOLTIPS: Record<
   AskFabroUnavailableReasonEnum,
@@ -54,7 +55,9 @@ export function RunDetailAskFabroShell({
   const [askOpen, setAskOpen] = useState(false);
   const [askWidth, setAskWidth] = useState(SIDEBAR_WIDTH);
   const [resizeActive, setResizeActive] = useState(false);
-  const sidebarWidth = askAvailable && askOpen ? askWidth : 0;
+  // On a phone the sidebar lies over the page instead of pushing it aside.
+  const phone = useIsPhone();
+  const sidebarWidth = askAvailable && askOpen && !phone ? askWidth : 0;
   const isResizing = askAvailable && resizeActive;
   const shellLayoutStyle = `:root {
   --fabro-ask-sidebar-width: ${sidebarWidth}px;

@@ -13,6 +13,7 @@ import {
   PanelSkeleton,
   SettingsPageIntro,
 } from "../components/settings-panel";
+import { SettingsLoadError } from "../components/settings-load-error";
 import { ConfirmDialog } from "../components/ui";
 import { useToast } from "../components/toast";
 import { ApiError, apiData, mcpServersApi } from "../lib/api-client";
@@ -46,11 +47,11 @@ export default function SettingsMcps() {
       {query.data ? (
         <McpServersPanel servers={query.data.data} />
       ) : query.error ? (
-        <Panel title="MCP servers">
-          <div className="px-4 py-6 text-sm text-fg-2">
-            Couldn&apos;t load MCP servers. Please try again.
-          </div>
-        </Panel>
+        <SettingsLoadError
+          title="MCP servers"
+          what="MCP servers"
+          onRetry={() => void query.mutate()}
+        />
       ) : (
         <PanelSkeleton />
       )}

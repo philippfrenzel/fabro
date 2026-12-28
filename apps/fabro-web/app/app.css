@@ -34,6 +34,13 @@
   [role="tab"] {
     cursor: pointer;
   }
+
+  /* Every keyboard-focused control shows a ring. Components that draw their
+     own focus style override this from the utilities layer. */
+  :focus-visible {
+    outline: 2px solid var(--color-teal-500);
+    outline-offset: 2px;
+  }
 }
 
 @theme {
@@ -70,7 +77,8 @@
   --color-fg: #ffffff;
   --color-fg-2: #E8EDF3;
   --color-fg-3: #A8B5C5;
-  --color-fg-muted: #4B5768;
+  /* Secondary text. At least 4.5:1 on page, panel-alt and panel. */
+  --color-fg-muted: #8D9AAC;
   --color-line: rgba(255, 255, 255, 0.06);
   --color-line-strong: rgba(255, 255, 255, 0.12);
   --color-focus: rgba(103, 178, 215, 0.4);
@@ -82,7 +90,21 @@
 
 :root {
   --chart-gridline: rgba(255, 255, 255, 0.04);
-  --chart-axis-label: rgba(75, 87, 104, 1);
+  --chart-axis-label: var(--color-fg-muted);
+}
+
+/* ── Reduced motion ── */
+
+/* Unlayered, so it also stops the animations that utilities set. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
 }
 
 /* ── Background atmosphere ── */
@@ -122,7 +144,7 @@
   --diffs-bg-separator-override: #252C3D;
 
   /* Line numbers */
-  --diffs-fg-number-override: #4B5768;
+  --diffs-fg-number-override: #8D9AAC;
 
   /* Additions — mint */
   --diffs-addition-color-override: #5AC8A8;

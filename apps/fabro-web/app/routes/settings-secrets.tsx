@@ -13,6 +13,7 @@ import {
   PanelSkeleton,
   SettingsPageIntro,
 } from "../components/settings-panel";
+import { SettingsLoadError } from "../components/settings-load-error";
 import { COMPACT_SECONDARY_BUTTON_CLASS, ConfirmDialog } from "../components/ui";
 import { useToast } from "../components/toast";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
@@ -44,11 +45,11 @@ export default function SettingsSecrets() {
       {query.data ? (
         <SecretsPanel secrets={query.data.data} />
       ) : query.error ? (
-        <Panel title="Stored secrets">
-          <div className="px-4 py-6 text-sm text-fg-2">
-            Couldn&apos;t load secrets. Please try again.
-          </div>
-        </Panel>
+        <SettingsLoadError
+          title="Stored secrets"
+          what="secrets"
+          onRetry={() => void query.mutate()}
+        />
       ) : (
         <PanelSkeleton />
       )}

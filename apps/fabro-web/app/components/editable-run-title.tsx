@@ -144,12 +144,12 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
         aria-label="Edit run title"
         className="group/title -mx-2 flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-left text-fg transition-colors hover:bg-overlay focus-visible:bg-overlay focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500"
       >
-        <span className="min-w-0 truncate">
+        <span className="line-clamp-2 min-w-0 sm:line-clamp-1">
           <InlineMarkdown content={title} />
         </span>
         <PencilIcon
           aria-hidden="true"
-          className="size-3.5 shrink-0 text-fg-muted opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
+          className="size-3.5 shrink-0 text-fg-muted opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
         />
       </button>
     </h2>

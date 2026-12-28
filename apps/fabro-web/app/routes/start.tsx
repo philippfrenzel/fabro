@@ -73,7 +73,7 @@ export default function Start() {
     <div className="flex -mx-4 sm:-mx-6 lg:-mx-8 -my-6">
       <div className="flex-1 flex flex-col items-center pt-[12vh] px-4">
         <div className="w-full max-w-2xl">
-          <h1 className="flex items-center justify-center gap-3 text-[2rem] font-medium tracking-tight text-fg-2 text-center mb-8">
+          <h1 className="flex items-center justify-center gap-3 text-2xl sm:text-[2rem] font-medium tracking-tight text-fg-2 text-center mb-8">
             <img src="/images/logo.svg" alt="" className="size-9" />
             What do you want to build?
           </h1>
@@ -114,7 +114,7 @@ export default function Start() {
                 </div>
 
                 <div className="ml-auto flex items-center gap-3">
-                  <span className="text-xs text-fg-muted select-none">
+                  <span className="text-xs text-fg-muted select-none max-sm:hidden">
                     <kbd className="font-mono">Enter</kbd> to submit
                   </span>
                   <button

@@ -12,6 +12,8 @@ import {
   Square3Stack3DIcon,
 } from "@heroicons/react/24/outline";
 import { Fragment } from "react";
+
+import { PhoneDisclosure } from "../components/phone-disclosure";
 import { Link, Outlet, useLocation, useMatches } from "react-router";
 
 export function meta({}: any) {
@@ -167,48 +169,50 @@ export default function SettingsLayout() {
       )}
     >
       <aside className="lg:w-56 lg:shrink-0">
-        <nav className="sticky top-6">
-          <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-0.5">
-            {navSections.map((section, sectionIdx) => (
-              <Fragment key={section.key}>
-                {section.label ? (
-                  <li
-                    className={classNames(
-                      "hidden lg:block lg:px-2.5 lg:pb-1 lg:text-xs lg:font-medium lg:uppercase lg:tracking-wider lg:text-fg-muted",
-                      sectionIdx === 0 ? "lg:pt-0" : "lg:pt-4",
-                    )}
-                  >
-                    {section.label}
-                  </li>
-                ) : sectionIdx > 0 ? (
-                  <li
-                    aria-hidden="true"
-                    className="mx-1 self-stretch border-l border-line lg:mx-0 lg:my-2 lg:self-auto lg:border-l-0 lg:border-t"
-                  />
-                ) : null}
-                {section.items.map((item) => {
-                  const current = item.match(pathname);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        to={item.href}
-                        aria-current={current ? "page" : undefined}
-                        className={classNames(
-                          "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm whitespace-nowrap transition-colors",
-                          current
-                            ? "bg-overlay text-fg"
-                            : "text-fg-3 hover:bg-overlay hover:text-fg",
-                        )}
-                      >
-                        <item.icon className="size-4 shrink-0" aria-hidden="true" />
-                        {item.name}
-                      </Link>
+        <nav className="sticky top-6" aria-label="Settings">
+          <PhoneDisclosure label="Settings" summary={currentName}>
+            <ul className="flex flex-col gap-0.5 md:flex-row md:gap-1 md:overflow-x-auto lg:flex-col lg:gap-0.5">
+              {navSections.map((section, sectionIdx) => (
+                <Fragment key={section.key}>
+                  {section.label ? (
+                    <li
+                      className={classNames(
+                        "px-2.5 pb-1 text-xs font-medium uppercase tracking-wider text-fg-muted md:hidden lg:block",
+                        sectionIdx === 0 ? "pt-0" : "pt-4",
+                      )}
+                    >
+                      {section.label}
                     </li>
-                  );
-                })}
-              </Fragment>
-            ))}
-          </ul>
+                  ) : sectionIdx > 0 ? (
+                    <li
+                      aria-hidden="true"
+                      className="mx-1 self-stretch border-l border-line lg:mx-0 lg:my-2 lg:self-auto lg:border-l-0 lg:border-t"
+                    />
+                  ) : null}
+                  {section.items.map((item) => {
+                    const current = item.match(pathname);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          to={item.href}
+                          aria-current={current ? "page" : undefined}
+                          className={classNames(
+                            "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm whitespace-nowrap transition-colors",
+                            current
+                              ? "bg-overlay text-fg"
+                              : "text-fg-3 hover:bg-overlay hover:text-fg",
+                          )}
+                        >
+                          <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                          {item.name}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </ul>
+          </PhoneDisclosure>
         </nav>
       </aside>
 

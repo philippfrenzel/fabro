@@ -174,13 +174,23 @@ export function useDocumentTitle(title: string): void {
 }
 
 /**
+ * Synchronizes `document.title` with the current route. `null` leaves the title
+ * to the page itself, for routes that name what they show (a run, a workflow).
+ */
+export function useRouteTitle(title: string | null): void {
+  useEffect(() => {
+    if (title !== null) document.title = title;
+  }, [title]);
+}
+
+/**
  * Synchronizes React rendering with a browser media query using
  * `useSyncExternalStore`. The media query listener is removed on unsubscribe.
  */
 export function useMediaQuery(query: string, serverSnapshot = false): boolean {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
-      if (typeof window === "undefined") return () => undefined;
+      if (typeof window === "undefined" || !window.matchMedia) return () => undefined;
       const mediaQuery = window.matchMedia(query);
       mediaQuery.addEventListener("change", onStoreChange);
       return () => mediaQuery.removeEventListener("change", onStoreChange);
@@ -188,7 +198,7 @@ export function useMediaQuery(query: string, serverSnapshot = false): boolean {
     [query],
   );
   const getSnapshot = useCallback(
-    () => typeof window !== "undefined" && window.matchMedia(query).matches,
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.(query).matches),
     [query],
   );
   const getServerSnapshot = useCallback(

@@ -22,6 +22,7 @@ import { stagePath } from "../lib/stage-routes";
 import { formatDurationSecs } from "../lib/format";
 import { ACTIVE_STAGE_STATES, formatStageLabel, type Stage } from "../lib/stage-sidebar";
 import { elapsedSecsSince, useTickingNow } from "../lib/time";
+import { PhoneDisclosure, useIsPhone } from "./phone-disclosure";
 import { HoverCard } from "./ui";
 import { StagePopover } from "./stage-popover";
 
@@ -81,8 +82,9 @@ function SidebarRow({ to, icon: Icon, iconClass, label, trailing, active, collap
   const link = (
     <Link
       to={to}
+      aria-current={active ? "page" : undefined}
       title={popover || !collapsed ? undefined : label}
-      className={`flex items-center rounded-md py-1.5 text-sm transition-colors ${
+      className={`flex items-center rounded-md py-1.5 text-sm transition-colors max-md:min-h-11 ${
         collapsed ? "mx-1 justify-center" : "gap-2 px-2"
       } ${active ? "bg-overlay text-fg" : "text-fg-3 hover:bg-overlay hover:text-fg"}`}
     >
@@ -156,7 +158,10 @@ const WORKFLOW_LINKS: ReadonlyArray<{
 
 export function StageSidebar({ stages, runId, selectedStageId, activeLink }: StageSidebarProps) {
   // Persisted so the choice carries across the Overview and Stages tabs.
-  const [collapsed, setCollapsed] = useState(loadStoredCollapsed);
+  const [collapsePreferred, setCollapsed] = useState(loadStoredCollapsed);
+  const phone = useIsPhone();
+  // The icon rail only exists beside the content; a phone shows the full list.
+  const collapsed = collapsePreferred && !phone;
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -177,7 +182,7 @@ export function StageSidebar({ stages, runId, selectedStageId, activeLink }: Sta
     return stage.duration;
   }
 
-  const toggleButton = (
+  const toggleButton = phone ? undefined : (
     <button
       type="button"
       onClick={toggleCollapsed}
@@ -194,9 +199,19 @@ export function StageSidebar({ stages, runId, selectedStageId, activeLink }: Sta
     </button>
   );
 
+  const selectedStage = stages.find((stage) => stage.id === selectedStageId);
+  const selectedLabel = selectedStage
+    ? formatStageLabel(selectedStage)
+    : WORKFLOW_LINKS.find((link) => link.key === activeLink)?.label;
+
   return (
+    <PhoneDisclosure
+      label={stages.length > 0 ? `Stages (${stages.length})` : "Workflow"}
+      summary={selectedLabel}
+    >
     <nav
-      className={`${collapsed ? "w-12" : "w-56"} shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}
+      aria-label="Stages and workflow"
+      className={`${collapsed ? "w-12" : "w-full md:w-56"} shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}
     >
       <div className="space-y-6">
         {stages.length > 0 && (
@@ -249,5 +264,6 @@ export function StageSidebar({ stages, runId, selectedStageId, activeLink }: Sta
         </div>
       </div>
     </nav>
+    </PhoneDisclosure>
   );
 }

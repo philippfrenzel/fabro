@@ -45,10 +45,13 @@ export function ErrorState({
   title = "Something went wrong",
   description,
   onRetry,
+  action,
 }: {
   title?: string;
   description?: string;
   onRetry?: () => void;
+  /** A way out when trying again won't help, such as a link back to a list. */
+  action?: ReactNode;
 }) {
   return (
     <StatePanel>
@@ -69,6 +72,7 @@ export function ErrorState({
           Try again
         </button>
       ) : null}
+      {action ? <div className="mt-4">{action}</div> : null}
     </StatePanel>
   );
 }

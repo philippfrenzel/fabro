@@ -9,6 +9,10 @@ import {
 import { useLoginDevToken } from "../lib/mutations";
 import { useAuthConfig } from "../lib/queries";
 
+export function meta({}: any) {
+  return [{ title: "Sign in — Fabro" }];
+}
+
 export default function AuthLogin() {
   const { data: authConfig } = useAuthConfig();
   const loginDevToken = useLoginDevToken();

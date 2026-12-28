@@ -163,19 +163,19 @@ export default function RunOverview() {
   }, [isMetro, zoomDirection, setView]);
 
   return (
-    <div className="flex min-h-0 flex-1 gap-6">
-      <div className="min-h-0 shrink-0 overflow-y-auto overflow-x-hidden pb-[var(--fabro-interview-dock-clearance,0px)]">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:flex-row md:gap-6 md:overflow-visible">
+      <div className="shrink-0 md:min-h-0 md:overflow-x-hidden md:overflow-y-auto md:pb-[var(--fabro-interview-dock-clearance,0px)]">
         <StageSidebar stages={stages} runId={id!} />
       </div>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 pb-[var(--fabro-interview-dock-clearance,0px)]">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 pb-[var(--fabro-interview-dock-clearance,0px)]">
         <div className="shrink-0">
           <RunSummaryPanel runId={id!} />
         </div>
         {graphSvg === undefined && graphQuery.isLoading ? (
           <div className="flex-1" />
         ) : graphSvg ? (
-          <div className="graph-svg relative flex min-h-0 flex-1 flex-col rounded-md border border-line bg-panel-alt">
+          <div className="graph-svg relative flex min-h-80 flex-1 flex-col md:min-h-0 rounded-md border border-line bg-panel-alt">
             {isMetro && metroLayout && <MetroTrainCaption train={train} layout={metroLayout} />}
             <GraphToolbar
               mode={mode}

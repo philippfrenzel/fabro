@@ -80,6 +80,17 @@ export function useRunsWorkspacePreferences() {
     updatePreferences((prev) => ({ ...prev, archived: value }));
   const setView = (value: ViewMode) =>
     updatePreferences((prev) => ({ ...prev, view: value }));
+  /** Drops every filter in one update; view, sort and columns stay. */
+  const clearFilters = () =>
+    updatePreferences((prev) => ({
+      ...prev,
+      search:   "",
+      repo:     "all",
+      workflow: "all",
+      created:  "all",
+      status:   new Set<BoardColumn>(),
+      page:     1,
+    }));
   const setPage = useCallback(
     (next: number) => updatePreferences((prev) => ({ ...prev, page: next })),
     [updatePreferences],
@@ -124,6 +135,7 @@ export function useRunsWorkspacePreferences() {
     setStatusFilter,
     setIncludeArchived,
     setView,
+    clearFilters,
     setPage,
     setPageSize,
     setHiddenColumns,

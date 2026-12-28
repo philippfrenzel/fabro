@@ -5,6 +5,7 @@ import { ArrowTopRightOnSquareIcon } from "@heroicons/react/20/solid";
 import TerminalView from "../components/terminal-view";
 import { TERMINAL_DOCK_CLEARANCE_CLASS } from "../components/terminal-view-helpers";
 import { EmptyState, ErrorState } from "../components/state";
+import { PhoneDisclosure } from "../components/phone-disclosure";
 import {
   formatAbsoluteTs,
   formatBytesAsMemory,
@@ -386,28 +387,30 @@ export default function RunSandbox({ params }: { params: { id: string } }) {
   // column divider runs the full height, and we omit `pb-[clearance]`
   // here. Each column adds its own `pt-3` and dock clearance instead.
   return (
-    <div className="-mt-3 flex min-h-0 flex-1">
+    <div className="-mt-3 flex min-h-0 flex-1 flex-col md:flex-row">
       <aside
-        className={`w-80 shrink-0 min-h-0 overflow-y-auto pt-3 pr-6 ${TERMINAL_DOCK_CLEARANCE_CLASS}`}
+        className="shrink-0 pt-3 md:min-h-0 md:w-80 md:overflow-y-auto md:pr-6 md:pb-[calc(0.125rem+var(--fabro-interview-dock-clearance,0px))]"
       >
-        {!ready && lifecycleSandbox ? (
-          <SandboxLifecycleStateView sandbox={lifecycleSandbox} compact />
-        ) : sandboxQuery.error ? (
-          <ErrorState
-            title="Sandbox unavailable"
-            description={
-              sandboxQuery.error instanceof Error
-                ? sandboxQuery.error.message
-                : "Could not load sandbox details."
-            }
-          />
-        ) : sandboxQuery.isLoading && !sandboxQuery.data ? null : (
-          <DetailsColumn details={details} />
-        )}
+        <PhoneDisclosure label="Details">
+          {!ready && lifecycleSandbox ? (
+            <SandboxLifecycleStateView sandbox={lifecycleSandbox} compact />
+          ) : sandboxQuery.error ? (
+            <ErrorState
+              title="Sandbox unavailable"
+              description={
+                sandboxQuery.error instanceof Error
+                  ? sandboxQuery.error.message
+                  : "Could not load sandbox details."
+              }
+            />
+          ) : sandboxQuery.isLoading && !sandboxQuery.data ? null : (
+            <DetailsColumn details={details} />
+          )}
+        </PhoneDisclosure>
       </aside>
-      <div className="flex min-w-0 min-h-0 flex-1 flex-col border-l border-line">
+      <div className="flex min-w-0 min-h-0 flex-1 flex-col border-line md:border-l">
         <div
-          className={`flex min-h-0 flex-1 flex-col pt-3 pl-6 ${TERMINAL_DOCK_CLEARANCE_CLASS}`}
+          className={`flex min-h-0 flex-1 flex-col pt-3 md:pl-6 ${TERMINAL_DOCK_CLEARANCE_CLASS}`}
         >
           {!ready ? (
             <div className="flex min-h-0 flex-1 items-center justify-center">

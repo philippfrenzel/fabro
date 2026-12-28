@@ -74,6 +74,9 @@ const pageRuns: PaginatedRunList = {
   meta: { has_more: false, total: 1 },
 };
 
+/** Overrides the board's query result for one test. */
+let boardQuery: Record<string, unknown> | null = null;
+
 const queryCalls: Array<{ hook: string; args: unknown[] }> = [];
 const BOARD_REFRESH_EVENTS = new Set([
   "run.submitted",
@@ -106,7 +109,7 @@ const BOARD_REFRESH_EVENTS = new Set([
 mock.module("../lib/queries", () => ({
   useAllRuns: (...args: unknown[]) => {
     queryCalls.push({ hook: "useAllRuns", args });
-    return { data: allRuns, isLoading: false };
+    return boardQuery ?? { data: allRuns, isLoading: false };
   },
   useRun: (...args: unknown[]) => {
     queryCalls.push({ hook: "useRun", args });
@@ -210,6 +213,10 @@ async function renderChildRuns(initialEntry: string) {
   return { renderer, router };
 }
 
+function buttonByText(renderer: TestRenderer.ReactTestRenderer, text: string) {
+  return renderer.root.find((node) => node.type === "button" && node.children.includes(text));
+}
+
 async function flushEffects() {
   await act(async () => {});
 }
@@ -239,6 +246,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    boardQuery = null;
   for (const renderer of mountedRenderers.splice(0)) {
     act(() => renderer.unmount());
   }
@@ -387,9 +395,31 @@ describe("Runs workspace preference restoration", () => {
       repo:     "qlty/docs",
       workflow: "docs",
       created:  "7d",
-      status:   "running,blocked",
+      status:   "blocked,running",
       archived: true,
       hide:     "repo,workflow",
     });
+  });
+
+  test("clearing the filters drops them all but keeps the view and sort", async () => {
+    const { renderer, router } = await renderRuns("/runs?view=list&sort=title&repo=qlty%2Ffabro&search=nothing-here");
+
+    await act(async () => {
+      buttonByText(renderer, "Clear filters").props.onClick();
+    });
+
+    expect(router.state.location.search).toBe("?view=list&sort=title");
+  });
+
+  test("a board that fails to load says so and retries", async () => {
+    const retry = mock(() => Promise.resolve(undefined));
+    boardQuery = { data: undefined, error: new Error("boom"), isLoading: false, mutate: retry };
+    const { renderer } = await renderRuns("/runs");
+
+    await act(async () => {
+      buttonByText(renderer, "Try again").props.onClick();
+    });
+
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

@@ -28,7 +28,7 @@ export function meta({}: any) {
   return [{ title: "Cost insights — Fabro" }];
 }
 
-export const handle = { wide: true };
+export const handle = { wide: true, hideHeader: true };
 
 const EMPTY_VALUE = "—";
 const NO_SIZE = "__none__";
@@ -66,7 +66,7 @@ export default function InsightsCostsRoute() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold text-fg">Cost insights</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-fg">Cost insights</h1>
           <p className="mt-1 max-w-2xl text-sm text-fg-3">
             Tokens and cost of finished runs per workflow and size (XS to XL, as in the
             runs list), with the stages they spent them in. Pick the size you expect a

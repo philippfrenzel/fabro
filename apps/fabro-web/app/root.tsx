@@ -1,6 +1,20 @@
-import { isRouteErrorResponse, Outlet, useRouteError } from "react-router";
+import { isRouteErrorResponse, Outlet, useMatches, useRouteError } from "react-router";
+
+import { useDocumentTitle, useRouteTitle } from "./hooks/effects";
+
+const DEFAULT_TITLE = "Fabro";
+
+/** The deepest route's title, or null when a page on the way names itself. */
+export function routeTitle(matches: ReadonlyArray<{ handle?: unknown }>): string | null {
+  const handles = matches.map(
+    (match) => match.handle as { title?: string; ownsTitle?: boolean } | undefined,
+  );
+  if (handles.some((handle) => handle?.ownsTitle)) return null;
+  return handles.reverse().find((handle) => handle?.title)?.title ?? DEFAULT_TITLE;
+}
 
 export default function Root() {
+  useRouteTitle(routeTitle(useMatches()));
   return <Outlet />;
 }
 
@@ -26,6 +40,7 @@ export function ErrorBoundary() {
   }
 
   const is404 = status === 404;
+  useDocumentTitle(`${heading} — Fabro`);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-6 py-24">

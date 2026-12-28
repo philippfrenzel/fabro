@@ -25,11 +25,14 @@ function listLifecycleStatusLabel(
 export function RunTableRow({
   run,
   hiddenColumns,
+  compact = false,
   selected,
   onToggleSelected,
 }: {
   run:               RunWithStatus;
   hiddenColumns:     Set<ToggleableColumn>;
+  /** On a phone: age and repo go under the title, which may take two lines. */
+  compact?:          boolean;
   selected:          boolean;
   onToggleSelected:  (id: string) => void;
 }) {
@@ -71,11 +74,11 @@ export function RunTableRow({
         <div className="flex min-w-0 items-center gap-2">
           <Link
             to={`/runs/${run.id}`}
-            className="min-w-0 truncate text-sm text-fg-2 before:absolute before:inset-0 hover:text-fg"
+            className={`min-w-0 text-sm text-fg-2 before:absolute before:inset-0 hover:text-fg ${compact ? "line-clamp-2 whitespace-normal" : "truncate"}`}
           >
-            <InlineMarkdown content={run.title} className="truncate" />
+            <InlineMarkdown content={run.title} className={compact ? "" : "truncate"} />
           </Link>
-          {lifecycleLabel != null && (
+          {!compact && lifecycleLabel != null && (
             <span className="relative z-10 rounded-full border border-line px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wide text-fg-muted">
               {lifecycleLabel}
             </span>
@@ -89,6 +92,13 @@ export function RunTableRow({
             </span>
           )}
         </div>
+        {compact && (
+          <div className="mt-0.5 truncate font-mono text-xs text-fg-3">
+            {[run.createdAt != null ? formatRelativeTime(run.createdAt) : null, run.repo]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        )}
       </td>
       {show("workflow") && (
         <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-fg-3">{run.workflow}</td>

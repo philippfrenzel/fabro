@@ -20,6 +20,10 @@ export const handle = { hideHeader: true, fullHeight: true, wide: true };
  * The workspace content is placeholder; its only purpose is to host the
  * trigger button. The assistant streams scripted, fake replies — no real AI.
  */
+export function meta({}: any) {
+  return [{ title: "Ask Fabro — Fabro" }];
+}
+
 export default function AskFabro() {
   const [isOpen, setIsOpen] = useState(false);
   const [width, setWidth] = useState(SIDEBAR_WIDTH);
@@ -50,11 +54,11 @@ function DemoWorkspace({
   onOpen: () => void;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-panel/40 px-6 backdrop-blur-sm">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-panel/40 px-4 sm:px-6 backdrop-blur-sm">
         <div className="flex items-baseline gap-3">
           <h1 className="text-base font-semibold text-fg">Runs</h1>
-          <span className="text-sm text-fg-3">fabro-web · main</span>
+          <span className="text-sm text-fg-3 max-sm:hidden">fabro-web · main</span>
         </div>
         <button
           type="button"
@@ -67,9 +71,9 @@ function DemoWorkspace({
         </button>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto p-6">
+      <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-4xl">
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
               Icon={CheckCircleIcon}
               label="Succeeded"
@@ -109,7 +113,7 @@ function DemoWorkspace({
                 <span
                   className={`inline-block size-2 shrink-0 rounded-full ${row.dot}`}
                 />
-                <span className="font-mono text-xs text-fg-3">{row.id}</span>
+                <span className="font-mono text-xs text-fg-3 max-sm:hidden">{row.id}</span>
                 <span className="truncate text-fg-2">{row.title}</span>
                 <span className="ml-auto shrink-0 text-xs text-fg-muted tabular-nums">
                   {row.duration}

@@ -51,23 +51,20 @@ import {
   serializeHiddenColumns,
   type ToggleableColumn,
 } from "../components/runs-list/toggleable-column";
-import { EmptyState, ErrorState } from "../components/state";
+import { EmptyState, ErrorState, LoadingState } from "../components/state";
+import { useDocumentTitle } from "../hooks/effects";
 import { useToast } from "../components/toast";
 import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
 } from "../components/ui";
 
-export const handle = { hideHeader: true, wide: true };
-
-export function meta({ data }: any) {
-  const title = data?.automation?.name ?? "Automation";
-  return [{ title: `${title} — Fabro` }];
-}
+export const handle = { hideHeader: true, wide: true, ownsTitle: true };
 
 export default function AutomationDetail() {
   const { id } = useParams<{ id: string }>();
   const automationQuery = useAutomation(id);
+  useDocumentTitle(`${automationQuery.data?.name ?? "Automation"} — Fabro`);
 
   if (automationQuery.error) {
     return (
@@ -75,13 +72,14 @@ export default function AutomationDetail() {
         <ErrorState
           title="Couldn't load this automation"
           description="It may have been deleted, or the server returned an error."
+          onRetry={() => void automationQuery.mutate()}
         />
       </div>
     );
   }
 
   if (!automationQuery.data) {
-    return <div className="h-1" />;
+    return <LoadingState label="Loading automation…" />;
   }
 
   return (
@@ -362,7 +360,7 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
             placeholder="Search runs…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full rounded-md border border-line bg-panel/80 py-1.5 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-focus focus:ring-0"
+            className="w-full rounded-md border border-line bg-panel/80 py-1.5 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500 focus:ring-0"
           />
         </div>
 

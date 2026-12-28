@@ -62,6 +62,15 @@ export function childRouteLayoutFlags(matches: UIMatch[]) {
   };
 }
 
+/**
+ * Scrolls the open tab into view where the row is wider than the screen.
+ * Module-level so React only calls it when a tab becomes active, and never
+ * pulls the row back while someone scrolls it.
+ */
+function revealTab(tab: HTMLAnchorElement | null) {
+  tab?.scrollIntoView?.({ block: "nearest", inline: "center" });
+}
+
 export function RunDetailTabsAndOutlet({
   tabs,
   basePath,
@@ -85,7 +94,10 @@ export function RunDetailTabsAndOutlet({
           fullHeight && "shrink-0",
         )}
       >
-        <nav className="-mb-px flex gap-6">
+        <nav
+          aria-label="Run"
+          className="-mx-4 -mb-px flex gap-6 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
+        >
           {tabs.map((tab) => {
             const tabPath = `${basePath}${tab.path}`;
             const isActive = tab.name === "Stages"
@@ -95,7 +107,9 @@ export function RunDetailTabsAndOutlet({
               <Link
                 key={tab.name}
                 to={tabPath}
-                className={`border-b-2 pb-3.5 text-sm font-medium transition-colors ${
+                ref={isActive ? revealTab : undefined}
+                aria-current={isActive ? "page" : undefined}
+                className={`shrink-0 border-b-2 whitespace-nowrap pb-3.5 text-sm font-medium transition-colors ${
                   isActive
                     ? "border-teal-500 text-fg"
                     : "border-transparent text-fg-muted hover:border-line-strong hover:text-fg-3"

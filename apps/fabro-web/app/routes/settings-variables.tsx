@@ -15,6 +15,7 @@ import {
   PanelSkeleton,
   SettingsPageIntro,
 } from "../components/settings-panel";
+import { SettingsLoadError } from "../components/settings-load-error";
 import { ConfirmDialog } from "../components/ui";
 import { useToast } from "../components/toast";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
@@ -52,11 +53,11 @@ export default function SettingsVariables() {
       {query.data ? (
         <VariablesPanel variables={query.data.data} />
       ) : query.error ? (
-        <Panel title="Stored variables">
-          <div className="px-4 py-6 text-sm text-fg-2">
-            Couldn&apos;t load variables. Please try again.
-          </div>
-        </Panel>
+        <SettingsLoadError
+          title="Stored variables"
+          what="variables"
+          onRetry={() => void query.mutate()}
+        />
       ) : (
         <PanelSkeleton />
       )}

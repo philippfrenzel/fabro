@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router";
 
 import { installRoutes } from "./install-router";
+import { routeTitle } from "./root";
 import { routes } from "./router";
 
 async function renderPage(routeObjects: RouteObject[], path: string, navigate = false) {
@@ -73,4 +74,19 @@ describe("root error boundary", () => {
       expect(html).not.toContain("Page not found");
     });
   }
+});
+
+describe("routeTitle", () => {
+  test("uses the deepest route that names a title", () => {
+    expect(routeTitle([{ handle: undefined }, { handle: { title: "Settings — Fabro" } }, { handle: { title: "Models — Fabro" } }, {}]))
+      .toBe("Models — Fabro");
+  });
+
+  test("falls back to the product name", () => {
+    expect(routeTitle([{}])).toBe("Fabro");
+  });
+
+  test("leaves the title to a page that sets its own", () => {
+    expect(routeTitle([{ handle: { ownsTitle: true } }, { handle: { title: "Stages — Fabro" } }])).toBeNull();
+  });
 });

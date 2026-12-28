@@ -39,7 +39,7 @@ export function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-x-6 gap-y-1 px-4 py-3.5">
+    <div className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:gap-y-1 px-4 py-3.5">
       <div className="min-w-0">
         <div className="text-sm text-fg-2">{title}</div>
         {help ? (
@@ -91,7 +91,7 @@ export function SettingsPageIntro({
     ) : null);
 
   return (
-    <div className="flex items-start justify-between gap-6">
+    <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-6">
       <p className="max-w-[64ch] text-sm/6 text-fg-3 text-pretty">{description}</p>
       {trailing ? <div className="shrink-0">{trailing}</div> : null}
     </div>

@@ -51,6 +51,7 @@ import { formatTokenCount } from "../lib/format";
 import { AcpPlanList, countCompletedPlanEntries } from "./acp-plan";
 import { AcpUsageRows, acpReportedUsage } from "./acp-usage";
 import { AcpMcpRows, AcpSkillsRows, AcpToolsRows } from "./acp-tool-usage";
+import { PhoneDisclosure, useIsPhone } from "./phone-disclosure";
 import { acpToolUsage } from "../lib/acp-tool-usage";
 
 const COLLAPSED_STORAGE_KEY = "fabro:stage-insights-sidebar-collapsed";
@@ -84,7 +85,9 @@ export interface StageInsightsSidebarProps {
  * ACP agent has no `stage.agent`; what that agent reported is `stage.acp`.
  */
 export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSidebarProps) {
-  const [collapsed, setCollapsed] = useState(loadStoredCollapsed);
+  const [collapsePreferred, setCollapsed] = useState(loadStoredCollapsed);
+  const phone = useIsPhone();
+  const collapsed = collapsePreferred && !phone;
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -119,8 +122,9 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
   const finishedSubagents = subagents.filter((s) => s.status.status !== "running").length;
 
   return (
+    <PhoneDisclosure label="Agent" summary="Context, files, tools and usage">
     <aside
-      className={`${collapsed ? "w-12" : "w-60"} shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}
+      className={`${collapsed ? "w-12" : "w-full md:w-60"} shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}
       aria-label="Agent stage details"
     >
       <div className="flex h-7 items-center justify-between">
@@ -129,7 +133,7 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
             Agent
           </h3>
         )}
-        <button
+        {!phone && <button
           type="button"
           onClick={toggleCollapsed}
           aria-expanded={!collapsed}
@@ -142,7 +146,7 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
           ) : (
             <ChevronDoubleLeftIcon className="size-4" />
           )}
-        </button>
+        </button>}
       </div>
 
       <FailoverBadge collapsed={collapsed} failovers={failovers} stopped={failoverStopped} />
@@ -296,6 +300,7 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
         )}
       </div>
     </aside>
+    </PhoneDisclosure>
   );
 }
 

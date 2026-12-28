@@ -30,7 +30,7 @@ export function ListPager({
   return (
     <nav
       aria-label="Pagination"
-      className="flex items-center justify-between gap-6 pt-2 text-sm text-fg-3"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-2 text-sm text-fg-3"
     >
       <div className="flex items-center gap-3">
         <label htmlFor="runs-page-size" className="text-fg-3">
@@ -42,7 +42,7 @@ export function ListPager({
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
             disabled={disabled}
-            className="appearance-none rounded-md border border-line bg-panel/80 py-1.5 pl-3 pr-8 text-sm text-fg-2 outline-none transition-colors focus:border-focus focus:ring-0 disabled:opacity-60"
+            className="appearance-none rounded-md border border-line bg-panel/80 py-1.5 pl-3 pr-8 text-sm text-fg-2 outline-none transition-colors focus:border-teal-500 focus:ring-0 disabled:opacity-60"
           >
             {LIST_PAGE_SIZES.map((size) => (
               <option key={size} value={size}>{size}</option>

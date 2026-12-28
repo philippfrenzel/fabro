@@ -29,7 +29,7 @@ export default function RunArtifacts() {
   );
 
   return (
-    <div className="flex gap-6">
+    <div className="flex flex-col gap-4 md:flex-row md:gap-6">
       <StageSidebar stages={stages} runId={id!} activeLink="artifacts" />
       <div className="min-w-0 flex-1">
         <RunArtifactsBody

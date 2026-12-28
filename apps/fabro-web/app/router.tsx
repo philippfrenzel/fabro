@@ -63,9 +63,20 @@ import AppShellModule from "./layouts/app-shell";
 
 type RouteModule = {
   default: React.ComponentType<any>;
+  meta?: (args: any) => Array<{ title?: string }>;
   handle?: RouteObject["handle"];
   ErrorBoundary?: React.ComponentType<any>;
 };
+
+/**
+ * The route's handle, with the page title from the module's `meta` added so
+ * that the root route can apply it. A module that sets `ownsTitle` in its
+ * handle names the document itself.
+ */
+function routeHandle(module: RouteModule): RouteObject["handle"] {
+  const title = module.meta?.({}).find((entry) => entry.title)?.title;
+  return title ? { title, ...module.handle } : module.handle;
+}
 
 function withRouteModule(module: RouteModule) {
   return function WrappedRouteComponent() {
@@ -81,7 +92,7 @@ function route(
 ): RouteObject {
   return {
     path,
-    handle: module.handle,
+    handle: routeHandle(module),
     Component: withRouteModule(module),
     ErrorBoundary: module.ErrorBoundary,
     ...extra,
@@ -91,7 +102,7 @@ function route(
 function indexRoute(module: RouteModule): RouteObject {
   return {
     index: true,
-    handle: module.handle,
+    handle: routeHandle(module),
     Component: withRouteModule(module),
     ErrorBoundary: module.ErrorBoundary,
   };

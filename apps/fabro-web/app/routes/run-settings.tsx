@@ -40,7 +40,7 @@ export default function RunSettingsPage() {
   const snapshot = settingsQuery.data;
 
   return (
-    <div className="flex gap-6">
+    <div className="flex flex-col gap-4 md:flex-row md:gap-6">
       <StageSidebar stages={stages} runId={id!} activeLink="settings" />
 
       <div className="min-w-0 flex-1 space-y-6">

@@ -17,6 +17,7 @@ import {
   PanelSkeleton,
   SettingsPageIntro,
 } from "../components/settings-panel";
+import { SettingsLoadError } from "../components/settings-load-error";
 import { ConfirmDialog } from "../components/ui";
 import { useToast } from "../components/toast";
 
@@ -47,11 +48,11 @@ export default function SettingsEnvironments() {
       {query.data ? (
         <EnvironmentsContent environments={query.data.data} />
       ) : query.error ? (
-        <Panel title="Environments">
-          <div className="px-4 py-6 text-sm text-fg-2">
-            Couldn&apos;t load environments. Please try again.
-          </div>
-        </Panel>
+        <SettingsLoadError
+          title="Environments"
+          what="environments"
+          onRetry={() => void query.mutate()}
+        />
       ) : (
         <PanelSkeleton />
       )}

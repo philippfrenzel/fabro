@@ -22,7 +22,7 @@ export function SelectionCheckbox({
       disabled={disabled}
       onChange={onChange}
       onClick={(e) => e.stopPropagation()}
-      className="size-4 cursor-pointer rounded border border-line-strong bg-panel/80 text-focus outline-none focus:ring-1 focus:ring-focus disabled:cursor-default disabled:opacity-40"
+      className="size-4 cursor-pointer rounded border border-line-strong bg-panel/80 text-focus outline-teal-500 focus-visible:outline-2 focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-40"
     />
   );
 }

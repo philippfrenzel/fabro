@@ -27,6 +27,7 @@ import type { LifecycleAction } from "../../lib/run-actions";
 import { useToast } from "../toast";
 import { RetryRunDialog } from "../retry-run-dialog";
 import { ConfirmDialog } from "../ui";
+import { CancelRunDialog } from "../cancel-run-dialog";
 
 const MENU_ITEM_CLASS =
   "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-fg-3 transition-colors data-focus:bg-overlay data-focus:text-fg data-focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
@@ -41,6 +42,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
   const [optimisticallyCancelled, setOptimisticallyCancelled] = useState(false);
   const [retryDialogOpen, setRetryDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [idCopied, setIdCopied] = useState(false);
 
   const status = run.lifecycleStatus;
@@ -124,7 +126,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
           aria-label={`Actions for ${run.title}`}
           title="Actions"
           onClick={(e) => e.stopPropagation()}
-          className="flex size-7 items-center justify-center rounded text-fg-muted transition-colors hover:bg-overlay hover:text-fg-3 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex size-7 pointer-coarse:size-9 items-center justify-center rounded text-fg-muted transition-colors hover:bg-overlay hover:text-fg-3 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <EllipsisVerticalIcon className="size-4" aria-hidden="true" />
         </MenuButton>
@@ -225,9 +227,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
             <MenuItem>
               <button
                 type="button"
-                onClick={() =>
-                  void runAction("cancel", () => cancelRun(run.id), cancellationSuccessMessage)
-                }
+                onClick={() => setCancelDialogOpen(true)}
                 disabled={pending}
                 className={MENU_ITEM_DANGER_CLASS}
               >
@@ -252,6 +252,16 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
       {retryDialogOpen && (
         <RetryRunDialog runId={run.id} onClose={() => setRetryDialogOpen(false)} />
       )}
+      <CancelRunDialog
+        open={cancelDialogOpen}
+        runTitle={run.title}
+        pending={pending}
+        onConfirm={() => {
+          setCancelDialogOpen(false);
+          void runAction("cancel", () => cancelRun(run.id), cancellationSuccessMessage);
+        }}
+        onClose={() => setCancelDialogOpen(false)}
+      />
       <ConfirmDialog
         open={deleteDialogOpen}
         title="Delete this run?"
