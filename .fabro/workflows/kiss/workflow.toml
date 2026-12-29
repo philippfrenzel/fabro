@@ -5,6 +5,12 @@ name = "kiss"
 description = "Analyse -> Plan -> Implement -> Verify -> Review -> PR + merge, without human gates"
 graph = "workflow.fabro"
 
+# Branch the pull request is merged into. Empty: the repository's default branch. The
+# `epic` workflow sets it to the epic's branch; such a run leaves its issue open, because
+# the issue is done only when the epic reaches the default branch.
+[run.inputs]
+base = ""
+
 # The "Ship" stage pushes the branch, opens the pull request, merges it and closes the
 # issue itself (local runs get no GITHUB_TOKEN, so it uses the host's git and gh login).
 [run.pull_request]

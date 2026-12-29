@@ -6,6 +6,10 @@
 // notes never land in the pull request. Open questions are not asked: the analysis
 // takes the most reasonable default and records it as an assumption, and the pull
 // request lists the assumptions for the human who reads it later.
+//
+// With the input `base` (default: empty) the pull request goes to that branch instead of
+// the repository's default branch, and the issue stays open. `setup` points `origin/HEAD`
+// at it, so verify and review compare with the right base. The `epic` workflow uses this.
 digraph Kiss {
     graph [
         goal="Deliver the requested change and merge it",
@@ -20,7 +24,7 @@ digraph Kiss {
     start [shape=Mdiamond, label="Start"]
     exit  [shape=Msquare, label="Exit"]
 
-    setup [label="Setup", on_failure="exit", script="set -e; mkdir -p .kiss; rm -f .kiss/*.md; X=\"$(git rev-parse --git-common-dir)/info/exclude\"; mkdir -p \"$(dirname \"$X\")\"; touch \"$X\"; for p in .kiss/ .agents/ .codex/ .superpowers/; do grep -qxF \"$p\" \"$X\" || echo \"$p\" >> \"$X\"; done; git status --short | head -20"]
+    setup [label="Setup", on_failure="exit", script="set -e; mkdir -p .kiss; rm -f .kiss/*.md; X=\"$(git rev-parse --git-common-dir)/info/exclude\"; mkdir -p \"$(dirname \"$X\")\"; touch \"$X\"; for p in .kiss/ .agents/ .codex/ .superpowers/; do grep -qxF \"$p\" \"$X\" || echo \"$p\" >> \"$X\"; done; B={{ inputs.base }}; if [ -n \"$B\" ]; then git fetch -q origin \"+refs/heads/$B:refs/remotes/origin/$B\"; git symbolic-ref refs/remotes/origin/HEAD \"refs/remotes/origin/$B\"; fi; git status --short | head -20"]
 
     analyse [acp.command="codex-acp", label="Analyse", prompt="@prompts/analyse.md", max_visits=2]
     plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=2]
