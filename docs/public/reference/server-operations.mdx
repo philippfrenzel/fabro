@@ -129,14 +129,34 @@ The server returns immediately with a run ID. After a start request, a backgroun
 
 The web UI connects to the API server and provides:
 
-- **Runs board** — Monitor all active runs organized by status
-- **Run detail** — Real-time stage progress, event stream, diffs, and usage stats
-- **Files Changed** — Browse changed files with a searchable tree, per-file status, aggregate diff stats, and split or stacked diffs
-- **Settings** — Inspect server configuration, enabled integrations, storage, auth, and capacity settings
+- **Tasks** — What waits for your answer, what is up next, in progress, needs a look, or is done, as a board or a list
+- **Task page** — The steps of a task and what came out of them, with logs, events, and costs one click away
+- **Changes** — Browse changed files with a searchable tree, per-file status, aggregate diff stats, and split or stacked diffs
+- **Settings** — Choose the look of the web UI, and inspect server configuration, enabled integrations, storage, auth, and capacity settings
 - **Start new run** — Submit workflows from the browser
 - **Human-in-the-loop** — Answer agent questions through the web interface
+- **Automations** — Start recurring work on a schedule
 - **Workflows** — Browse available workflows, view their graphs, and see run history
+- **Costs** — What finished tasks cost, per workflow and size
 - **Insights** — SQL-based analysis across runs via DuckDB
+
+### Names in the web UI
+
+The web UI uses everyday words for what the CLI, the API, and these docs call by their technical names:
+
+| Web UI | CLI, API, and docs |
+|---|---|
+| Task | Run |
+| Step | Stage |
+| Subtasks | Child runs |
+| Workspace | Sandbox |
+| Changes | Files changed |
+| Saved files | Artifacts |
+| Keys and passwords | Secrets |
+
+### Appearance
+
+**Settings → Appearance** switches between the light theme, the dark theme, and the one your device uses, which is the default. **Technical details** on the same page shows run IDs, workflow names, sizes, and recorded statuses everywhere. Both choices apply to the browser you make them in.
 
 <Frame caption="The Runs board shows all active runs organized by status.">
   <img src="/images/web/runs-board.png" alt="Fabro web UI Runs board with Working, Pending, Verify, and Merge columns" />
