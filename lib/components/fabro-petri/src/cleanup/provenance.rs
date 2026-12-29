@@ -232,6 +232,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use chrono::Utc;
+    use fabro_db::test_support::TestDatabase;
     use fabro_store::platform_records::{RunCreatedRecord, RunLifecycleKind, RunLifecycleRecord};
     use fabro_store::{PlatformRecord, test_support};
     use fabro_types::{FailureReason, RunStatus, SuccessReason, test_support as types_support};
@@ -266,7 +267,7 @@ mod tests {
             (Some((RunLifecycleKind::Failed, failed)), true),
             (Some((RunLifecycleKind::Dead, RunStatus::Dead)), true),
         ] {
-            let fixture = Fixture::new();
+            let fixture = Fixture::new().await;
             let asking = fixture.run(&[]).await;
             let producer = fixture
                 .run(&running.into_iter().chain(last).collect::<Vec<_>>())
@@ -336,7 +337,7 @@ mod tests {
     /// many runs of any project wrote the file.
     #[tokio::test]
     async fn the_reads_of_a_lookup_do_not_grow_with_the_producers() {
-        let fixture = Fixture::new();
+        let fixture = Fixture::new().await;
         let asking = fixture.run(&[]).await;
         let mut expected = HashSet::new();
         for _ in 0..5 {
@@ -371,7 +372,7 @@ mod tests {
     /// A run whose row is gone, or that had no target, belongs to no project.
     #[tokio::test]
     async fn a_run_without_a_row_or_a_target_is_no_producer() {
-        let fixture = Fixture::new();
+        let fixture = Fixture::new().await;
         let asking = fixture.run(&[]).await;
         fixture.write_plan(RunId::new()).await;
         let targetless = fixture.run_on(None, &[]).await;
@@ -396,27 +397,28 @@ mod tests {
         assert!(!answers[0].other_content);
     }
 
-    /// The server's stores over one in-memory database.
+    /// The server's stores over a test database.
     struct Fixture {
         projector:  Arc<Projector>,
         provenance: StoreProvenance,
+        /// Keeps the database alive for the stores over it.
+        _views:     TestDatabase,
     }
 
     impl Fixture {
-        fn new() -> Self {
-            let pool = test_support::in_memory_pool_with(&[
+        async fn new() -> Self {
+            let records = test_support::in_memory_pool_with(&[
                 fabro_db::BLOBS_MIGRATION_SQL,
-                fabro_db::RUNS_MIGRATION_SQL,
-                fabro_db::DROP_RUN_EVENTS_MIGRATION_SQL,
                 fabro_db::PETRI_RECORDS_MIGRATION_SQL,
-                fabro_db::PETRI_PROJECTION_MIGRATION_SQL,
             ]);
+            let views = TestDatabase::new().await;
             Self {
-                projector:  Projector::new(pool.clone(), pool.clone()),
+                projector:  Projector::new(records, (*views).clone()),
                 provenance: StoreProvenance::new(
-                    Arc::new(RunSummaryStore::new(pool)),
+                    Arc::new(RunSummaryStore::new((*views).clone())),
                     ArtifactStore::new(Arc::new(InMemory::new()), "provenance-test"),
                 ),
+                _views:     views,
             }
         }
 
