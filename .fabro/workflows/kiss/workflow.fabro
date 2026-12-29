@@ -10,6 +10,10 @@
 // With the input `base` (default: empty) the pull request goes to that branch instead of
 // the repository's default branch, and the issue stays open. `setup` points `origin/HEAD`
 // at it, so verify and review compare with the right base. The `epic` workflow uses this.
+//
+// An issue with open sub-issues is an epic, not one change. `epic_check` then starts the
+// workflow named by the input `epic` for it and ends this run, so the label that starts
+// kiss on an issue also starts an epic. If a run for that epic is active, it starts none.
 digraph Kiss {
     graph [
         goal="Deliver the requested change and merge it",
@@ -26,6 +30,77 @@ digraph Kiss {
 
     setup [label="Setup", on_failure="exit", script="set -e; mkdir -p .kiss; rm -f .kiss/*.md; X=\"$(git rev-parse --git-common-dir)/info/exclude\"; mkdir -p \"$(dirname \"$X\")\"; touch \"$X\"; for p in .kiss/ .agents/ .codex/ .superpowers/; do grep -qxF \"$p\" \"$X\" || echo \"$p\" >> \"$X\"; done; B={{ inputs.base }}; if [ -n \"$B\" ]; then git fetch -q origin \"+refs/heads/$B:refs/remotes/origin/$B\"; git symbolic-ref refs/remotes/origin/HEAD \"refs/remotes/origin/$B\"; fi; git status --short | head -20"]
 
+    // No double quotes and no backslashes in the program: it stands here exactly as it runs.
+    epic_check [label="Epic?", shape=parallelogram, output_schema="routing", on_failure="exit", timeout="10m", script="cat > .kiss/epic.py <<'PY'
+import json, os, re, subprocess, sys
+
+GOAL, BASE, WORKFLOW = sys.argv[1], os.environ['BASE'], os.environ['EPIC']
+
+
+def sh(*cmd, ok=False):
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode and not ok:
+        sys.exit('failed: ' + ' '.join(cmd)[:300] + chr(10) + (r.stderr or r.stdout)[-2000:])
+    return r if ok else r.stdout.strip()
+
+
+def end(label, text):
+    print(text)
+    print(json.dumps({'preferred_next_label': label}))
+    sys.exit()
+
+
+def repo_of(url):
+    return '/'.join(re.sub('[.]git/?$', '', url or '').replace(':', '/').rstrip('/').split('/')[-2:])
+
+
+# The first issue the goal names is the one to deliver; later ones are context.
+named = re.search('(?:issues/|#)([0-9]+)', GOAL)
+if BASE or not named:
+    end('Issue', 'One change, not an epic.')
+number = named.group(1)
+repo = repo_of(sh('git', 'remote', 'get-url', 'origin', ok=True).stdout.strip())
+path = 'repos/%s/issues/%s' % (repo, number)
+r = sh('gh', 'api', path + '/sub_issues?per_page=100', ok=True)
+if r.returncode and 'Not Found' in r.stderr + r.stdout:
+    end('Issue', 'No issue #%s in %s.' % (number, repo))
+if r.returncode:
+    # Guessing here could merge an epic to the default branch as if it were one change.
+    sys.exit('Cannot tell whether #%s is an epic: %s' % (number, r.stderr[-2000:]))
+waiting = [s for s in json.loads(r.stdout or '[]') if s['state'] == 'open']
+if not waiting:
+    end('Issue', '#%s has no open sub-issues.' % number)
+
+
+def tell(run, text):
+    # Whoever set the label finds the run, and its question before the start, on the issue.
+    r = sh('fabro', 'system', 'info', '--json', ok=True)
+    web = r.returncode == 0 and json.loads(r.stdout).get('server_url')
+    where = '%s/runs/%s' % (web.rstrip('/'), run) if web else run
+    sh('gh', 'api', path + '/comments', '-X', 'POST', '-f', 'body=%s: %s' % (text, where), ok=True)
+
+
+epic = json.loads(sh('gh', 'api', path))
+for run in json.loads(sh('fabro', 'ps', '--json', '--workflow', 'epic') or '[]'):
+    # Runs started by hand carry no label, and Fabro does not know their repository.
+    url = run['labels'].get('github.issue.url')
+    other = re.search('issues/([0-9]+)', run['goal']) or re.search('#([0-9]+)', run['goal'])
+    if url == epic['html_url'] or (not url and other and other.group(1) == number):
+        tell(run['run_id'], 'Für dieses Epic läuft bereits ein Workflow `epic`, es startet kein zweiter')
+        end('Epic', 'Epic #%s is already being worked on by run %s.' % (number, run['run_id']))
+
+out = sh('fabro', 'run', WORKFLOW, '--detach', '--environment', 'local', '--target-from', '.',
+         '--goal', 'Epic #' + number, '--label', 'github.issue.url=' + epic['html_url'],
+         '--label', 'github.issue.title=' + epic['title'])
+ids = re.findall('[0-9A-HJKMNP-TV-Z]{26}', out)
+if not ids:
+    sys.exit('The epic run did not start: ' + out[-2000:])
+tell(ids[-1], 'Dieses Issue ist ein Epic mit %d offenen Unter-Issues. Der Workflow `epic` arbeitet sie nacheinander '
+     'ab und fragt vor dem Start einmal nach' % len(waiting))
+end('Epic', 'Epic #%s with %d open sub-issues: handed over to run %s.' % (number, len(waiting), ids[-1]))
+PY
+BASE={{ inputs.base }} EPIC={{ inputs.epic }} python3 -I .kiss/epic.py {{ goal }}"]
+
     analyse [acp.command="codex-acp", label="Analyse", prompt="@prompts/analyse.md", max_visits=2]
     plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=2]
     implement [acp.command="agy acp", label="Implement", prompt="@prompts/implement.md", max_visits=2]
@@ -39,7 +114,10 @@ digraph Kiss {
     merge_check [label="Merge check", shape=parallelogram, script="R=''; [ \"$(head -n 1 .kiss/verify.md 2>/dev/null)\" = 'Verdict: Pass' ] || R=\"$R verification did not pass;\"; [ \"$(head -n 1 .kiss/review.md 2>/dev/null)\" = 'Verdict: Approve' ] || R=\"$R review did not approve;\"; for f in verify review; do C=$(sed -n '2s/^Commit: *//p' .kiss/$f.md 2>/dev/null); if [ -z \"$C\" ] || ! git diff --quiet \"$C\" HEAD -- 2>/dev/null; then R=\"$R code differs from what $f checked;\"; fi; done; [ -z \"$(git status --porcelain)\" ] || R=\"$R uncommitted changes;\"; if [ -z \"$R\" ]; then echo 'MERGE: allowed'; else echo \"MERGE: refused -$R\"; fi | tee .kiss/merge-check.md"]
     ship [label="PR + merge", prompt="@prompts/ship.md", max_visits=2]
 
-    start -> setup -> analyse -> plan -> implement -> verify
+    start -> setup -> epic_check
+    epic_check -> analyse [label="Issue"]
+    epic_check -> exit    [label="Epic"]
+    analyse -> plan -> implement -> verify
 
     // weight=10 marks the edge taken if an agent ends without a usable label.
     verify -> review [label="Pass", weight=10]
