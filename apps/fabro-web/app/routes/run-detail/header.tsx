@@ -99,8 +99,9 @@ export function RunDetailHeader({
   return (
     <>
       <nav
+        aria-label="Breadcrumb"
         className={classNames(
-          "mb-4 flex items-center gap-1 text-sm text-fg-muted",
+          "mb-2 flex min-w-0 items-center gap-1 text-sm text-fg-muted sm:mb-4",
           fullHeight && "shrink-0",
         )}
       >
@@ -108,21 +109,21 @@ export function RunDetailHeader({
         <ChevronRightIcon className="size-3" />
         <Link
           to={`/runs?workflow=${encodeURIComponent(run.workflow)}`}
-          className="text-fg-3 hover:text-fg"
+          className="min-w-0 truncate text-fg-3 hover:text-fg"
         >
           {run.workflow}
         </Link>
-        <ChevronRightIcon className="size-3" />
-        <span>{run.title}</span>
+        <ChevronRightIcon className="hidden size-3 shrink-0 sm:block" />
+        <span className="hidden min-w-0 truncate sm:block" aria-current="page">{run.title}</span>
       </nav>
 
       <div
         className={classNames(
-          "mb-6 flex flex-wrap items-start gap-4",
+          "mb-4 flex flex-wrap items-start gap-x-4 gap-y-3 sm:mb-6",
           fullHeight && "shrink-0",
         )}
       >
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <EditableRunTitle runId={runId} title={run.title} />
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             {showStatusPopover ? (

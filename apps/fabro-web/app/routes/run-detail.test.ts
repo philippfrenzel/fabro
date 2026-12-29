@@ -21,6 +21,7 @@ let currentRunState: any = null;
 let currentQuestions: any[] = [];
 let currentBoardRuns: any[] = [];
 let retryRunApiResult: Promise<unknown> | null = null;
+const cancelRunApiMock = mock((_id: string) => Promise.resolve({ data: null }));
 const retryRunApiMock = mock((_id: string) =>
   retryRunApiResult ?? Promise.resolve({ data: null }),
 );
@@ -115,6 +116,7 @@ mock.module("../lib/api-client", () => ({
   requestSignalOptions: () => undefined,
   runsApi: {
     deleteRun: deleteRunApiMock,
+    cancelRun: cancelRunApiMock,
     retryRun: retryRunApiMock,
   },
   ApiError: class ApiError extends Error {
@@ -205,6 +207,7 @@ import {
 const {
   default: RunDetail,
   resolveDockClearance,
+  runDocumentTitle,
 } = await import("./run-detail");
 const { RowActionsMenu } = await import("../components/runs-list/row-actions-menu");
 const { toRunWithStatus } = await import("../data/runs");
@@ -666,6 +669,7 @@ describe("RunDetail and run actions", () => {
     submitAnswerMock.mockClear();
     submitAnswerHookMock.mockClear();
     retryRunApiResult = null;
+    cancelRunApiMock.mockClear();
     retryRunApiMock.mockClear();
     deleteRunApiResult = null;
     deleteRunApiMock.mockClear();
@@ -1189,6 +1193,7 @@ describe("RunDetail and run actions", () => {
   test("preserves document-flow layout for child routes without fullHeight", async () => {
     const renderer = await renderRunDetail({
       initialEntry: "/runs/run_1",
+      status:       "running",
     });
 
     const fullHeightRoot = renderer.root.findAll(
@@ -1207,5 +1212,42 @@ describe("RunDetail and run actions", () => {
         ]),
     );
     expect(outletWrappers).toHaveLength(1);
+  });
+
+  for (const [status, shown] of [["running", true], ["succeeded", false], ["failed", false]] as const) {
+    test(`${shown ? "offers" : "hides"} steering on a ${status} run`, async () => {
+      const renderer = await renderRunDetail({ initialEntry: "/runs/run_1", status });
+      expect(findButtonsByText(renderer, "Interrupt").length > 0).toBe(shown);
+    });
+  }
+
+  test("asks before cancelling a run, and keeps it running on request", async () => {
+    const renderer = await renderRunDetail({ initialEntry: "/runs/run_1", status: "running" });
+    expect(findButtonByText(renderer, "Cancel run")).toBeUndefined();
+
+    await act(async () => { findButtonByText(renderer, "Cancel")!.props.onClick(); });
+    expect(findButtonByText(renderer, "Cancel run")).toBeDefined();
+
+    await act(async () => { findButtonByText(renderer, "Keep running")!.props.onClick(); });
+    expect(findButtonByText(renderer, "Cancel run")).toBeUndefined();
+  });
+
+  test("cancels from the runs list only after confirming", async () => {
+    const renderer = await renderRunDetail({ initialEntry: "/row", status: "running" });
+
+    await act(async () => { findButtonByText(renderer, "Cancel")!.props.onClick(); });
+    expect(cancelRunApiMock).not.toHaveBeenCalled();
+
+    await act(async () => { findButtonByText(renderer, "Cancel run")!.props.onClick(); });
+    expect(cancelRunApiMock).toHaveBeenCalledTimes(1);
+    await flushSonnerUpdates();
+  });
+});
+
+describe("runDocumentTitle", () => {
+  test("puts a waiting question first", () => {
+    expect(runDocumentTitle("Fix login", true)).toBe("Needs answer: Fix login — Fabro");
+    expect(runDocumentTitle("Fix login", false)).toBe("Fix login — Fabro");
+    expect(runDocumentTitle(undefined, true)).toBe("Run — Fabro");
   });
 });

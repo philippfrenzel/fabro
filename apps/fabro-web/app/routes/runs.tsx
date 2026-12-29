@@ -24,7 +24,8 @@ import { CSS } from "@dnd-kit/utilities";
 
 import { ciConfig, columnForRun, columnStatusDisplay, columnStatuses, deriveCiStatus, mapRunListItem } from "../data/runs";
 import type { CiStatus, CheckRun, CheckStatus, RunItem } from "../data/runs";
-import { EmptyState } from "../components/state";
+import { EmptyState, ErrorState, LoadingState } from "../components/state";
+import { SECONDARY_BUTTON_CLASS } from "../components/ui";
 import { PullRequestChip } from "../components/pull-request-chip";
 import { SizeChip } from "../components/size-chip";
 import {
@@ -586,7 +587,7 @@ function BoardColumnView({ column }: { column: Column }) {
   const actions = column.actions;
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="mb-3 flex items-center gap-3">
+      <div className="mb-3 flex h-6 items-center gap-3">
         <div className={`h-2.5 w-2.5 rounded-full ${column.dot}`} />
         <h3 className="text-sm font-semibold tracking-wide text-fg-2">
           {column.name}
@@ -753,6 +754,7 @@ export default function Runs() {
     setStatusFilter,
     setIncludeArchived,
     setView,
+    clearFilters,
     setPage,
     setPageSize,
     setHiddenColumns,
@@ -769,6 +771,12 @@ export default function Runs() {
       offset: (page - 1) * pageSize,
     },
     view === "list",
+  );
+  const activeQuery = view === "columns" ? boardRuns : listRunsPage;
+  const clearFiltersButton = (
+    <button type="button" onClick={clearFilters} className={SECONDARY_BUTTON_CLASS}>
+      Clear filters
+    </button>
   );
   const authConfig = useAuthConfig();
   const systemInfo = useSystemInfo();
@@ -844,10 +852,6 @@ export default function Runs() {
           (item.number != null && `#${item.number}`.includes(lowerQuery))),
     ),
   }));
-  const filteredRuns = filteredColumns.reduce(
-    (sum, col) => sum + col.items.length,
-    0,
-  );
   // Empty status filter means "show all"; otherwise only render the lanes
   // whose status the user explicitly selected.
   const statusVisibleColumns =
@@ -857,12 +861,14 @@ export default function Runs() {
   const visibleColumns = placeArchivedColumnLast(statusVisibleColumns, includeArchived).filter(
     (col) => col.id !== "pending" || col.items.length > 0,
   );
+  const visibleRuns = visibleColumns.reduce((sum, col) => sum + col.items.length, 0);
 
   return (
     <>
       {hydratedSearch ? <Navigate to={{ search: hydratedSearch }} replace /> : null}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <div className="flex h-full min-h-0 flex-col gap-4">
+          <h1 className="sr-only">Runs</h1>
           <RunsToolbar
             query={query}
             repoFilter={repoFilter}
@@ -884,29 +890,45 @@ export default function Runs() {
             onHiddenColumnsChange={setHiddenColumns}
           />
 
-          {view === "columns" ? (
+          {activeQuery.data === undefined && activeQuery.error ? (
+            <div className="py-8">
+              <ErrorState
+                title="Couldn't load runs"
+                description="The Fabro server didn't answer as expected."
+                onRetry={() => void activeQuery.mutate()}
+              />
+            </div>
+          ) : view === "columns" && boardRuns.data === undefined ? (
+            <div className="py-8" role="status">
+              <LoadingState label="Loading runs…" />
+            </div>
+          ) : view === "columns" ? (
             <>
-              <div
-                className={`flex min-h-0 gap-5 overflow-x-auto pb-4 ${
-                  isLandingReady && totalRuns === 0 ? "" : "flex-1"
-                }`}
-              >
-                {visibleColumns.map((col) => (
-                  <div key={col.id} className="w-72 shrink-0">
-                    <BoardColumnView column={col} />
-                  </div>
-                ))}
-              </div>
+              {visibleRuns > 0 ? (
+                <div className="flex min-h-0 flex-1 snap-x gap-5 overflow-x-auto pb-4 md:snap-none">
+                  {visibleColumns.map((col) => (
+                    <div
+                      key={col.id}
+                      className={`shrink-0 snap-start ${
+                        col.items.length === 0 ? "w-36" : "w-[85vw] max-w-80 md:w-60 md:flex-1"
+                      }`}
+                    >
+                      <BoardColumnView column={col} />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {isLandingReady && totalRuns === 0 ? (
                 <RunsLandingEmpty
                   hasGitHubAuth={hasGitHubAuth}
                   serverUrl={serverUrl}
                 />
-              ) : totalRuns > 0 && filteredRuns === 0 ? (
+              ) : totalRuns > 0 && visibleRuns === 0 ? (
                 <div className="py-8">
                   <EmptyState
                     title="No matching runs"
-                    description="Try clearing the search or repo filter."
+                    description="No run fits the search and filters you set."
+                    action={clearFiltersButton}
                   />
                 </div>
               ) : null}
@@ -932,6 +954,7 @@ export default function Runs() {
                 workflowFilter={workflowFilter}
                 statusFilter={statusFilter}
                 createdCutoffMs={createdCutoffMs}
+                clearFiltersAction={clearFiltersButton}
               />
             </div>
           )}

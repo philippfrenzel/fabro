@@ -16,7 +16,7 @@ export function meta({}: any) {
   return [{ title: "Workflows — Fabro" }];
 }
 
-export const handle = { wide: true };
+export const handle = { wide: true, hideHeader: true };
 
 export default function WorkflowsRoute() {
   const query = useWorkflows();
@@ -25,7 +25,7 @@ export default function WorkflowsRoute() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
-        <h1 className="text-lg font-semibold text-fg">Workflows</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-fg">Workflows</h1>
         <p className="mt-1 max-w-2xl text-sm text-fg-3">
           The workflows in this server&apos;s project (<code>.fabro/workflows</code>) and in
           your <code>~/.fabro/workflows</code>, including ones that have never run.
@@ -54,13 +54,13 @@ export default function WorkflowsRoute() {
 
 export function WorkflowTable({ workflows }: { workflows: WorkflowListItem[] }) {
   return (
-    <div className="overflow-hidden rounded-md border border-line bg-panel">
+    <div className="overflow-x-auto rounded-md border border-line bg-panel">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line text-xs text-fg-muted">
           <tr>
             <th className="px-4 py-2.5 font-medium">Workflow</th>
             <th className="hidden px-4 py-2.5 font-medium md:table-cell">Description</th>
-            <th className="px-4 py-2.5 font-medium">Source</th>
+            <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Source</th>
             <th className="px-4 py-2.5 text-right font-medium">Last run</th>
           </tr>
         </thead>
@@ -86,13 +86,13 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
           {workflow.name}
         </Link>
         {workflow.name !== workflow.slug ? (
-          <div className="mt-0.5 font-mono text-xs text-fg-muted">{workflow.slug}</div>
+          <div className="mt-0.5 font-mono text-xs text-fg-muted break-all">{workflow.slug}</div>
         ) : null}
       </td>
       <td className="hidden max-w-xl px-4 py-3 text-fg-3 md:table-cell">
         <span className="line-clamp-2">{workflow.description ?? "—"}</span>
       </td>
-      <td className="px-4 py-3">
+      <td className="hidden px-4 py-3 sm:table-cell">
         <Badge>{workflow.source === "user" ? "user" : "project"}</Badge>
       </td>
       <td className="px-4 py-3 text-right text-fg-3 whitespace-nowrap">

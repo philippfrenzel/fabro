@@ -6,6 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  Link,
   useLocation,
   useMatches,
   useNavigate,
@@ -18,7 +19,9 @@ import { ErrorState } from "../components/state";
 import { useToast } from "../components/toast";
 import {
   ConfirmDialog,
+  SECONDARY_BUTTON_CLASS,
 } from "../components/ui";
+import { CancelRunDialog } from "../components/cancel-run-dialog";
 import { mutateRunListCaches } from "../lib/board-cache";
 import { useDemoMode } from "../lib/demo-mode";
 import { useTickingNow } from "../lib/time";
@@ -34,6 +37,7 @@ import {
   type LifecycleMutationResult,
 } from "../lib/mutations";
 import { useRunEvents } from "../lib/run-events";
+import { useDocumentTitle } from "../hooks/effects";
 import { useRunToasts } from "../hooks/use-run-toasts";
 import { useProviders, useRun, useRunQuestions, useRunState } from "../lib/queries";
 import { providerNamesById } from "../lib/model-offerings";
@@ -68,7 +72,7 @@ import {
   runHasSandbox,
 } from "./run-detail/tabs-shell";
 
-export const handle = { hideHeader: true };
+export const handle = { hideHeader: true, ownsTitle: true };
 
 const RUN_TIMING_REFRESH_INTERVAL_MS = 30_000;
 
@@ -91,9 +95,13 @@ export function resolveDockClearance(
   return hasPendingQuestions ? "18rem" : "5rem";
 }
 
-export function meta({ data }: any) {
-  const run = data?.run;
-  return [{ title: run ? `${run.title} — Fabro` : "Run — Fabro" }];
+/**
+ * The browser tab's title. A run that waits for an answer says so first, so it
+ * stands out among background tabs.
+ */
+export function runDocumentTitle(runTitle: string | undefined, needsAnswer: boolean): string {
+  if (!runTitle) return "Run — Fabro";
+  return needsAnswer ? `Needs answer: ${runTitle} — Fabro` : `${runTitle} — Fabro`;
 }
 
 export default function RunDetail({ params }: { params: { id: string } }) {
@@ -121,6 +129,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
   const { mutate } = useSWRConfig();
   const [retryDialogOpen, setRetryDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [dockMeasurement, setDockMeasurement] =
     useState<DockMeasurement | null>(null);
@@ -150,6 +159,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
   );
   const { fullHeight, hideSteerBar } = childRouteLayoutFlags(matches);
 
+  useDocumentTitle(runDocumentTitle(run?.title, isBlocked && pendingQuestions.length > 0));
   useRunEvents(params.id);
   useRunToasts(params.id);
   // Provider names only matter to a failed run's banner.
@@ -204,6 +214,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
         <ErrorState
           title="Run not found"
           description="The run you're looking for doesn't exist or was deleted."
+          action={<Link to="/runs" className={SECONDARY_BUTTON_CLASS}>Back to runs</Link>}
         />
       </div>
     );
@@ -337,7 +348,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
           label:        "Cancel",
           pendingLabel: "Cancelling…",
           pending:      cancelPending,
-          onSelect:     () => void triggerLifecycleAction("cancel", cancelMutation.trigger),
+          onSelect:     () => setCancelDialogOpen(true),
         }]
         : []),
       ...(visibility.showDelete
@@ -354,9 +365,11 @@ export default function RunDetail({ params }: { params: { id: string } }) {
   // Reserve exactly the dock's rendered height. The constants are only the
   // first frame, before the dock has been measured; a fixed reservation lets
   // a tall question panel cover the content it is asking about.
+  // Only a run that is executing has an agent to steer or interrupt.
+  const canSteer = statusKind === "running" || waitingForSteer;
   const dockIdentity = hasPendingQuestions
     ? `${params.id}:interview`
-    : hideSteerBar
+    : hideSteerBar || !canSteer
       ? null
       : `${params.id}:steer`;
   const dockClearance = resolveDockClearance(
@@ -405,6 +418,16 @@ export default function RunDetail({ params }: { params: { id: string } }) {
               onClose={() => setRetryDialogOpen(false)}
             />
           )}
+          <CancelRunDialog
+            open={cancelDialogOpen}
+            runTitle={run.title}
+            pending={cancelMutation.isMutating}
+            onConfirm={() => {
+              setCancelDialogOpen(false);
+              void triggerLifecycleAction("cancel", cancelMutation.trigger);
+            }}
+            onClose={() => setCancelDialogOpen(false)}
+          />
           <ConfirmDialog
             open={deleteDialogOpen}
             title="Delete this run?"
@@ -426,7 +449,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
             basePath={basePath}
             pathname={pathname}
             fullHeight={fullHeight}
-            hideSteerBar={hideSteerBar}
+            hideSteerBar={hideSteerBar || !canSteer}
             hasPendingQuestions={hasPendingQuestions}
           />
 

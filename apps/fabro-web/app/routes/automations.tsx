@@ -28,7 +28,7 @@ import {
 } from "../lib/automation";
 import { useAutomations } from "../lib/queries";
 import { queryKeys } from "../lib/query-keys";
-import { ConfirmDialog, PRIMARY_BUTTON_CLASS } from "../components/ui";
+import { ConfirmDialog, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from "../components/ui";
 import { EmptyState, ErrorState, LoadingState } from "../components/state";
 import { useToast } from "../components/toast";
 
@@ -412,6 +412,7 @@ export default function Automations() {
 
   return (
     <div className="space-y-4">
+      <h1 className="text-xl font-semibold tracking-tight text-fg">Automations</h1>
       {automationsQuery.isLoading ? (
         <LoadingState label="Loading automations…" />
       ) : automationsQuery.error ? (
@@ -435,7 +436,7 @@ export default function Automations() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-64">
+            <div className="relative w-full sm:w-64">
               <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted" />
               <input
                 type="text"
@@ -443,7 +444,7 @@ export default function Automations() {
                 placeholder="Search automations…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-focus focus:ring-0"
+                className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500 focus:ring-0"
               />
             </div>
             <FilterButton<TriggerFilter>
@@ -471,9 +472,22 @@ export default function Automations() {
               />
             ))}
             {filtered.length === 0 && (
-              <p className="py-8 text-center text-sm text-fg-muted">
-                No automations match your filters.
-              </p>
+              <EmptyState
+                title="No matching automations"
+                description="No automation matches the search and trigger filter."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setTriggerFilter("all");
+                    }}
+                    className={SECONDARY_BUTTON_CLASS}
+                  >
+                    Clear filters
+                  </button>
+                }
+              />
             )}
           </div>
         </>

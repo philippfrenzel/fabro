@@ -32,7 +32,7 @@ export default function InsightsNew() {
   const navigate = useNavigate();
 
   return (
-    <div className="mx-auto max-w-2xl py-12">
+    <div className="mx-auto max-w-2xl py-4 md:py-12">
       {/* LLM input */}
       <div className="space-y-3">
         <div className="flex items-center gap-2">
@@ -42,7 +42,7 @@ export default function InsightsNew() {
         <textarea
           aria-label="Insight prompt"
           placeholder="Ask assistant to generate a report"
-          className="w-full rounded-lg border border-line bg-page/80 px-4 py-3.5 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-focus"
+          className="w-full rounded-lg border border-line bg-page/80 px-4 py-3.5 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500"
           rows={4}
         />
         <div className="flex justify-end">

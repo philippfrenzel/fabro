@@ -20,6 +20,7 @@ import type { ChildRunsListPreferences } from "../components/runs-list/preferenc
 import { RunsListView } from "../components/runs-list/runs-list-view";
 import { serializeHiddenColumns } from "../components/runs-list/toggleable-column";
 import type { ToggleableColumn } from "../components/runs-list/toggleable-column";
+import { useIsPhone } from "../components/phone-disclosure";
 import { SECONDARY_BUTTON_CLASS } from "../components/ui";
 import { ApiError } from "../lib/api-client";
 import { formatRelativeTime } from "../lib/format";
@@ -31,6 +32,8 @@ export const handle = { wide: true, hideSteerBar: true };
 
 export default function RunChildren() {
   const { id } = useParams();
+  // The list folds its columns away on a phone, so there are none to pick.
+  const phone = useIsPhone();
   const runQuery = useRun(id);
 
   const [urlSearchParams, setSearchParams] = useSearchParams();
@@ -144,7 +147,7 @@ export default function RunChildren() {
       {searchHydration}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-64">
+          <div className="relative w-full sm:w-64">
             <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted" />
             <input
               type="text"
@@ -153,11 +156,11 @@ export default function RunChildren() {
               placeholder="Search child runs…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-focus focus:ring-0"
+              className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500 focus:ring-0"
             />
           </div>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-3 max-sm:w-full max-sm:justify-between">
             {updatedAt != null ? (
               <span className="font-mono text-xs text-fg-muted">
                 Updated{" "}
@@ -181,7 +184,9 @@ export default function RunChildren() {
                 aria-hidden="true"
               />
             </button>
-            <ColumnPickerButton hidden={hiddenColumns} onChange={setHiddenColumns} />
+            {!phone && (
+              <ColumnPickerButton hidden={hiddenColumns} onChange={setHiddenColumns} />
+            )}
           </div>
         </div>
 

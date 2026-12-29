@@ -11,6 +11,7 @@ import { createAskFabroAdapter } from "../../lib/ask-fabro-runtime";
 import SidebarComposer from "./sidebar-composer";
 import SidebarWelcome from "./sidebar-welcome";
 import ToolCallSummary from "./tool-call-summary";
+import { useIsPhone } from "../phone-disclosure";
 
 // remark-gfm enables GitHub-flavored Markdown so the agent's tables, task
 // lists, and strikethrough render instead of leaking as raw `|` syntax.
@@ -59,6 +60,9 @@ export default function AskFabroSidebar({
   );
   const runtime = useLocalRuntime(adapter);
 
+  // On a phone the panel covers the page, so there is nothing to resize against.
+  const phone = useIsPhone();
+  const panelWidth = phone ? "100vw" : width;
   const [isDragging, setIsDragging] = useState(false);
   // Pointer X and width captured at drag start, so each move resolves to an
   // absolute width rather than accumulating rounding error.
@@ -95,7 +99,8 @@ export default function AskFabroSidebar({
     <aside
       aria-label="Ask Fabro"
       aria-hidden={!isOpen}
-      style={{ width: isOpen ? width : 0 }}
+      inert={!isOpen}
+      style={{ width: isOpen ? panelWidth : 0 }}
       className={`h-full shrink-0 overflow-hidden ${
         isDragging
           ? ""
@@ -103,10 +108,10 @@ export default function AskFabroSidebar({
       }`}
     >
       <div
-        className={`fabro-chat ask-fabro-sidebar relative isolate flex h-full flex-col border-l border-line bg-panel/40 backdrop-blur-sm ${
+        className={`fabro-chat ask-fabro-sidebar relative isolate flex h-full flex-col border-l border-line bg-page md:bg-panel/40 md:backdrop-blur-sm ${
           isDragging ? "select-none" : ""
         }`}
-        style={{ width }}
+        style={{ width: panelWidth }}
       >
         {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- This is an interactive, draggable splitter; <hr> would not convey the resize behavior. */}
         <div
@@ -117,7 +122,7 @@ export default function AskFabroSidebar({
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
-          className="group absolute inset-y-0 left-0 z-20 w-2 cursor-col-resize touch-none"
+          className="group absolute inset-y-0 left-0 z-20 hidden w-2 cursor-col-resize touch-none md:block"
         >
           <span
             aria-hidden
@@ -133,7 +138,7 @@ export default function AskFabroSidebar({
             type="button"
             onClick={onClose}
             aria-label="Close assistant"
-            className="inline-flex size-8 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
+            className="inline-flex size-8 pointer-coarse:size-10 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
           >
             <XMarkIcon className="size-4" />
           </button>

@@ -49,25 +49,33 @@ export interface RunItem {
   totalUsdMicros?: number;
 }
 
+/**
+ * Lane order on the board and in the status filter: runs waiting for a person
+ * first, then work in progress, then results with failures ahead.
+ */
 export const columnStatuses = [
+  BoardColumn.BLOCKED,
   BoardColumn.PENDING,
   BoardColumn.RUNNABLE,
   BoardColumn.INITIALIZING,
   BoardColumn.RUNNING,
-  BoardColumn.BLOCKED,
-  BoardColumn.SUCCEEDED,
   BoardColumn.FAILED,
+  BoardColumn.SUCCEEDED,
   BoardColumn.ARCHIVED,
   BoardColumn.REMOVING,
 ] as const satisfies readonly BoardColumn[];
 
+/**
+ * Amber means "waiting for you" and is reserved for blocked runs, so the
+ * states that need nobody (queued, starting) stay out of it.
+ */
 export const columnStatusDisplay: Record<BoardColumn, { label: string; dot: string; text: string }> = {
   pending:      { label: "Pending",      dot: "bg-fg-muted",  text: "text-fg-muted" },
-  runnable:     { label: "Runnable",     dot: "bg-cyan-500",  text: "text-cyan-500" },
-  initializing: { label: "Initializing", dot: "bg-amber",     text: "text-amber" },
+  runnable:     { label: "Runnable",     dot: "bg-fg-3",      text: "text-fg-3" },
+  initializing: { label: "Initializing", dot: "bg-teal-300",  text: "text-teal-300" },
   running:      { label: "Running",      dot: "bg-teal-500",  text: "text-teal-500" },
   blocked:      { label: "Blocked",      dot: "bg-amber",     text: "text-amber" },
-  succeeded:    { label: "Succeeded",    dot: "bg-teal-300",  text: "text-teal-300" },
+  succeeded:    { label: "Succeeded",    dot: "bg-mint",      text: "text-mint" },
   failed:       { label: "Failed",       dot: "bg-coral",     text: "text-coral" },
   archived:     { label: "Archived",     dot: "bg-fg-muted",  text: "text-fg-muted" },
   removing:     { label: "Removing",     dot: "bg-fg-muted",  text: "text-fg-muted" },

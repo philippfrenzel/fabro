@@ -317,7 +317,7 @@ export default function InsightsEditor() {
       {/* ── Toolbar + Editor ── */}
       <div>
         {/* Toolbar */}
-        <div className="flex items-center gap-2 pb-3">
+        <div className="flex flex-wrap items-center gap-2 pb-3">
           {/* Query name */}
           {isEditingName ? (
             <input
@@ -402,9 +402,9 @@ export default function InsightsEditor() {
       {result && (
         <>
           {/* Results bar */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Query stats */}
-            <div className="flex items-center gap-5 font-mono text-[11px] tabular-nums text-fg-muted">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11px] tabular-nums text-fg-muted">
               <span>
                 Elapsed:{" "}
                 <span className="text-fg-3">
@@ -512,7 +512,7 @@ export default function InsightsEditor() {
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder="e.g. Show me the average build time per workflow over the last 30 days"
-                className="w-full rounded-md border border-line bg-page/60 px-3 py-2.5 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-focus"
+                className="w-full rounded-md border border-line bg-page/60 px-3 py-2.5 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500"
                 rows={3}
               />
               <div className="mt-4 flex justify-end gap-2">

@@ -2860,8 +2860,8 @@ export default function RunStages() {
   }
 
   return (
-    <div className="-mr-4 -mt-3 flex min-h-0 flex-1 sm:-mr-6 lg:-mr-8">
-      <div className="min-h-0 shrink-0 overflow-y-auto overflow-x-hidden pr-3 pt-3 pb-[calc(1.5rem+var(--fabro-interview-dock-clearance,0px))]">
+    <div className="-mt-3 flex min-h-0 flex-1 flex-col md:-mr-6 md:flex-row lg:-mr-8">
+      <div className="shrink-0 pt-3 md:min-h-0 md:overflow-x-hidden md:overflow-y-auto md:pr-3 md:pb-[calc(1.5rem+var(--fabro-interview-dock-clearance,0px))]">
         <StageSidebar
           stages={stages}
           runId={id}
@@ -2869,7 +2869,7 @@ export default function RunStages() {
         />
       </div>
 
-      <div className="relative w-px shrink-0">
+      <div className="relative hidden w-px shrink-0 md:block">
         <div
           aria-hidden="true"
           className="absolute inset-x-0 top-0 -bottom-6 bg-line"
@@ -2878,13 +2878,13 @@ export default function RunStages() {
 
       {isAgentStage && (
         <>
-          <div className="min-h-0 shrink-0 overflow-y-auto overflow-x-hidden px-3 pt-3 pb-[calc(1.5rem+var(--fabro-interview-dock-clearance,0px))]">
+          <div className="shrink-0 pt-2 md:min-h-0 md:overflow-x-hidden md:overflow-y-auto md:px-3 md:pt-3 md:pb-[calc(1.5rem+var(--fabro-interview-dock-clearance,0px))]">
             <StageInsightsSidebar
               stage={stageProjection}
               contextWindow={contextWindowQuery.data}
             />
           </div>
-          <div className="relative w-px shrink-0">
+          <div className="relative hidden w-px shrink-0 md:block">
             <div
               aria-hidden="true"
               className="absolute inset-x-0 top-0 -bottom-6 bg-line"

@@ -10,6 +10,7 @@ export function meta({}: any) {
 
 export const handle = {
   wide: true,
+  hideHeader: true,
 };
 
 // ── Types ──
@@ -55,10 +56,10 @@ export default function InsightsLayout() {
   const location = useLocation();
 
   return (
-    <div className="flex gap-6">
+    <div className="flex flex-col gap-6 md:flex-row">
       {/* ── Sidebar ── */}
-      <div className="w-56 shrink-0">
-        <div className="sticky top-6 space-y-4">
+      <div className="shrink-0 md:w-56">
+        <div className="space-y-4 md:sticky md:top-6">
           <Link
             to="/insights/new"
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-line bg-panel/80 px-3 py-2 text-sm font-medium text-fg-3 transition-colors hover:border-line-strong hover:bg-panel hover:text-fg"

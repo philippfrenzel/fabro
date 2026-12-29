@@ -9,14 +9,16 @@ import type {
 
 import { toRunWithStatus } from "../../data/runs";
 import type { RunWithStatus } from "../../data/runs";
+import { useIsPhone } from "../phone-disclosure";
 import { EmptyState } from "../state";
 import { BulkActionToolbar } from "./bulk-action-toolbar";
 import { ListPager } from "./list-pager";
 import { RunTableRow } from "./run-table-row";
 import { SelectionCheckbox } from "./selection-checkbox";
 import { SortHeader } from "./sort-header";
-import type { ToggleableColumn } from "./toggleable-column";
+import { TOGGLEABLE_COLUMNS, type ToggleableColumn } from "./toggleable-column";
 
+const ALL_COLUMNS = new Set<ToggleableColumn>(TOGGLEABLE_COLUMNS);
 const EMPTY_SELECTION = new Set<string>();
 const EMPTY_STATUS_FILTER: ReadonlySet<BoardColumn> = new Set();
 
@@ -37,6 +39,8 @@ export type RunsListViewProps = {
   workflowFilter:   string;
   statusFilter?:    ReadonlySet<BoardColumn>;
   createdCutoffMs:  number | null;
+  /** Offered when the filters leave no row. */
+  clearFiltersAction?: ReactNode;
 };
 
 export function RunsListView({
@@ -47,7 +51,7 @@ export function RunsListView({
   direction,
   page,
   pageSize,
-  hiddenColumns,
+  hiddenColumns: chosenHiddenColumns,
   onSortClick,
   onPageChange,
   onPageSizeChange,
@@ -56,7 +60,12 @@ export function RunsListView({
   workflowFilter,
   statusFilter = EMPTY_STATUS_FILTER,
   createdCutoffMs,
+  clearFiltersAction,
 }: RunsListViewProps) {
+  // A phone has room for the status and the title; the row puts repo and age
+  // under the title instead of in columns.
+  const compact = useIsPhone();
+  const hiddenColumns = compact ? ALL_COLUMNS : chosenHiddenColumns;
   const show = (col: ToggleableColumn) => !hiddenColumns.has(col);
   const rows: RunWithStatus[] = useMemo(() => {
     const apiRuns = data?.data ?? [];
@@ -86,6 +95,7 @@ export function RunsListView({
   const total = data?.meta.total ?? null;
   const pageCount = total != null ? Math.max(1, Math.ceil(total / pageSize)) : null;
   const hasRows = rows.length > 0;
+  const hasOtherPages = hasMore || page > 1;
   const apiRunCount = data?.data.length ?? 0;
   const isEmptyServerSide = data !== undefined && apiRunCount === 0 && page === 1;
 
@@ -139,7 +149,7 @@ export function RunsListView({
     <div className="space-y-3">
       <div className="-mx-4 -my-2 overflow-x-auto whitespace-nowrap sm:-mx-6 lg:-mx-8">
         <div className="inline-block min-w-full px-4 py-2 align-middle sm:px-6 lg:px-8">
-          <table className="w-full text-sm">
+          <table className={`w-full text-sm ${compact ? "[&_td]:px-1.5 [&_th]:px-1.5" : ""}`}>
             <thead>
               <tr className="border-b border-line text-xs font-medium text-fg-3">
                 <th scope="col" className="w-8 whitespace-nowrap px-3 py-2.5">
@@ -193,6 +203,7 @@ export function RunsListView({
                   key={run.id}
                   run={run}
                   hiddenColumns={hiddenColumns}
+                  compact={compact}
                   selected={selectedIds.has(run.id)}
                   onToggleSelected={toggleOne}
                 />
@@ -208,10 +219,18 @@ export function RunsListView({
             description={
               apiRunCount === 0
                 ? "Try a different page, sort, or filter combination."
-                : "Try clearing the search, repo, or workflow filter."
+                : hasOtherPages
+                  ? "No run on this page fits your filters. Other pages may have matches."
+                  : "No run fits the search and filters you set."
             }
+            action={apiRunCount === 0 ? undefined : clearFiltersAction}
           />
         </div>
+      )}
+      {hasRows && hasOtherPages && rows.length < apiRunCount && (
+        <p className="text-xs text-fg-3">
+          Filters only cover this page: {rows.length} of {apiRunCount} runs match.
+        </p>
       )}
       {(hasMore || (pageCount != null && pageCount > 1) || page > 1) && (
         <ListPager

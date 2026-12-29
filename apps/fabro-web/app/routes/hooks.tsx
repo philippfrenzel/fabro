@@ -36,7 +36,18 @@ export function meta() {
   return [{ title: "Hooks — Fabro" }];
 }
 
+export const handle = { hideHeader: true };
+
 export default function Hooks() {
+  return (
+    <>
+      <h1 className="mb-2 text-xl font-semibold tracking-tight text-fg">Hooks</h1>
+      <HooksStatus />
+    </>
+  );
+}
+
+function HooksStatus() {
   const { data, error, mutate } = useIssueHooks();
 
   if (!data) {

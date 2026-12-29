@@ -98,13 +98,13 @@ describe("runs route board mapping", () => {
     );
 
     expect(columns.map((column) => column.id)).toEqual([
+      "blocked",
       "pending",
       "runnable",
       "initializing",
       "running",
-      "blocked",
-      "succeeded",
       "failed",
+      "succeeded",
       "archived",
     ]);
     expect(
@@ -137,13 +137,13 @@ describe("runs route board mapping", () => {
     );
 
     expect(placeArchivedColumnLast(columns, true).map((column) => column.id)).toEqual([
+      "blocked",
       "pending",
       "runnable",
       "initializing",
       "running",
-      "blocked",
-      "succeeded",
       "failed",
+      "succeeded",
       "archived",
     ]);
   });
@@ -295,7 +295,7 @@ describe("runs route workspace preferences", () => {
         repo:      "qlty/fabro",
         workflow:  "release",
         created:   "7d",
-        status:    "running,blocked",
+        status:    "blocked,running",
         archived:  true,
         sort:      "updated_at",
         direction: "asc",
@@ -306,7 +306,7 @@ describe("runs route workspace preferences", () => {
     );
 
     expect(loadStoredRunsWorkspaceSearchParams(storage).toString()).toBe(
-      "view=list&search=retry+failures&repo=qlty%2Ffabro&workflow=release&created=7d&status=running%2Cblocked&archived=1&sort=updated_at&direction=asc&size=50&hide=repo%2Cchanges",
+      "view=list&search=retry+failures&repo=qlty%2Ffabro&workflow=release&created=7d&status=blocked%2Crunning&archived=1&sort=updated_at&direction=asc&size=50&hide=repo%2Cchanges",
     );
   });
 
@@ -354,7 +354,7 @@ describe("runs route workspace preferences", () => {
       repo:      "all",
       workflow:  "all",
       created:   "1d",
-      status:    "running,blocked",
+      status:    "blocked,running",
       archived:  false,
       sort:      "created_at",
       direction: "asc",

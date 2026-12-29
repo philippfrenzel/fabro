@@ -2,6 +2,8 @@ import TerminalView from "../components/terminal-view";
 import { ToastProvider } from "../components/toast";
 import { useDocumentTitle } from "../hooks/effects";
 
+export const handle = { ownsTitle: true };
+
 export default function RunTerminal({ params }: { params: { id: string } }) {
   useDocumentTitle(`Terminal · ${params.id} · Fabro`);
 

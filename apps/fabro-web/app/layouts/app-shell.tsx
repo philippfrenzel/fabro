@@ -69,16 +69,23 @@ export default function AppShell() {
         fullHeight ? "flex h-dvh flex-col" : "min-h-full",
       )}
     >
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-teal-500 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-on-primary"
+      >
+        Skip to content
+      </a>
       <Disclosure
         as="nav"
+        aria-label="Main"
         className={classNames("bg-panel", fullHeight && "shrink-0")}
       >
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between">
             <div className="flex items-center">
               <div className="shrink-0">
-                <Link to={demoMode ? "/start" : "/runs"}>
-                  <img alt="Fabro" src="/images/logotype.svg" className="h-8 w-auto" />
+                <Link to={demoMode ? "/start" : "/runs"} aria-label="Fabro home">
+                  <img alt="" src="/images/logotype.svg" className="h-8 w-auto" />
                 </Link>
               </div>
               <div className="hidden md:block">
@@ -130,22 +137,24 @@ export default function AppShell() {
                         Profile
                       </Link>
                     </MenuItem>
-                    <MenuItem>
-                      <form method="POST" action="/auth/logout">
-                        <button
-                          type="submit"
-                          className="block w-full px-4 py-2 text-left text-sm text-fg-3 data-focus:bg-overlay data-focus:outline-hidden"
-                        >
-                          Sign out
-                        </button>
-                      </form>
-                    </MenuItem>
+                    {provider !== "tailscale" && (
+                      <MenuItem>
+                        <form method="POST" action="/auth/logout">
+                          <button
+                            type="submit"
+                            className="block w-full px-4 py-2 text-left text-sm text-fg-3 data-focus:bg-overlay data-focus:outline-hidden"
+                          >
+                            Sign out
+                          </button>
+                        </form>
+                      </MenuItem>
+                    )}
                   </MenuItems>
                 </Menu>
               </div>
             </div>
             <div className="-mr-2 flex md:hidden">
-              <DisclosureButton className="group relative inline-flex items-center justify-center rounded-md p-2 text-fg-muted hover:bg-overlay hover:text-fg focus:outline-2 focus:outline-offset-2 focus:outline-teal-500">
+              <DisclosureButton className="group relative inline-flex items-center justify-center rounded-md p-2 text-fg-2 hover:bg-overlay hover:text-fg focus:outline-2 focus:outline-offset-2 focus:outline-teal-500">
                 <span className="absolute -inset-0.5" />
                 <span className="sr-only">Open main menu</span>
                 <Bars3Icon
@@ -266,7 +275,10 @@ function ShellMain({
 }) {
   return (
     <main
+      id="main"
+      tabIndex={-1}
       className={classNames(
+        "outline-none",
         fullHeight && "min-h-0 flex-1",
       )}
       style={{

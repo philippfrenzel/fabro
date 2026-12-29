@@ -8,6 +8,7 @@ import {
   type CreatedFilter,
   type ViewMode,
 } from "../../components/runs-list/preferences";
+import { useIsPhone } from "../../components/phone-disclosure";
 import { StatusFilterButton } from "../../components/runs-list/status-filter-button";
 import type { ToggleableColumn } from "../../components/runs-list/toggleable-column";
 
@@ -52,9 +53,11 @@ export function RunsToolbar({
   onViewChange,
   onHiddenColumnsChange,
 }: RunsToolbarProps) {
+  // The list folds its columns away on a phone, so there are none to pick.
+  const phone = useIsPhone();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative w-64">
+      <div className="relative w-full sm:w-64">
         <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted" />
         <input
           type="text"
@@ -63,7 +66,7 @@ export function RunsToolbar({
           placeholder="Search runs…"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-focus focus:ring-0"
+          className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500 focus:ring-0"
         />
       </div>
 
@@ -108,7 +111,7 @@ export function RunsToolbar({
       </button>
 
       <div className="ml-auto flex items-center gap-2">
-        {view === "list" && (
+        {view === "list" && !phone && (
           <ColumnPickerButton hidden={hiddenColumns} onChange={onHiddenColumnsChange} />
         )}
         <div className="flex rounded-md border border-line bg-panel/80 p-0.5">

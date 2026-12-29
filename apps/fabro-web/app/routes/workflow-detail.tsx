@@ -12,19 +12,17 @@ import { EmptyState, ErrorState, LoadingState } from "../components/state";
 import { CopyButton } from "../components/ui";
 import { WorkflowPlan } from "../components/workflow-plan";
 import { WorkflowStages } from "../components/workflow-stages";
+import { useDocumentTitle } from "../hooks/effects";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
 import { useWorkflow, useWorkflowRuns } from "../lib/queries";
 
-export function meta({}: any) {
-  return [{ title: "Workflow — Fabro" }];
-}
-
-export const handle = { wide: true };
+export const handle = { wide: true, hideHeader: true, ownsTitle: true };
 
 export default function WorkflowDetailRoute({ params }: { params: { name?: string } }) {
   const name = params.name;
   const workflowQuery = useWorkflow(name);
   const workflow = workflowQuery.data;
+  useDocumentTitle(`${workflow?.name ?? "Workflow"} — Fabro`);
 
   if (workflowQuery.error) {
     return (
@@ -52,7 +50,7 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
       <BackLink />
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-semibold text-fg">{workflow.name}</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-fg">{workflow.name}</h1>
           <Badge>{workflow.source === "user" ? "user" : "project"}</Badge>
         </div>
         {workflow.description ? (
