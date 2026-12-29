@@ -84,9 +84,9 @@ function PageIntro({
   return (
     <div className="flex items-start justify-between gap-6">
       <div>
-        <h2 className="text-base font-semibold text-fg">Run settings</h2>
+        <h2 className="text-base font-semibold text-fg">Settings of this task</h2>
         <p className="mt-1 text-sm/6 text-fg-3">
-          Frozen settings snapshot used by this run.
+          The settings this task started with.
         </p>
       </div>
       <ViewToggle view={view} setView={setView} />
@@ -102,7 +102,7 @@ function WorkflowPanel({ snapshot }: { snapshot: WorkflowSettings }) {
   const goal = getObject(run, "goal");
   return (
     <Panel title="Workflow">
-      <Row title="Name" help="Workflow identifier used by this run.">
+      <Row title="Name" help="Workflow identifier used by this task.">
         {name ? <Mono>{name}</Mono> : <Muted>Unnamed</Muted>}
       </Row>
       {description ? (
@@ -110,17 +110,17 @@ function WorkflowPanel({ snapshot }: { snapshot: WorkflowSettings }) {
           <span className="text-fg-2">{description}</span>
         </Row>
       ) : null}
-      <Row title="Goal" help="Goal text or file used for this run.">
+      <Row title="Goal" help="Goal text or file used for this task.">
         <GoalValue goal={goal} />
       </Row>
-      <Row title="Inputs" help="Run input variables.">
+      <Row title="Inputs" help="Values the task was given.">
         <Count
           n={objectKeyCount(run, "inputs")}
           singular="value"
           plural="values"
         />
       </Row>
-      <Row title="Metadata" help="Combined run / workflow / project labels.">
+      <Row title="Metadata" help="Labels from the task, the workflow and the project.">
         <Count
           n={
             objectKeyCount(run, "metadata") +
@@ -144,7 +144,7 @@ function EnvironmentPanel({ snapshot }: { snapshot: WorkflowSettings }) {
   const lifecycle = getObject(environment, "lifecycle");
   return (
     <Panel title="Environment">
-      <Row title="Name" help="Named environment selected for this run.">
+      <Row title="Name" help="Named environment selected for this task.">
         {environmentId ? <Mono>{environmentId}</Mono> : <Muted>Default</Muted>}
       </Row>
       <Row title="Provider" help="Sandbox provider for this environment.">
@@ -155,10 +155,10 @@ function EnvironmentPanel({ snapshot }: { snapshot: WorkflowSettings }) {
           <Mono>{imageRef}</Mono>
         </Row>
       ) : null}
-      <Row title="Preserve" help="Keep the sandbox after the run completes.">
+      <Row title="Preserve" help="Keep the sandbox after the task is finished.">
         <Toggle on={getBool(lifecycle, "preserve") ?? false} />
       </Row>
-      <Row title="Stop on terminal" help="Stop the sandbox when the run reaches a terminal state.">
+      <Row title="Stop when finished" help="Stop the sandbox when the task is finished.">
         <Toggle on={getBool(lifecycle, "stop_on_terminal") ?? false} />
       </Row>
       <Row title="Env" help="Environment variables injected into the sandbox.">
@@ -181,7 +181,7 @@ function GitPanel({ snapshot }: { snapshot: WorkflowSettings }) {
   const pr = getObject(run, "pull_request");
   return (
     <Panel title="Git">
-      <Row title="Author" help="Identity used for commits made during the run.">
+      <Row title="Author" help="Identity used for commits made during the task.">
         <AuthorValue name={authorName} email={authorEmail} />
       </Row>
       <Row title="SCM" help="Source-control provider and repository.">
@@ -194,7 +194,7 @@ function GitPanel({ snapshot }: { snapshot: WorkflowSettings }) {
           <Muted>None</Muted>
         )}
       </Row>
-      <Row title="Pull request" help="Whether this run opens a PR on completion.">
+      <Row title="Pull request" help="Whether this task opens a pull request at the end.">
         <PullRequestValue pr={pr} />
       </Row>
     </Panel>
@@ -205,8 +205,8 @@ function ArtifactsPanel({ snapshot }: { snapshot: WorkflowSettings }) {
   const artifacts = getObject(getObject(snapshot, "run"), "artifacts");
   const include = getArray(artifacts, "include");
   return (
-    <Panel title="Artifacts">
-      <Row title="Include" help="Workspace-relative globs collected after each stage.">
+    <Panel title="Saved files">
+      <Row title="Include" help="Workspace-relative globs collected after each step.">
         {include && include.length > 0 ? (
           <GlobList globs={include.filter((e): e is string => typeof e === "string")} />
         ) : (

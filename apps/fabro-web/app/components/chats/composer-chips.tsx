@@ -66,7 +66,7 @@ function Chip({
         </ListboxButton>
         <ListboxOptions
           anchor={{ to: "bottom start", gap: 6 }}
-          className="z-50 w-52 rounded-lg bg-panel p-1 shadow-2xl shadow-black/60 ring-1 ring-line-strong focus:outline-none"
+          className="z-50 w-52 rounded-lg bg-panel p-1 shadow-2xl shadow-shade/60 ring-1 ring-line-strong focus:outline-none"
         >
           {options.map((opt) => (
             <ListboxOption

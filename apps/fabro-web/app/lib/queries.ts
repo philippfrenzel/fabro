@@ -242,10 +242,11 @@ export function useRunCommits(id: string | undefined) {
   );
 }
 
-export function useRunStages(id: string | undefined) {
+export function useRunStages(id: string | undefined, refreshInterval?: number) {
   return useSWR<PaginatedRunStageList | null>(
     id ? queryKeys.runs.stages(id) : null,
     () => apiNullableData(() => runInternalsApi.listRunStages(id!)),
+    refreshInterval ? { refreshInterval } : undefined,
   );
 }
 

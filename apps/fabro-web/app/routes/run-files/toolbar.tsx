@@ -168,7 +168,7 @@ function DiffSelectionPicker({
         <ListboxOptions
           transition
           anchor={{ to: "bottom start", gap: 4 }}
-          className="z-20 w-64 origin-top-left rounded-md bg-panel py-1 shadow-xl shadow-black/30 outline-1 -outline-offset-1 outline-line-strong transition data-closed:scale-95 data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in focus:outline-none"
+          className="z-20 w-64 origin-top-left rounded-md bg-panel py-1 shadow-xl shadow-shade/30 outline-1 -outline-offset-1 outline-line-strong transition data-closed:scale-95 data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in focus:outline-none"
         >
           {scopeOptions.map((option) => (
             <ListboxOption

@@ -302,7 +302,7 @@ describe("AutomationsNew", () => {
 
     expect(fieldValue(renderer, "Automation name")).toBe("");
     expect(fieldValue(renderer, "Automation slug")).toBe("");
-    expect(fieldValue(renderer, "Run target repository")).toBe("");
+    expect(fieldValue(renderer, "Repository to work on")).toBe("");
     expect(fieldValue(renderer, "Working branch")).toBe("main");
     expect(fieldValue(renderer, "Tag")).toBe("");
     expect(fieldValue(renderer, "Exact commit SHA")).toBe("");
@@ -342,7 +342,7 @@ describe("AutomationsNew", () => {
   test("creation sends the selected environment id", async () => {
     const { renderer } = await renderAutomationsNew("/automations/new");
     changeField(renderer, "Automation name", "Nightly");
-    changeField(renderer, "Run target repository", "fabro-sh/fabro");
+    changeField(renderer, "Repository to work on", "fabro-sh/fabro");
     changeField(renderer, "Workflow slug", "hello");
     changeField(renderer, "Automation environment", "daytona-smoke");
 
@@ -374,7 +374,7 @@ describe("AutomationsNew", () => {
 
     expect(fieldValue(renderer, "Automation name")).toBe("Fix failing tests");
     expect(fieldValue(renderer, "Automation slug")).toBe("fix-failing-tests");
-    expect(fieldValue(renderer, "Run target repository")).toBe("qltysh/fabro");
+    expect(fieldValue(renderer, "Repository to work on")).toBe("qltysh/fabro");
     expect(fieldValue(renderer, "Working branch")).toBe("feature/from-run");
     expect(fieldValue(renderer, "Tag")).toBe("");
     expect(fieldValue(renderer, "Exact commit SHA")).toBe("");
@@ -408,7 +408,7 @@ describe("AutomationsNew", () => {
 
     const { renderer } = await renderAutomationsNew("/automations/new?from_run=run_1");
 
-    expect(fieldValue(renderer, "Run target repository")).toBe("canonical/repo");
+    expect(fieldValue(renderer, "Repository to work on")).toBe("canonical/repo");
     expect(fieldValue(renderer, "Working branch")).toBe("release");
     expect(fieldValue(renderer, "Tag")).toBe("v2.0.0");
     expect(fieldValue(renderer, "Exact commit SHA")).toBe(
@@ -439,7 +439,7 @@ describe("AutomationsNew", () => {
     expect(textFromNode(renderer.toJSON())).toContain("could not be loaded");
     expect(textFromNode(renderer.toJSON())).toContain("fill it out manually");
     expect(fieldValue(renderer, "Automation name")).toBe("");
-    expect(fieldValue(renderer, "Run target repository")).toBe("");
+    expect(fieldValue(renderer, "Repository to work on")).toBe("");
     expect(fieldValue(renderer, "Working branch")).toBe("main");
     expect(fieldValue(renderer, "Workflow slug")).toBe("");
   });
@@ -447,7 +447,7 @@ describe("AutomationsNew", () => {
   test("submits a canonical explicit workflow source", async () => {
     const { renderer } = await renderAutomationsNew("/automations/new");
     changeField(renderer, "Automation name", "Nightly");
-    changeField(renderer, "Run target repository", "fabro-sh/app");
+    changeField(renderer, "Repository to work on", "fabro-sh/app");
     changeField(renderer, "Automation environment", "daytona-smoke");
     changeField(renderer, "Workflow slug", "release");
     act(() => {

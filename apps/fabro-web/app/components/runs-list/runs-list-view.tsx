@@ -151,13 +151,13 @@ export function RunsListView({
         <div className="inline-block min-w-full px-4 py-2 align-middle sm:px-6 lg:px-8">
           <table className={`w-full text-sm ${compact ? "[&_td]:px-1.5 [&_th]:px-1.5" : ""}`}>
             <thead>
-              <tr className="border-b border-line text-xs font-medium text-fg-3">
+              <tr className="border-b border-line text-sm font-medium text-fg-3">
                 <th scope="col" className="w-8 whitespace-nowrap px-3 py-2.5">
                   <SelectionCheckbox
                     checked={allOnPageSelected}
                     indeterminate={someOnPageSelected}
                     onChange={toggleAllOnPage}
-                    ariaLabel={allOnPageSelected ? "Deselect all runs on this page" : "Select all runs on this page"}
+                    ariaLabel={allOnPageSelected ? "Deselect all tasks on this page" : "Select all tasks on this page"}
                     disabled={visibleIds.length === 0}
                   />
                 </th>
@@ -168,20 +168,20 @@ export function RunsListView({
                   </th>
                 )}
                 {show("repo") && (
-                  <SortHeader label="Repo" sortKey="repo" activeSort={sort} direction={direction} onClick={onSortClick} />
+                  <SortHeader label="Project" sortKey="repo" activeSort={sort} direction={direction} onClick={onSortClick} />
                 )}
                 <SortHeader label="Title" sortKey="title" activeSort={sort} direction={direction} onClick={onSortClick} />
                 {show("workflow") && (
                   <SortHeader label="Workflow" sortKey="workflow" activeSort={sort} direction={direction} onClick={onSortClick} />
                 )}
                 {show("created") && (
-                  <SortHeader label="Created" sortKey="created_at" activeSort={sort} direction={direction} onClick={onSortClick} />
+                  <SortHeader label="Started" sortKey="created_at" activeSort={sort} direction={direction} onClick={onSortClick} />
                 )}
                 {show("updated") && (
-                  <SortHeader label="Updated" sortKey="updated_at" activeSort={sort} direction={direction} align="right" onClick={onSortClick} />
+                  <SortHeader label="Last change" sortKey="updated_at" activeSort={sort} direction={direction} align="right" onClick={onSortClick} />
                 )}
                 {show("elapsed") && (
-                  <SortHeader label="Elapsed" sortKey="elapsed" activeSort={sort} direction={direction} align="right" onClick={onSortClick} />
+                  <SortHeader label="Time taken" sortKey="elapsed" activeSort={sort} direction={direction} align="right" onClick={onSortClick} />
                 )}
                 {show("size") && (
                   <SortHeader label="Size" sortKey="size" activeSort={sort} direction={direction} align="center" onClick={onSortClick} />
@@ -215,13 +215,13 @@ export function RunsListView({
       {!hasRows && !isLoading && (
         <div className="py-8">
           <EmptyState
-            title="No matching runs"
+            title="No task matches"
             description={
               apiRunCount === 0
                 ? "Try a different page, sort, or filter combination."
                 : hasOtherPages
-                  ? "No run on this page fits your filters. Other pages may have matches."
-                  : "No run fits the search and filters you set."
+                  ? "No task on this page fits your filters. Other pages may have matches."
+                  : "Try another word, or clear the filters."
             }
             action={apiRunCount === 0 ? undefined : clearFiltersAction}
           />
@@ -229,7 +229,7 @@ export function RunsListView({
       )}
       {hasRows && hasOtherPages && rows.length < apiRunCount && (
         <p className="text-xs text-fg-3">
-          Filters only cover this page: {rows.length} of {apiRunCount} runs match.
+          Filters only cover this page: {rows.length} of {apiRunCount} tasks match.
         </p>
       )}
       {(hasMore || (pageCount != null && pageCount > 1) || page > 1) && (

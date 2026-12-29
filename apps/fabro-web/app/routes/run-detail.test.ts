@@ -73,6 +73,8 @@ mock.module("../lib/queries", () => ({
     isLoading: false,
   }),
   useRunQuestions: questionQueryMock,
+  useRunStages: () => ({ data: undefined }),
+  useWorkflowStages: () => ({ data: undefined }),
   useRunPullRequest: () => ({
     data:      null,
     isLoading: false,
@@ -422,7 +424,7 @@ function tabCountBadges(renderer: TestRenderer.ReactTestRenderer) {
   return renderer.root.findAll(
     (node) =>
       node.type === "span" &&
-      hasClasses(node.props.className, ["rounded-full", "tabular-nums"]),
+      hasClasses(node.props.className, ["ml-1.5", "tabular-nums"]),
   );
 }
 
@@ -470,6 +472,14 @@ function findButtonByText(
   text: string,
 ) {
   return findButtonsByText(renderer, text)[0];
+}
+
+/** The button that confirms stopping a task, while its dialog is open. */
+function stopConfirmation(renderer: TestRenderer.ReactTestRenderer) {
+  return renderer.root
+    .findAllByProps({ role: "dialog" })
+    .flatMap((dialog) => dialog.findAllByType("button"))
+    .find((button) => textFromTestNode(button) === "Stop task");
 }
 
 function deferred<T>() {
@@ -578,7 +588,7 @@ describe("handleLifecycleToastResult", () => {
 
     const firstState = handleLifecycleToastResult("cancel", result, initialState, api);
 
-    expect(pushed).toEqual([{ message: "Run cancelled." }]);
+    expect(pushed).toEqual([{ message: "Task stopped." }]);
     expect(firstState.lastProcessed.cancel).toBe(result);
 
     const replayedState = handleLifecycleToastResult("cancel", result, firstState, api);
@@ -598,7 +608,7 @@ describe("handleLifecycleToastResult", () => {
 
     handleLifecycleToastResult("cancel", result, initialState, api);
 
-    expect(pushed).toEqual([{ message: "Cancellation requested." }]);
+    expect(pushed).toEqual([{ message: "Stopping the task…" }]);
   });
 
   test("replaying the same archive success result does not enqueue a duplicate toast", () => {
@@ -611,7 +621,7 @@ describe("handleLifecycleToastResult", () => {
 
     const firstState = handleLifecycleToastResult("archive", result, initialState, api);
 
-    expect(pushed).toEqual([{ message: "Run archived." }]);
+    expect(pushed).toEqual([{ message: "Task archived." }]);
     expect(firstState.activeArchiveToastId).toBe("toast-1");
 
     const replayedState = handleLifecycleToastResult("archive", result, firstState, api);
@@ -642,13 +652,13 @@ describe("handleLifecycleToastResult", () => {
     const nextState = handleLifecycleToastResult("unarchive", result, stateWithActiveToast, api);
 
     expect(dismissed).toEqual(["toast-9"]);
-    expect(pushed).toEqual([{ message: "Run restored." }]);
+    expect(pushed).toEqual([{ message: "Task restored." }]);
     expect(nextState.activeArchiveToastId).toBeNull();
 
     const replayedState = handleLifecycleToastResult("unarchive", result, nextState, api);
 
     expect(dismissed).toEqual(["toast-9"]);
-    expect(pushed).toEqual([{ message: "Run restored." }]);
+    expect(pushed).toEqual([{ message: "Task restored." }]);
     expect(replayedState).toBe(nextState);
   });
 });
@@ -681,9 +691,9 @@ describe("RunDetail and run actions", () => {
   for (const surface of ["row", "header"] as const) {
     const initialEntry = surface === "row" ? "/row" : "/runs/run_1";
     for (const status of ["submitted", "pending", "runnable", "starting", "running", "paused", "blocked", "succeeded", "failed", "dead", "archived"]) {
-      test(`${surface} offers Retry only for terminal, non-archived runs: ${status}`, async () => {
+      test(`${surface} offers Try again only for terminal, non-archived runs: ${status}`, async () => {
         const { renderer } = await renderRunDetailHarness({ initialEntry, status });
-        expect(findButtonsByText(renderer, "Retry")).toHaveLength(
+        expect(findButtonsByText(renderer, "Try again")).toHaveLength(
           ["succeeded", "failed", "dead"].includes(status) ? 1 : 0,
         );
         if (["succeeded", "failed", "dead"].includes(status)) {
@@ -696,18 +706,18 @@ describe("RunDetail and run actions", () => {
       const response = deferred<unknown>();
       retryRunApiResult = response.promise;
       const { renderer, router } = await renderRunDetailHarness({ initialEntry, status: "failed" });
-      await act(async () => { findButtonByText(renderer, "Retry")!.props.onClick(); });
+      await act(async () => { findButtonByText(renderer, "Try again")!.props.onClick(); });
       expect(textFromNode(renderer.toJSON())).toContain(
-        "Retry creates a new run from the saved specification and starts from the beginning.",
+        "Fabro starts a new task with the same instructions, from the beginning.",
       );
-      const confirm = findButtonByText(renderer, "Retry run")!;
+      const confirm = findButtonsByText(renderer, "Try again").at(-1)!;
       await act(async () => {
         confirm.props.onClick();
         confirm.props.onClick();
       });
       expect(retryRunApiMock).toHaveBeenCalledTimes(1);
       expect(retryRunApiMock.mock.calls[0]?.[0]).toBe("run_1");
-      expect(findButtonByText(renderer, "Creating run…")!.props.disabled).toBe(true);
+      expect(findButtonByText(renderer, "Starting…")!.props.disabled).toBe(true);
       expect(findButtonsByText(renderer, "Cancel").at(-1)!.props.disabled).toBe(true);
       expect(router.state.location.pathname).toBe(initialEntry);
       const newRun = { ...makeRunSummary({ status: "pending" }), id: "new-run" };
@@ -726,65 +736,75 @@ describe("RunDetail and run actions", () => {
       const response = deferred<unknown>();
       retryRunApiResult = response.promise;
       const { renderer, router } = await renderRunDetailHarness({ initialEntry, status: "succeeded" });
-      await act(async () => { findButtonByText(renderer, "Retry")!.props.onClick(); });
-      await act(async () => { findButtonByText(renderer, "Retry run")!.props.onClick(); });
+      await act(async () => { findButtonByText(renderer, "Try again")!.props.onClick(); });
+      await act(async () => { findButtonsByText(renderer, "Try again").at(-1)!.props.onClick(); });
       await act(async () => { response.reject({ status: 422, errors: [{ detail: "Saved environment is unavailable." }] }); });
       expect(textFromTestNode(renderer.root.findByProps({ role: "alert" }))).toBe("Saved environment is unavailable.");
       expect(router.state.location.pathname).toBe(initialEntry);
       expect(mutateRunListCachesMock).not.toHaveBeenCalled();
-      expect(findButtonByText(renderer, "Retry run")!.props.disabled).toBe(false);
+      expect(findButtonsByText(renderer, "Try again").at(-1)!.props.disabled).toBe(false);
       retryRunApiResult = Promise.resolve({ data: { ...makeRunSummary(), id: "recovered-run" } });
-      await act(async () => { findButtonByText(renderer, "Retry run")!.props.onClick(); });
+      await act(async () => { findButtonsByText(renderer, "Try again").at(-1)!.props.onClick(); });
       expect(retryRunApiMock).toHaveBeenCalledTimes(2);
       expect(router.state.location.pathname).toBe("/runs/recovered-run");
     });
   }
 
-  test("Answer Question on a blocked board card opens that run's pending interview", async () => {
+  /** Follows the board's link to a waiting task whose question it doesn't have. */
+  async function openWaitingTask(renderer: TestRenderer.ReactTestRenderer, router: ReturnType<typeof createMemoryRouter>) {
+    const link = renderer.root.findAll(
+      (node) => node.type === "a" && textFromTestNode(node) === "Open the task",
+    )[0]!;
+    await act(async () => { await router.navigate(link.props.href); });
+  }
+
+  test("answers a question on the board without leaving it", async () => {
     currentBoardRuns = [
       { ...makeRunSummary(), id: "other-run" },
-      makeRunSummary({ status: "blocked" }),
+      { ...makeRunSummary({ status: "blocked" }), current_question: makeQuestion() },
     ];
-    const { renderer, router } = await renderRunDetailHarness({
-      initialEntry: "/runs?view=columns",
-      status: "blocked",
-      questions: [makeQuestion()],
+    const { renderer, router } = await renderRunDetailHarness({ initialEntry: "/runs?view=columns" });
+
+    expect(textFromNode(renderer.toJSON())).toContain("Approve?");
+    await act(async () => {
+      renderer.root.findByProps({ "aria-label": "Answer yes" }).props.onClick();
     });
 
-    await act(async () => {
-      findButtonByText(renderer, "Answer Question")!.props.onClick();
+    expect(submitAnswerHookMock).toHaveBeenCalledWith("run_1");
+    expect(submitAnswerMock).toHaveBeenCalledWith({ questionId: "q_1", answer: { kind: "yes" } });
+    expect(router.state.location.pathname).toBe("/runs");
+  });
+
+  test("a waiting card without its question opens the task's pending interview", async () => {
+    currentBoardRuns = [makeRunSummary({ status: "blocked" })];
+    const { renderer, router } = await renderRunDetailHarness({
+      initialEntry: "/runs?view=columns",
+      status:       "blocked",
+      questions:    [makeQuestion()],
     });
+    await openWaitingTask(renderer, router);
 
     expect(router.state.location.pathname).toBe("/runs/run_1");
     expect(questionQueryMock).toHaveBeenCalledWith("run_1", true);
-    const interview = renderer.root.findByProps({ "aria-label": "Interview question" });
+    const interview = renderer.root.findByProps({ "aria-label": "Fabro’s question" });
     expect(textFromTestNode(interview)).toContain("Approve?");
-    const answer = interview.findByProps({ "aria-label": "Answer yes" });
-    expect(answer.props.disabled).toBe(false);
-    await act(async () => {
-      answer.props.onClick();
-    });
-    expect(submitAnswerHookMock).toHaveBeenCalledWith("run_1");
-    expect(submitAnswerMock).toHaveBeenCalledWith({ questionId: "q_1", answer: { kind: "yes" } });
+    expect(interview.findByProps({ "aria-label": "Answer yes" }).props.disabled).toBe(false);
   });
 
   for (const status of ["blocked", "running"]) {
-    test(`a stale blocked card opens the ${status} run without an already answered question`, async () => {
+    test(`a stale waiting card opens the ${status} run without an already answered question`, async () => {
       currentBoardRuns = [makeRunSummary({ status: "blocked" })];
       const { renderer, router } = await renderRunDetailHarness({
         initialEntry: "/runs?view=columns",
         status,
-        questions: [],
+        questions:    [],
       });
-
-      await act(async () => {
-        findButtonByText(renderer, "Answer Question")!.props.onClick();
-      });
+      await openWaitingTask(renderer, router);
 
       expect(router.state.location.pathname).toBe("/runs/run_1");
       expect(questionQueryMock).toHaveBeenCalledWith("run_1", status === "blocked");
       expect(textFromNode(renderer.toJSON())).toContain("Overview");
-      expect(renderer.root.findAllByProps({ "aria-label": "Interview question" })).toHaveLength(0);
+      expect(renderer.root.findAllByProps({ "aria-label": "Fabro’s question" })).toHaveLength(0);
       expect(submitAnswerMock).not.toHaveBeenCalled();
     });
   }
@@ -804,12 +824,12 @@ describe("RunDetail and run actions", () => {
     const outletWrappers = renderer.root.findAll(
       (node) =>
         node.type === "div" &&
-        hasClasses(node.props.className, ["pt-3", "min-h-0", "flex-1", "flex-col"]),
+        hasClasses(node.props.className, ["min-h-0", "flex-1", "flex-col"]),
     );
     expect(outletWrappers).toHaveLength(1);
   });
 
-  test("shows the Files Changed tab badge from run summary diff stats", async () => {
+  test("shows the Changes tab count from run summary diff stats", async () => {
     const renderer = await renderRunDetail({
       initialEntry: "/runs/run_1/files",
       diffSummary:  {
@@ -823,7 +843,7 @@ describe("RunDetail and run actions", () => {
     expect(badges.map((badge) => badge.children.join(""))).toContain("7");
   });
 
-  test("hides the Sandbox tab for a planned sandbox without an instance", async () => {
+  test("hides the Workspace tab for a planned sandbox without an instance", async () => {
     currentRunState = {
       sandbox: {
         kind: "planned",
@@ -843,7 +863,7 @@ describe("RunDetail and run actions", () => {
   });
 
   for (const kind of ["initializing", "ready", "failed"] as const) {
-    test(`shows the Sandbox tab for ${kind} sandbox state`, async () => {
+    test(`shows the Workspace tab for ${kind} sandbox state`, async () => {
       currentRunState = {
         sandbox: {
           kind,
@@ -880,13 +900,13 @@ describe("RunDetail and run actions", () => {
         (node) =>
           node.type === "a" &&
           node.props.href === "/runs/run_1/sandbox" &&
-          node.children.includes("Sandbox"),
+          node.children.includes("Workspace"),
       );
       expect(sandboxLinks).toHaveLength(1);
     });
   }
 
-  test("shows the Sandbox tab for legacy sandbox state with runtime metadata", async () => {
+  test("shows the Workspace tab for legacy sandbox state with runtime metadata", async () => {
     currentRunState = {
       sandbox: {
         provider: "docker",
@@ -904,12 +924,12 @@ describe("RunDetail and run actions", () => {
       (node) =>
         node.type === "a" &&
         node.props.href === "/runs/run_1/sandbox" &&
-        node.children.includes("Sandbox"),
+        node.children.includes("Workspace"),
     );
     expect(sandboxLinks).toHaveLength(1);
   });
 
-  test("hides the Sandbox tab when the run has no sandbox", async () => {
+  test("hides the Workspace tab when the run has no sandbox", async () => {
     currentRunState = {};
     const renderer = await renderRunDetail({
       initialEntry: "/runs/run_1",
@@ -930,7 +950,7 @@ describe("RunDetail and run actions", () => {
       pendingControl: "cancel",
     });
 
-    const cancelButton = findButtonByText(renderer, "Cancelling…");
+    const cancelButton = findButtonByText(renderer, "Stopping…");
     expect(cancelButton).toBeDefined();
     expect(cancelButton!.props.disabled).toBe(true);
   });
@@ -953,11 +973,11 @@ describe("RunDetail and run actions", () => {
       (node) => node.props.role === "status",
     );
     expect(statuses.map(textFromTestNode)).toContain(
-      "Interrupted — waiting for steering",
+      "Paused. Fabro waits to hear from you",
     );
   });
 
-  test("defers steer bar focus until after the Actions menu item click settles", async () => {
+  test("defers steer bar focus until after the More menu item click settles", async () => {
     const focusCalls: string[] = [];
 
     focusSteerAfterMenuClose(() => focusCalls.push("focus"));
@@ -967,7 +987,7 @@ describe("RunDetail and run actions", () => {
     expect(focusCalls).toEqual(["focus"]);
   });
 
-  test("hides the Files Changed tab badge when diff stats are absent", async () => {
+  test("hides the Changes tab count when diff stats are absent", async () => {
     const renderer = await renderRunDetail({
       initialEntry: "/runs/run_1/files",
     });
@@ -980,11 +1000,11 @@ describe("RunDetail and run actions", () => {
       initialEntry: "/runs/run_1",
     });
 
-    expect(findButtonsByText(renderer, "Create automation from run")).toHaveLength(1);
-    expect(findButtonsByText(renderer, "View automation")).toHaveLength(0);
+    expect(findButtonsByText(renderer, "Repeat automatically…")).toHaveLength(1);
+    expect(findButtonsByText(renderer, "Open its automation")).toHaveLength(0);
 
     await act(async () => {
-      findButtonByText(renderer, "Create automation from run")!.props.onClick();
+      findButtonByText(renderer, "Repeat automatically…")!.props.onClick();
     });
 
     expect(router.state.location.pathname).toBe("/automations/new");
@@ -997,11 +1017,11 @@ describe("RunDetail and run actions", () => {
       automation:   { id: "fix build", name: "Fix Build", trigger_id: "manual" },
     });
 
-    expect(findButtonsByText(renderer, "View automation")).toHaveLength(1);
-    expect(findButtonsByText(renderer, "Create automation from run")).toHaveLength(0);
+    expect(findButtonsByText(renderer, "Open its automation")).toHaveLength(1);
+    expect(findButtonsByText(renderer, "Repeat automatically…")).toHaveLength(0);
 
     await act(async () => {
-      findButtonByText(renderer, "View automation")!.props.onClick();
+      findButtonByText(renderer, "Open its automation")!.props.onClick();
     });
 
     expect(router.state.location.pathname).toBe("/automations/fix%20build");
@@ -1015,7 +1035,7 @@ describe("RunDetail and run actions", () => {
       status:       "archived",
     });
 
-    const actionsButton = findButtonByText(renderer, "Actions");
+    const actionsButton = findButtonByText(renderer, "More");
     expect(actionsButton).toBeDefined();
 
     await act(async () => {
@@ -1026,14 +1046,14 @@ describe("RunDetail and run actions", () => {
       });
     });
 
-    const deleteButton = findButtonByText(renderer, "Delete");
+    const deleteButton = findButtonByText(renderer, "Delete task");
     expect(deleteButton).toBeDefined();
 
     await act(async () => {
       deleteButton!.props.onClick();
     });
 
-    const confirmButton = findButtonByText(renderer, "Delete run");
+    const confirmButton = findButtonsByText(renderer, "Delete task").at(-1);
     expect(confirmButton).toBeDefined();
 
     await act(async () => {
@@ -1056,7 +1076,7 @@ describe("RunDetail and run actions", () => {
     expect(deleteRunApiMock.mock.calls[0]?.[0]).toBe("run_1");
     expect(mutateRunListCachesMock).toHaveBeenCalledTimes(1);
     expect(mutateRunListCachesMock.mock.calls[0]?.[0]).toBe(swrMutateMock);
-    expect(textFromNode(renderer.toJSON())).toContain("Run deleted.");
+    expect(textFromNode(renderer.toJSON())).toContain("Task deleted.");
     expect(router.state.location.pathname).toBe("/runs");
   });
 
@@ -1112,7 +1132,7 @@ describe("RunDetail and run actions", () => {
     expect(sidebars[0].props["aria-hidden"]).toBe(false);
   });
 
-  test("shows a linked pull request pill in the run header", async () => {
+  test("shows a linked pull request button in the run header", async () => {
     const renderer = await renderRunDetail({
       initialEntry: "/runs/run_1",
       pullRequest: {
@@ -1131,10 +1151,7 @@ describe("RunDetail and run actions", () => {
 
     expect(links).toHaveLength(1);
     expect(links[0].props.target).toBe("_blank");
-    const numberSpan = links[0].findByType("span");
-    expect(
-      numberSpan.children.filter((child) => typeof child !== "object").join(""),
-    ).toBe("#123");
+    expect(textFromTestNode(links[0])).toBe("Pull request #123");
   });
 
   test("keeps blocked full-height children clear of the interview dock without an h-72 sibling", async () => {
@@ -1152,7 +1169,7 @@ describe("RunDetail and run actions", () => {
     const dock = renderer.root.findAll(
       (node) =>
         node.type === "section" &&
-        node.props["aria-label"] === "Interview question",
+        node.props["aria-label"] === "Fabro’s question",
     );
     expect(dock).toHaveLength(1);
 
@@ -1173,7 +1190,7 @@ describe("RunDetail and run actions", () => {
     const headings = renderer.root.findAll(
       (node) =>
         node.type === "h1" &&
-        hasClasses(node.props.className, ["text-xl", "font-semibold", "text-fg"]),
+        hasClasses(node.props.className, ["font-semibold", "text-fg"]),
     );
     expect(headings).toHaveLength(1);
 
@@ -1207,7 +1224,6 @@ describe("RunDetail and run actions", () => {
       (node) =>
         node.type === "div" &&
         hasClasses(node.props.className, [
-          "pt-3",
           "pb-[var(--fabro-interview-dock-clearance)]",
         ]),
     );
@@ -1217,28 +1233,28 @@ describe("RunDetail and run actions", () => {
   for (const [status, shown] of [["running", true], ["succeeded", false], ["failed", false]] as const) {
     test(`${shown ? "offers" : "hides"} steering on a ${status} run`, async () => {
       const renderer = await renderRunDetail({ initialEntry: "/runs/run_1", status });
-      expect(findButtonsByText(renderer, "Interrupt").length > 0).toBe(shown);
+      expect(findButtonsByText(renderer, "Pause this step").length > 0).toBe(shown);
     });
   }
 
-  test("asks before cancelling a run, and keeps it running on request", async () => {
+  test("asks before stopping a task, and keeps it running on request", async () => {
     const renderer = await renderRunDetail({ initialEntry: "/runs/run_1", status: "running" });
-    expect(findButtonByText(renderer, "Cancel run")).toBeUndefined();
+    expect(stopConfirmation(renderer)).toBeUndefined();
 
-    await act(async () => { findButtonByText(renderer, "Cancel")!.props.onClick(); });
-    expect(findButtonByText(renderer, "Cancel run")).toBeDefined();
+    await act(async () => { findButtonByText(renderer, "Stop task")!.props.onClick(); });
+    expect(stopConfirmation(renderer)).toBeDefined();
 
     await act(async () => { findButtonByText(renderer, "Keep running")!.props.onClick(); });
-    expect(findButtonByText(renderer, "Cancel run")).toBeUndefined();
+    expect(stopConfirmation(renderer)).toBeUndefined();
   });
 
-  test("cancels from the runs list only after confirming", async () => {
+  test("stops from the list only after confirming", async () => {
     const renderer = await renderRunDetail({ initialEntry: "/row", status: "running" });
 
-    await act(async () => { findButtonByText(renderer, "Cancel")!.props.onClick(); });
+    await act(async () => { findButtonByText(renderer, "Stop task")!.props.onClick(); });
     expect(cancelRunApiMock).not.toHaveBeenCalled();
 
-    await act(async () => { findButtonByText(renderer, "Cancel run")!.props.onClick(); });
+    await act(async () => { stopConfirmation(renderer)!.props.onClick(); });
     expect(cancelRunApiMock).toHaveBeenCalledTimes(1);
     await flushSonnerUpdates();
   });
@@ -1248,6 +1264,6 @@ describe("runDocumentTitle", () => {
   test("puts a waiting question first", () => {
     expect(runDocumentTitle("Fix login", true)).toBe("Needs answer: Fix login — Fabro");
     expect(runDocumentTitle("Fix login", false)).toBe("Fix login — Fabro");
-    expect(runDocumentTitle(undefined, true)).toBe("Run — Fabro");
+    expect(runDocumentTitle(undefined, true)).toBe("Task — Fabro");
   });
 });

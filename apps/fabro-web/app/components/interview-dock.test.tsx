@@ -77,7 +77,7 @@ describe("InterviewDock", () => {
     const text = textContent(tree.toJSON());
     expect(text).toContain("Approve the deployment plan?");
     expect(text).toContain("approve_plan");
-    expect(text).toContain("Awaiting input");
+    expect(text).toContain("Fabro needs your answer");
   });
 
   test("renders the review target as the link in the question", () => {
@@ -245,14 +245,14 @@ describe("InterviewDock", () => {
       <InterviewDock runId="run-1" questions={[question]} />,
     );
     const buttons = buttonsByText(tree);
-    const submit = buttons["Submit selection"];
+    const submit = buttons["Send answer"];
     expect(submit).toBeDefined();
     expect(submit.props.disabled).toBe(true);
 
     act(() => {
       buttons.Apples.props.onClick();
     });
-    const submitAfter = buttonsByText(tree)["Submit selection"];
+    const submitAfter = buttonsByText(tree)["Send answer"];
     expect(submitAfter.props.disabled).toBe(false);
   });
 
@@ -269,7 +269,7 @@ describe("InterviewDock", () => {
     expect(tree.root.findAllByType("textarea")).toHaveLength(1);
   });
 
-  test("shows '+N more pending' pill when multiple questions are queued", () => {
+  test("shows '+N more waiting' pill when multiple questions are queued", () => {
     const tree = render(
       <InterviewDock
         runId="run-1"
@@ -282,7 +282,7 @@ describe("InterviewDock", () => {
     );
     const text = textContent(tree.toJSON());
     expect(text).toContain("2");
-    expect(text).toContain("more pending");
+    expect(text).toContain("more waiting");
   });
 
   test("renders nothing when questions list is empty", () => {
@@ -298,7 +298,7 @@ describe("InterviewDock", () => {
       <InterviewDock runId="run-1" questions={[question]} />,
     );
     const text = textContent(tree.toJSON());
-    expect(text).toContain("Context from preceding stage");
+    expect(text).toContain("What led to this question");
     expect(text).toContain("Plan:");
   });
 
@@ -341,17 +341,17 @@ describe("InterviewDock", () => {
     const tree = render(
       <InterviewDock runId="run-1" questions={[makeQuestion()]} />,
     );
-    const toggle = tree.root.findByProps({ "aria-label": "Collapse Interview question" });
+    const toggle = tree.root.findByProps({ "aria-label": "Collapse Fabro’s question" });
 
     act(() => {
       toggle.props.onClick();
     });
 
     const expanded = tree.root.findByProps({
-      "aria-label": "Expand Interview question",
+      "aria-label": "Expand Fabro’s question",
     });
     expect(expanded.props["aria-expanded"]).toBe(false);
-    expect(textContent(tree.toJSON())).toContain("Awaiting input");
+    expect(textContent(tree.toJSON())).toContain("Fabro needs your answer");
   });
 
   test("a queued question arrives expanded even after the panel was collapsed", () => {
@@ -363,15 +363,15 @@ describe("InterviewDock", () => {
 
     act(() => {
       tree.root
-        .findByProps({ "aria-label": "Collapse Interview question" })
+        .findByProps({ "aria-label": "Collapse Fabro’s question" })
         .props.onClick();
     });
     act(() => {
-      buttonsByText(tree)["1 more pending"]!.props.onClick();
+      buttonsByText(tree)["1 more waiting"]!.props.onClick();
     });
 
     const toggle = tree.root.findByProps({
-      "aria-label": "Collapse Interview question",
+      "aria-label": "Collapse Fabro’s question",
     });
     expect(toggle.props["aria-expanded"]).toBe(true);
   });

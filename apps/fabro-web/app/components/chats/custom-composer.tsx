@@ -6,7 +6,7 @@ import ComposerChips from "./composer-chips";
 
 export default function CustomComposer() {
   return (
-    <ComposerPrimitive.Root className="mx-auto mb-4 flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-panel-alt/80 shadow-lg shadow-black/30 ring-1 ring-line-strong backdrop-blur-sm focus-within:ring-teal-500/40">
+    <ComposerPrimitive.Root className="mx-auto mb-4 flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-panel-alt/80 shadow-lg shadow-shade/30 ring-1 ring-line-strong backdrop-blur-sm focus-within:ring-teal-500/40">
       <ComposerPrimitive.Input
         rows={1}
         autoFocus

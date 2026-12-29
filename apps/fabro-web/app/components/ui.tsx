@@ -18,16 +18,16 @@ import {
 } from "react";
 
 export const INPUT_CLASS =
-  "block w-full rounded-lg bg-panel-alt px-3.5 py-2.5 text-base text-fg outline-1 -outline-offset-1 outline-white/10 placeholder:text-fg-muted focus:outline-2 focus:-outline-offset-1 focus:outline-teal-500 sm:text-sm";
+  "block min-h-11 w-full rounded-lg bg-card px-3.5 py-2.5 text-base text-fg outline-1 -outline-offset-1 outline-line-strong placeholder:text-fg-muted focus:outline-2 focus:-outline-offset-1 focus:outline-teal-500 sm:text-sm";
 
 export const PRIMARY_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-teal-500 px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-teal-500";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-500 px-4.5 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-teal-500";
 
 export const SECONDARY_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-transparent px-3.5 py-2 text-sm font-medium text-fg-2 outline-1 -outline-offset-1 outline-white/10 hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 min-h-11 rounded-lg bg-card px-4 py-2 text-sm font-medium text-fg outline-1 -outline-offset-1 outline-line-strong transition-colors hover:outline-teal-500 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60";
 
 const DANGER_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-coral px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-coral";
+  "inline-flex items-center justify-center gap-2 min-h-11 rounded-lg bg-coral px-4.5 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-coral";
 
 export const COMPACT_SECONDARY_BUTTON_CLASS =
   "rounded-md border border-line bg-overlay px-2.5 py-1 text-xs text-fg-2 transition-colors hover:bg-overlay-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-50";
@@ -111,9 +111,9 @@ export function ConfirmDialog({
     >
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
       <div className="fixed inset-0 flex items-start justify-center pt-[20vh] px-4">
-        <DialogPanel className="w-full max-w-md rounded-lg border border-line-strong bg-panel shadow-2xl shadow-black/40">
+        <DialogPanel className="w-full max-w-md rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-shade/40">
           <div className="px-5 py-4">
-            <DialogTitle className="text-sm font-semibold text-fg">{title}</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-fg">{title}</DialogTitle>
             <div className="mt-2 text-sm text-fg-3">{description}</div>
             <div className="mt-5 flex justify-end gap-2">
               <button

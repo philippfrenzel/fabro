@@ -176,7 +176,7 @@ export function emptyTransitionToastMessage(
   nextFileCount: number,
 ): string | null {
   return previousFileCount !== null && previousFileCount > 0 && nextFileCount === 0
-    ? "No changes in this run."
+    ? "No changes in this task."
     : null;
 }
 
@@ -192,7 +192,7 @@ function resolveDeepLinkToast(
   if (!exists) {
     return {
       key: `missing:${hashFile}`,
-      message: `File ${hashFile} is not in this run.`,
+      message: `File ${hashFile} is not in this task.`,
     };
   }
 

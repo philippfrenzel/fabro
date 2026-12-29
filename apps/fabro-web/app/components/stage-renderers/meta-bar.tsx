@@ -37,7 +37,7 @@ export function StageMetaBar({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
       <span
-        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${stageStatusTone(stage.status)}`}
+        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${stageStatusTone(stage.status)}`}
       >
         {stageStatusLabel(stage.status)}
       </span>

@@ -21,15 +21,15 @@ export function CancelRunDialog({
   return (
     <ConfirmDialog
       open={open}
-      title="Cancel this run?"
+      title="Stop this task?"
       description={
         <>
-          <span className="font-medium text-fg-2">{runTitle}</span> stops where it is. You can retry
-          it later, but it won't continue from this point.
+          <span className="font-medium text-fg-2">{runTitle}</span> stops where it is. You can start
+          it over later, but it won't continue from this point.
         </>
       }
-      confirmLabel="Cancel run"
-      pendingLabel="Cancelling…"
+      confirmLabel="Stop task"
+      pendingLabel="Stopping…"
       cancelLabel="Keep running"
       pending={pending}
       onConfirm={onConfirm}

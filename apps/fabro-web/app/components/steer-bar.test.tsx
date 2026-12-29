@@ -71,8 +71,8 @@ describe("SteerBar", () => {
   });
 
   test("names the durable waiting state in the dock header", () => {
-    expect(steerStatusLabel(true)).toBe("Interrupted — waiting for steering");
-    expect(steerStatusLabel(false)).toBe("Steering");
+    expect(steerStatusLabel(true)).toBe("Paused. Fabro waits to hear from you");
+    expect(steerStatusLabel(false)).toBe("Tell Fabro something");
   });
 
   test("reopens the dock while the run waits for steering", () => {
@@ -101,14 +101,14 @@ describe("SteerBar", () => {
     // The dock starts collapsed by default.
     expect(
       renderer.root.findByProps({
-        "aria-label": "Expand Steer running agent",
+        "aria-label": "Expand Message to Fabro",
       }),
     ).toBeDefined();
 
     act(() => ref.current?.focus());
     expect(
       renderer.root.findByProps({
-        "aria-label": "Collapse Steer running agent",
+        "aria-label": "Collapse Message to Fabro",
       }),
     ).toBeDefined();
     expect(focus).not.toHaveBeenCalled();
@@ -137,6 +137,6 @@ describe("SteerBar", () => {
       renderer.root
         .findAllByType("button")
         .map(textFromNode),
-    ).toContain("Interrupting…");
+    ).toContain("Pausing…");
   });
 });

@@ -117,7 +117,7 @@ function stagePopover(
       <PopoverRows>
         <PopoverRow label="Status">
           <span
-            className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${stageStatusTone(stage.status)}`}
+            className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${stageStatusTone(stage.status)}`}
           >
             {stageStatusLabel(stage.status)}
           </span>
@@ -221,7 +221,7 @@ export function RunWaterfall({
   if (rows.length === 0) {
     return (
       <div className="px-4 py-12 text-sm text-fg-muted">
-        Waterfall will populate as the run progresses.
+        The timeline fills up while Fabro works.
       </div>
     );
   }
@@ -239,7 +239,7 @@ export function RunWaterfall({
                 style={{ left: `${tick.pct}%` }}
               >
                 <div className="absolute top-0 h-2 w-px bg-line-strong" />
-                <span className="absolute top-2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] text-fg-muted">
+                <span className="absolute top-2 -translate-x-1/2 whitespace-nowrap font-mono text-xs text-fg-muted">
                   {tick.label}
                 </span>
               </div>
@@ -300,7 +300,7 @@ function WaterfallRow({
           style={{ left: `${startPct}%`, width: `${widthPct}%` }}
         />
       </div>
-      <div className="w-16 shrink-0 text-right font-mono text-[11px] tabular-nums text-fg-muted">
+      <div className="w-16 shrink-0 text-right font-mono text-xs tabular-nums text-fg-muted">
         {durationLabel}
       </div>
     </div>

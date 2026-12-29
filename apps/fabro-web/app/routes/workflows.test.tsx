@@ -86,7 +86,7 @@ describe("Workflows route", () => {
     expect(text).toContain("Triage -> Ship");
     expect(text).toContain("GSD");
     expect(text).toContain("never");
-    expect(text).toContain("user");
+    expect(text).toContain("You");
 
     const links = renderer.root.findAll(
       (node) => node.type === "a" && typeof node.props.href === "string",

@@ -43,7 +43,7 @@ export function workflowSourceSummary(source: AutomationGitWorkflowSource): stri
   return `${source.repo} · branch ${source.branch}`;
 }
 
-export const RUN_TARGET_CHECKOUT_LABEL = "run target checkout";
+export const RUN_TARGET_CHECKOUT_LABEL = "its own repository";
 
 /** Where an automation's workflow files come from, for display. */
 export function workflowSourceLabel(source: AutomationGitWorkflowSource | undefined): string {

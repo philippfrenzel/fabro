@@ -2,20 +2,20 @@ import { describe, expect, test } from "bun:test";
 import type { BoardColumn, Run } from "@qltysh/fabro-api-client";
 
 import {
-  buildBoardColumns,
   buildFilterOptions,
   loadStoredRunsWorkspaceSearchParams,
-  placeArchivedColumnLast,
   persistRunsWorkspacePreferences,
   RUNS_PREFERENCES_STORAGE_KEY,
   runsQuickStartCommands,
   shouldRefreshBoardForEvent,
+  workingSentence,
 } from "./runs";
 import { summarizeBatchLifecycleAction } from "../components/runs-list/batch-lifecycle";
+import { buildBoard } from "../lib/board-lanes";
 import { mapRunListItem } from "../data/runs";
 import { TEST_PRINCIPAL, makeUsage } from "../lib/test-fixtures";
 
-function boardRun(id: string, column: BoardColumn, questionText?: string): Run {
+function boardRun(id: string, column: BoardColumn): Run {
   const status =
     column === "blocked"
       ? { kind: "blocked" as const, blocked_reason: "human_input_required" as const }
@@ -62,92 +62,14 @@ function boardRun(id: string, column: BoardColumn, questionText?: string): Run {
     size:             "XS",
     diff:             null,
     pull_request:     null,
-    current_question: questionText ? { text: questionText } : null,
+    current_question: null,
     superseded_by:    null,
     retried_from:     null,
     links:            { web: null },
   };
 }
 
-describe("runs route board mapping", () => {
-  test("keeps blocked runs in the blocked lane and preserves question text", () => {
-    const columns = buildBoardColumns(
-      {
-        data: [
-          boardRun("paused-run", "running"),
-          boardRun("blocked-run", "blocked", "Older unresolved question?"),
-        ],
-      },
-      false,
-    );
-
-    expect(columns.find((column) => column.id === "running")?.items.map((item) => item.id)).toContain("paused-run");
-    expect(columns.find((column) => column.id === "blocked")?.items.map((item) => item.id)).toContain("blocked-run");
-    expect(columns.find((column) => column.id === "blocked")?.items[0]?.question).toBe("Older unresolved question?");
-  });
-
-  test("renders an archived column when includeArchived is true", () => {
-    const columns = buildBoardColumns(
-      {
-        data: [
-          boardRun("succeeded-run", "succeeded"),
-          boardRun("archived-run", "archived"),
-        ],
-      },
-      true,
-    );
-
-    expect(columns.map((column) => column.id)).toEqual([
-      "blocked",
-      "pending",
-      "runnable",
-      "initializing",
-      "running",
-      "failed",
-      "succeeded",
-      "archived",
-    ]);
-    expect(
-      columns.find((column) => column.id === "archived")?.items.map((item) => item.id),
-    ).toEqual(["archived-run"]);
-    expect(
-      columns.find((column) => column.id === "succeeded")?.items.map((item) => item.id),
-    ).toEqual(["succeeded-run"]);
-  });
-
-  test("omits the archived column when includeArchived is false", () => {
-    const columns = buildBoardColumns(
-      { data: [boardRun("succeeded-run", "succeeded")] },
-      false,
-    );
-
-    expect(columns.some((column) => column.id === "archived")).toBe(false);
-  });
-
-  test("places the archived column last when active", () => {
-    const columns = buildBoardColumns(
-      {
-        data: [
-          boardRun("running-run", "running"),
-          boardRun("succeeded-run", "succeeded"),
-          boardRun("archived-run", "archived"),
-        ],
-      },
-      true,
-    );
-
-    expect(placeArchivedColumnLast(columns, true).map((column) => column.id)).toEqual([
-      "blocked",
-      "pending",
-      "runnable",
-      "initializing",
-      "running",
-      "failed",
-      "succeeded",
-      "archived",
-    ]);
-  });
-
+describe("runs route", () => {
   test("refreshes for the lifecycle, the blocking question and the answer", () => {
     expect(shouldRefreshBoardForEvent("run.created")).toBe(true);
     expect(shouldRefreshBoardForEvent("run.lifecycle")).toBe(true);
@@ -178,40 +100,50 @@ describe("runs route board mapping", () => {
   test("summarizes successful batch archive and unarchive actions", () => {
     expect(
       summarizeBatchLifecycleAction("Archive", { requested: 2, succeeded: 2, failed: 0 }),
-    ).toEqual({ message: "Archived 2 runs." });
+    ).toEqual({ message: "Archived 2 tasks." });
     expect(
       summarizeBatchLifecycleAction("Unarchive", { requested: 1, succeeded: 1, failed: 0 }),
-    ).toEqual({ message: "Unarchived 1 run." });
+    ).toEqual({ message: "Unarchived 1 task." });
     expect(
       summarizeBatchLifecycleAction("Delete", { requested: 3, succeeded: 3, failed: 0 }),
-    ).toEqual({ message: "Deleted 3 runs." });
+    ).toEqual({ message: "Deleted 3 tasks." });
   });
 
   test("summarizes partial and failed batch lifecycle actions", () => {
     expect(
       summarizeBatchLifecycleAction("Archive", { requested: 3, succeeded: 2, failed: 1 }),
     ).toEqual({
-      message: "Archived 2 of 3 runs. 1 failed.",
+      message: "Archived 2 of 3 tasks. 1 failed.",
       tone:    "error",
     });
     expect(
       summarizeBatchLifecycleAction("Unarchive", { requested: 2, succeeded: 0, failed: 2 }),
     ).toEqual({
-      message: "Couldn't unarchive 2 runs. Try again.",
+      message: "Couldn't unarchive 2 tasks. Try again.",
       tone:    "error",
     });
     expect(
       summarizeBatchLifecycleAction("Delete", { requested: 4, succeeded: 3, failed: 1 }),
     ).toEqual({
-      message: "Deleted 3 of 4 runs. 1 failed.",
+      message: "Deleted 3 of 4 tasks. 1 failed.",
       tone:    "error",
     });
     expect(
       summarizeBatchLifecycleAction("Delete", { requested: 2, succeeded: 0, failed: 2 }),
     ).toEqual({
-      message: "Couldn't delete 2 runs. Try again.",
+      message: "Couldn't delete 2 tasks. Try again.",
       tone:    "error",
     });
+  });
+});
+
+describe("workingSentence", () => {
+  test("counts what is in progress in words", () => {
+    const board = (count: number) =>
+      buildBoard(Array.from({ length: count }, (_, i) => boardRun(`run-${i}`, "running")), false);
+    expect(workingSentence(board(0))).toBe("Nothing is being worked on right now.");
+    expect(workingSentence(board(1))).toBe("One task is being worked on.");
+    expect(workingSentence(board(3))).toBe("3 tasks are being worked on.");
   });
 });
 

@@ -21,7 +21,7 @@ export function meta() {
 }
 
 const DESCRIPTION =
-  "Server-visible run concurrency, CPU, memory, and storage filesystem usage for this Fabro process.";
+  "How busy the server is: tasks at work, processor, memory and disk.";
 
 export default function SettingsMonitoring() {
   const resourcesQuery = useSystemResources();
@@ -64,8 +64,8 @@ function RunsPanel() {
   const percent = max > 0 ? (slotsUsed / max) * 100 : null;
 
   return (
-    <Panel title="Runs">
-      <Row title="Concurrency used" help="Runs currently occupying scheduler slots.">
+    <Panel title="Tasks">
+      <Row title="At work now" help="Tasks Fabro is working on, out of how many it can do at once.">
         <UsageMeter percent={percent} label={`${slotsUsed} / ${max} slots used`} />
       </Row>
     </Panel>

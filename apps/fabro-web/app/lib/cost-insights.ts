@@ -45,6 +45,38 @@ export function groupByWorkflow(insights: CostInsights | undefined): WorkflowIns
   return [...workflows.values()];
 }
 
+/** What a workflow's finished tasks cost together. */
+export interface WorkflowSpending {
+  key: string;
+  name: string;
+  usdMicros: number;
+  /** Tasks whose cost is known. */
+  tasks: number;
+}
+
+/** Adds each workflow's groups up, largest amount first, without the free ones. */
+export function spendingByWorkflow(workflows: readonly WorkflowInsights[]): WorkflowSpending[] {
+  return workflows
+    .map(({ key, name, groups }) => ({
+      key,
+      name,
+      usdMicros: Math.round(sum(groups.map(({ cost }) => (cost ? cost.mean_usd_micros * cost.count : 0)))),
+      tasks:     sum(groups.map(({ cost }) => cost?.count ?? 0)),
+    }))
+    .filter((entry) => entry.usdMicros > 0)
+    .sort((a, b) => b.usdMicros - a.usdMicros);
+}
+
+/** One line on how many tasks the total covers and where most of it went. */
+export function spendingSentence(spending: readonly WorkflowSpending[]): string {
+  const tasks = sum(spending.map((entry) => entry.tasks));
+  const covers = `For ${tasks} finished ${tasks === 1 ? "task" : "tasks"}.`;
+  const total = sum(spending.map((entry) => entry.usdMicros));
+  const top = spending[0];
+  if (!top || spending.length < 2 || top.usdMicros * 2 <= total) return covers;
+  return `${covers} More than half of it went into “${top.name}”.`;
+}
+
 /** The basis of a forecast: the group it reads from and how well it matches. */
 export interface Forecast {
   group: CostInsightGroup;

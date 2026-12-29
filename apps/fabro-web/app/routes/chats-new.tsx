@@ -33,7 +33,7 @@ export default function ChatsNew() {
       <div className="w-full max-w-2xl">
         <form
           onSubmit={onSubmit}
-          className="w-full overflow-hidden rounded-2xl bg-panel-alt/80 shadow-2xl shadow-black/40 ring-1 ring-line-strong backdrop-blur-sm transition-all focus-within:ring-teal-500/40"
+          className="w-full overflow-hidden rounded-2xl bg-panel-alt/80 shadow-2xl shadow-shade/40 ring-1 ring-line-strong backdrop-blur-sm transition-all focus-within:ring-teal-500/40"
         >
           <textarea
             ref={textareaRef}

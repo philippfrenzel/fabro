@@ -336,7 +336,7 @@ export function StreamEventsView({
             <div className="px-2 py-12">
               <EmptyState
                 title="No events yet"
-                description="Events will appear here as the run executes."
+                description="Events appear here while Fabro works on the task."
               />
             </div>
           ) : filtered.length === 0 ? (
@@ -385,7 +385,7 @@ function StreamEventRow({
       {row.stageLabel && (
         <span
           data-stage={row.stageLabel}
-          className="pr-5 font-mono text-[11px] text-fg-muted"
+          className="pr-5 font-mono text-xs text-fg-muted"
         >
           {row.stageLabel}
         </span>

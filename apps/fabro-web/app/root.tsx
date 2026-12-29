@@ -46,11 +46,11 @@ export function ErrorBoundary() {
     <main className="flex min-h-screen flex-col items-center justify-center px-6 py-24">
       <div className="text-center">
         <p
-          className="font-mono text-[8rem] font-bold leading-none tracking-tighter"
+          className="text-[8rem] font-bold leading-none tracking-tighter"
           style={{
             background: is404
               ? "linear-gradient(180deg, var(--color-teal-500) 0%, var(--color-teal-700) 100%)"
-              : "linear-gradient(180deg, var(--color-coral) 0%, #a63e3e 100%)",
+              : "linear-gradient(180deg, var(--color-coral) 0%, color-mix(in srgb, var(--color-coral) 70%, black) 100%)",
             WebkitBackgroundClip: "text",
             WebkitTextFillColor: "transparent",
             opacity: 0.8,
@@ -69,9 +69,9 @@ export function ErrorBoundary() {
         <div className="mt-8 flex items-center justify-center gap-3">
           <a
             href="/runs"
-            className="inline-flex items-center gap-2 rounded-md border border-teal-500/20 bg-teal-500/10 px-4 py-2 text-sm font-medium text-teal-500 transition-colors hover:border-teal-500/40 hover:bg-teal-500/15 hover:text-fg"
+            className="inline-flex items-center gap-2 min-h-11 rounded-lg bg-teal-500 px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-teal-300"
           >
-            Go to Runs
+            Go to your tasks
           </a>
           <button
             type="button"

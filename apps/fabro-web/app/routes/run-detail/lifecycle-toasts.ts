@@ -96,12 +96,12 @@ export function handleLifecycleToastResult(
   }
 
   if (intent === "approve") {
-    toastApi.push({ message: "Run approved." });
+    toastApi.push({ message: "Fabro starts on this task." });
     return nextState;
   }
 
   if (intent === "deny") {
-    toastApi.push({ message: "Run denied." });
+    toastApi.push({ message: "This task won't start." });
     return nextState;
   }
 
@@ -112,10 +112,10 @@ export function handleLifecycleToastResult(
   if (intent === "archive") {
     return {
       ...nextState,
-      activeArchiveToastId: toastApi.push({ message: "Run archived." }),
+      activeArchiveToastId: toastApi.push({ message: "Task archived." }),
     };
   }
 
-  toastApi.push({ message: "Run restored." });
+  toastApi.push({ message: "Task restored." });
   return { ...nextState, activeArchiveToastId: null };
 }

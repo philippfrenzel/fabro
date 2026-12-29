@@ -34,7 +34,7 @@ export function FanInResults({
             <CheckCircleIcon className="size-7 text-mint" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-mint">
+            <div className="text-xs font-semibold text-mint">
               Joined
             </div>
             <p className="mt-1 text-sm text-fg-3">
@@ -46,12 +46,12 @@ export function FanInResults({
 
       {reducer && (
         <section className="space-y-4">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+          <h3 className="text-xs font-medium text-fg-muted">
             Reducer transcript
           </h3>
 
           <article className="rounded-lg bg-panel p-4 outline-1 -outline-offset-1 outline-line">
-            <header className="mb-2 flex items-center gap-2 text-[10px] font-medium uppercase tracking-wider">
+            <header className="mb-2 flex items-center gap-2 text-xs font-medium">
               <span className="rounded-full bg-amber/15 px-2 py-0.5 text-amber">
                 Prompt
               </span>
@@ -64,7 +64,7 @@ export function FanInResults({
           </article>
 
           <article className="rounded-lg bg-panel p-4 outline-1 -outline-offset-1 outline-line">
-            <header className="mb-2 flex items-center gap-2 text-[10px] font-medium uppercase tracking-wider">
+            <header className="mb-2 flex items-center gap-2 text-xs font-medium">
               <span className="rounded-full bg-teal-500/15 px-2 py-0.5 text-teal-500">
                 Response
               </span>

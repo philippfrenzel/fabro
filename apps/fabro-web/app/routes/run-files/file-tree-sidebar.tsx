@@ -1,7 +1,6 @@
 import {
   useMemo,
   useRef,
-  type CSSProperties,
 } from "react";
 import {
   FileTree,
@@ -9,16 +8,14 @@ import {
   useFileTreeSelection,
 } from "@pierre/trees/react";
 import {
-  themeToTreeStyles,
   type FileTree as FileTreeModel,
   type GitStatus,
   type GitStatusEntry,
 } from "@pierre/trees";
-import pierreDark from "@pierre/theme/pierre-dark";
 import type { FileDiff } from "@qltysh/fabro-api-client";
+import { useResolvedTheme } from "../../hooks/use-appearance";
 import { useChangedFilesTreeSync } from "../../hooks/use-changed-files-tree-sync";
-
-type TreeThemeStyle = CSSProperties & Record<`--${string}`, string | number>;
+import { treeStyleFor } from "../../lib/pierre-tree-theme";
 
 const CHANGE_KIND_TO_GIT_STATUS: Record<NonNullable<FileDiff["change_kind"]>, GitStatus> = {
   added:     "added",
@@ -131,15 +128,7 @@ export function FileTreeSidebar({
     syncSelection,
   });
 
-  const themeStyles = useMemo<TreeThemeStyle>(
-    () => ({
-      ...(themeToTreeStyles(pierreDark) as TreeThemeStyle),
-      backgroundColor:                   "transparent",
-      "--trees-bg-override":             "transparent",
-      "--trees-padding-inline-override": "0px",
-    }),
-    [],
-  );
+  const themeStyles = treeStyleFor(useResolvedTheme());
 
   return (
     <aside

@@ -10,9 +10,11 @@ import {
   PuzzlePieceIcon,
   ShieldCheckIcon,
   Square3Stack3DIcon,
+  SwatchIcon,
 } from "@heroicons/react/24/outline";
 import { Fragment } from "react";
 
+import { PageHead } from "../components/page-head";
 import { PhoneDisclosure } from "../components/phone-disclosure";
 import { Link, Outlet, useLocation, useMatches } from "react-router";
 
@@ -42,24 +44,31 @@ export const navSections: NavSection[] = [
     label: "General",
     items: [
       {
+        name: "Appearance",
+        href: "/settings/appearance",
+        icon: SwatchIcon,
+        description: "Light or dark, and how much detail you see.",
+        match: (p) => p.startsWith("/settings/appearance"),
+      },
+      {
         name: "Models",
         href: "/settings/models",
         icon: CpuChipIcon,
-        description: "LLM providers and credentials.",
+        description: "The AI models Fabro can use.",
         match: (p) => p.startsWith("/settings/models"),
       },
       {
         name: "Integrations",
         href: "/settings/integrations",
         icon: PuzzlePieceIcon,
-        description: "Slack, GitHub, and other services.",
+        description: "GitHub, Slack and other services.",
         match: (p) => p.startsWith("/settings/integrations"),
       },
       {
         name: "Sandboxes",
         href: "/settings/sandboxes",
         icon: CubeTransparentIcon,
-        description: "Where workflow stages execute.",
+        description: "Where Fabro does its work.",
         match: (p) => p.startsWith("/settings/sandboxes"),
       },
     ],
@@ -72,28 +81,28 @@ export const navSections: NavSection[] = [
         name: "Environments",
         href: "/settings/environments",
         icon: Square3Stack3DIcon,
-        description: "Server-managed runtime definitions for runs.",
+        description: "What a task gets to work with: programs, size and network.",
         match: (p) => p.startsWith("/settings/environments"),
       },
       {
         name: "MCP servers",
         href: "/settings/mcps",
         icon: PuzzlePieceIcon,
-        description: "Server-managed MCP servers you can enable by name in workflows.",
+        description: "Extra tools that workflows can use.",
         match: (p) => p.startsWith("/settings/mcps"),
       },
       {
         name: "Variables",
         href: "/settings/variables",
         icon: CodeBracketIcon,
-        description: "Non-sensitive values for run config interpolation.",
+        description: "Values workflows can read. Not for passwords.",
         match: (p) => p.startsWith("/settings/variables"),
       },
       {
-        name: "Secrets",
+        name: "Keys and passwords",
         href: "/settings/secrets",
         icon: KeyIcon,
-        description: "Write-only values for workflow runs.",
+        description: "Once saved, nobody can read them here.",
         match: (p) => p.startsWith("/settings/secrets"),
       },
     ],
@@ -106,28 +115,28 @@ export const navSections: NavSection[] = [
         name: "Server",
         href: "/settings/server",
         icon: Cog6ToothIcon,
-        description: "URLs, listen address, scheduler.",
+        description: "Addresses, and how many tasks run at once.",
         match: (p) => p.startsWith("/settings/server"),
       },
       {
         name: "Security",
         href: "/settings/security",
         icon: ShieldCheckIcon,
-        description: "Authentication methods and access.",
+        description: "Who can sign in, and how.",
         match: (p) => p.startsWith("/settings/security"),
       },
       {
         name: "Storage",
         href: "/settings/storage",
         icon: CircleStackIcon,
-        description: "Database, runs, and artifacts.",
+        description: "Where Fabro keeps tasks and files.",
         match: (p) => p.startsWith("/settings/storage"),
       },
       {
         name: "Monitoring",
         href: "/settings/monitoring",
         icon: ChartBarSquareIcon,
-        description: "CPU, memory, disk, concurrency.",
+        description: "Processor, memory, disk and tasks at work.",
         match: (p) => p.startsWith("/settings/monitoring"),
       },
     ],
@@ -136,10 +145,10 @@ export const navSections: NavSection[] = [
     key: "diagnostics",
     items: [
       {
-        name: "Live Events",
+        name: "Live events",
         href: "/settings/live-events",
         icon: BoltIcon,
-        description: "Real-time event stream.",
+        description: "Everything the server does, as it happens.",
         match: (p) => p.startsWith("/settings/live-events"),
       },
     ],
@@ -155,6 +164,7 @@ function classNames(...classes: Array<string | false | null | undefined>) {
 export default function SettingsLayout() {
   const { pathname } = useLocation();
   const matches = useMatches();
+  const onIndex = pathname.replace(/\/$/, "") === "/settings";
   const currentName =
     allItems.find((item) => item.match(pathname))?.name ?? "Settings";
   const fullHeight = matches.some(
@@ -168,6 +178,7 @@ export default function SettingsLayout() {
         fullHeight && "min-h-0 flex-1",
       )}
     >
+      <PageHead title="Settings" />
       <aside className="lg:w-56 lg:shrink-0">
         <nav className="sticky top-6" aria-label="Settings">
           <PhoneDisclosure label="Settings" summary={currentName}>
@@ -177,7 +188,7 @@ export default function SettingsLayout() {
                   {section.label ? (
                     <li
                       className={classNames(
-                        "px-2.5 pb-1 text-xs font-medium uppercase tracking-wider text-fg-muted md:hidden lg:block",
+                        "px-2.5 pb-1 text-sm font-medium text-fg-3 md:hidden lg:block",
                         sectionIdx === 0 ? "pt-0" : "pt-4",
                       )}
                     >
@@ -197,13 +208,13 @@ export default function SettingsLayout() {
                           to={item.href}
                           aria-current={current ? "page" : undefined}
                           className={classNames(
-                            "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm whitespace-nowrap transition-colors",
+                            "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm whitespace-nowrap transition-colors",
                             current
-                              ? "bg-overlay text-fg"
+                              ? "bg-tint-sky font-medium text-tint-sky-ink"
                               : "text-fg-3 hover:bg-overlay hover:text-fg",
                           )}
                         >
-                          <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                          <item.icon className="size-5 shrink-0" aria-hidden="true" />
                           {item.name}
                         </Link>
                       </li>
@@ -222,9 +233,11 @@ export default function SettingsLayout() {
           fullHeight && "flex min-h-0 flex-col",
         )}
       >
-        <h1 className="mb-2 text-xl font-semibold tracking-tight text-fg">
-          {currentName}
-        </h1>
+        {onIndex ? null : (
+          <h2 className="mb-2 text-xl font-semibold tracking-tight text-fg">
+            {currentName}
+          </h2>
+        )}
         <Outlet />
       </div>
     </div>

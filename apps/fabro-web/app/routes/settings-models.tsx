@@ -45,7 +45,7 @@ export default function SettingsModels() {
 
   return (
     <div className="space-y-8">
-      <SettingsPageIntro description="LLM providers and subscription CLI agents available on this Fabro server." />
+      <SettingsPageIntro description="The AI models Fabro can work with, and what is still missing to use them." />
       {query.data ? (
         <ProvidersPanel providers={query.data.data} />
       ) : (
@@ -152,7 +152,7 @@ function ProviderRow({
 
 function Label({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-md bg-overlay-strong px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-fg-3">
+    <span className="inline-flex items-center rounded-md bg-overlay-strong px-1.5 py-0.5 text-xs font-medium text-fg-3">
       {children}
     </span>
   );
@@ -168,7 +168,7 @@ function ProviderLogo({ provider }: { provider: Provider }) {
   if (failed) {
     const initial = name.charAt(0).toUpperCase() || "?";
     return (
-      <span className={`${chip} text-base font-medium text-page ${dim}`}>
+      <span className={`${chip} text-base font-medium text-navy-950 ${dim}`}>
         {initial}
       </span>
     );
@@ -552,7 +552,7 @@ function ModelNameCell({ model }: { model: Model }) {
     <Tooltip
       label={
         <span className="block min-w-[10rem]">
-          <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-fg-muted">
+          <span className="mb-1 block text-xs font-medium text-fg-muted">
             Aliases
           </span>
           {model.aliases.map((alias) => (

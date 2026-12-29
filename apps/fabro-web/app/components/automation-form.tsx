@@ -1,6 +1,6 @@
+import { isScheduleExpression, scheduleText } from "../lib/schedule-text";
 import { useRef, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Switch } from "@headlessui/react";
 import type {
   Automation,
   AutomationGitWorkflowSource,
@@ -18,6 +18,7 @@ import {
   type GitRunTarget,
 } from "../lib/automation";
 import { Panel, Row } from "./settings-panel";
+import { ToggleSwitch } from "./toggle-switch";
 import { INPUT_CLASS } from "./ui";
 import { isCloneBasedEnvironment, providerLabel } from "../lib/environment-providers";
 import { sandboxRuntime } from "../lib/run-sandbox-lifecycle";
@@ -64,9 +65,9 @@ export const EMPTY_AUTOMATION_FORM: AutomationFormValues = {
 
 const CRON_PRESETS: ReadonlyArray<{ label: string; value: string }> = [
   { label: "Every hour",      value: "0 * * * *" },
-  { label: "Daily 9:00 UTC",  value: "0 9 * * *" },
-  { label: "Weekdays 9:00",   value: "0 9 * * 1-5" },
-  { label: "Mondays 8:00",    value: "0 8 * * 1" },
+  { label: "Every day at 9:00",  value: "0 9 * * *" },
+  { label: "Weekdays at 9:00",   value: "0 9 * * 1-5" },
+  { label: "Mondays at 8:00",    value: "0 8 * * 1" },
 ];
 
 export function automationToFormValues(automation: Automation): AutomationFormValues {
@@ -267,14 +268,9 @@ function githubRepositoryFromOriginUrl(value: string | null | undefined): string
   }
 }
 
+/** The schedule in words under its field, or a hint while it is being written. */
 function describeCron(expression: string): string {
-  const trimmed = expression.trim();
-  const preset = CRON_PRESETS.find((p) => p.value === trimmed);
-  if (preset) return preset.label;
-  if (!/^[\d*/,\-\s]+$/.test(trimmed) || trimmed.split(/\s+/).length !== 5) {
-    return "Waiting for a valid expression…";
-  }
-  return "Computed when saved";
+  return isScheduleExpression(expression) ? scheduleText(expression) : "Five fields are needed, such as 0 9 * * 1-5.";
 }
 
 interface AutomationFormFieldsProps {
@@ -330,18 +326,18 @@ export function AutomationFormFields({
             aria-label="Automation name"
             value={values.name}
             onChange={(e) => onNameChange(e.target.value)}
-            placeholder="Fix Build"
+            placeholder="Fix the build"
             autoComplete="off"
             className={INPUT_CLASS}
           />
         </Row>
         {lockIdAndTarget ? null : (
           <Row
-            title={<Label required>Slug</Label>}
+            title={<Label required>Short name</Label>}
             help={
               <>
-                Identifier used in the URL:{" "}
-                <span className="font-mono text-fg-2">/automations/{values.id || "<slug>"}</span>
+                Used in its web address:{" "}
+                <span className="text-fg-2">/automations/{values.id || "…"}</span>
               </>
             }
           >
@@ -351,7 +347,7 @@ export function AutomationFormFields({
               aria-label="Automation slug"
               value={values.id}
               onChange={(e) => onSlugChange(e.target.value)}
-              placeholder="fix-build"
+              placeholder="fix-the-build"
               autoComplete="off"
               spellCheck={false}
               className={`${INPUT_CLASS} font-mono`}
@@ -420,15 +416,15 @@ export function AutomationFormFields({
         </Row>
       </Panel>
 
-      <Panel title="Run target">
+      <Panel title="Where to work">
         <Row
           title={<Label required>Repository</Label>}
-          help="GitHub repository whose workspace the run changes, in owner/repo form."
+          help="GitHub repository Fabro works on, in owner/repo form."
         >
           <input
             type="text"
             name="target_repository"
-            aria-label="Run target repository"
+            aria-label="Repository to work on"
             value={values.targetRepository}
             onChange={(e) => patch({ targetRepository: e.target.value })}
             placeholder="acme/orders-api"
@@ -439,7 +435,7 @@ export function AutomationFormFields({
         </Row>
         <Row
           title={<Label required>Working branch</Label>}
-          help="Attached branch retained with the run, including when a tag or exact commit is selected."
+          help="The branch the task keeps, including when a tag or exact commit is selected."
         >
           <input
             type="text"
@@ -498,7 +494,7 @@ export function AutomationFormFields({
           help={
             values.usesRemoteWorkflow
               ? "Dash-separated identifier resolved in the remote workflow checkout."
-              : "Dash-separated identifier resolved in the run target checkout."
+              : "Dash-separated identifier resolved in the repository above."
           }
         >
           <input
@@ -515,7 +511,7 @@ export function AutomationFormFields({
         </Row>
         <Row
           title="Remote workflow"
-          help="Load workflow files from a GitHub repository and revision instead of the run target checkout. The repository may match the run target."
+          help="Load workflow files from a GitHub repository and revision instead of the repository above. The repository may be the same one."
         >
           <ToggleSwitch
             checked={values.usesRemoteWorkflow}
@@ -599,14 +595,14 @@ export function AutomationFormFields({
       </Panel>
 
       <Panel title="Triggers">
-        <Row title="Manual / API" help="Start a run by clicking Run in the UI or calling the API.">
+        <Row title="Manual / API" help="Start a task with “Start now” or through the API.">
           <ToggleSwitch
             checked={values.manualEnabled}
             onChange={(manualEnabled) => patch({ manualEnabled })}
             label="Enable manual and API triggers"
           />
         </Row>
-        <Row title="Schedule" help="Start runs automatically on a recurring cron schedule.">
+        <Row title="Schedule" help="Start tasks at set times.">
           <ToggleSwitch
             checked={values.scheduleEnabled}
             onChange={(scheduleEnabled) => patch({ scheduleEnabled })}
@@ -615,10 +611,10 @@ export function AutomationFormFields({
         </Row>
         {values.scheduleEnabled ? (
           <Row
-            title="Cron expression"
+            title="Start times"
             help={
               <>
-                Five-field POSIX cron in UTC. Next run:{" "}
+                Choose one below or write your own as a cron expression, in UTC.{" "}
                 <span className="text-fg-2">{describeCron(values.cron)}</span>
               </>
             }
@@ -682,26 +678,5 @@ function Label({
       ) : null}
       {optional ? <span className="text-xs font-normal text-fg-muted">Optional</span> : null}
     </span>
-  );
-}
-
-function ToggleSwitch({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}) {
-  return (
-    <Switch
-      checked={checked}
-      onChange={onChange}
-      aria-label={label}
-      className="group touch-target inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-overlay-strong outline-1 -outline-offset-1 outline-line-strong transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 data-checked:bg-teal-500"
-    >
-      <span className="pointer-events-none inline-block size-4 translate-x-0.5 rounded-full bg-fg shadow-sm transition-transform duration-150 group-data-checked:translate-x-[1.125rem]" />
-    </Switch>
   );
 }

@@ -1,9 +1,26 @@
 <!doctype html>
-<html lang="en" class="h-full bg-atmosphere scheme-only-dark">
+<html lang="en" class="h-full bg-atmosphere">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Fabro</title>
+    <meta name="theme-color" content="#0f1729" />
+    <script>
+      // Sets the theme before the first paint. Keep in step with app/lib/appearance.ts.
+      (function () {
+        var choice = null;
+        try {
+          choice = localStorage.getItem("fabro:theme:v1");
+        } catch (error) {}
+        var dark =
+          choice === "dark" ||
+          (choice !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute("content", dark ? "#0f1729" : "#c5e6f6");
+      })();
+    </script>
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/images/favicon.ico" sizes="32x32" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
@@ -11,7 +28,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..600&family=JetBrains+Mono:wght@400;500;600&display=swap"
     />
     {{styles}}
     {{buildMeta}}

@@ -15,15 +15,15 @@ const TOGGLEABLE_COLUMN_SET = new Set<string>(TOGGLEABLE_COLUMNS);
 export type ToggleableColumn = (typeof TOGGLEABLE_COLUMNS)[number];
 
 export const toggleableColumnLabels: Record<ToggleableColumn, string> = {
-  repo:       "Repo",
+  repo:       "Project",
   workflow:   "Workflow",
-  created_by: "Created by",
-  created:    "Created",
-  updated:    "Updated",
-  elapsed:    "Elapsed",
+  created_by: "Started by",
+  created:    "Started",
+  updated:    "Last change",
+  elapsed:    "Time taken",
   size:       "Size",
   changes:    "Changes",
-  pr:         "PR",
+  pr:         "Pull request",
 };
 
 export function parseHiddenColumns(raw: string | null): Set<ToggleableColumn> {

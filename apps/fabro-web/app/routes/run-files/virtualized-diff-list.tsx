@@ -5,9 +5,10 @@ import {
 } from "@pierre/diffs/react";
 
 import { workerFactory } from "../../lib/pierre-diffs-worker";
+import { PIERRE_THEMES } from "../../lib/pierre-theme";
 
 const poolOptions = { workerFactory };
-const highlighterOptions = { theme: "pierre-dark" };
+const highlighterOptions = { theme: PIERRE_THEMES };
 
 export function VirtualizedDiffList({ children }: { children: ReactNode }) {
   return (

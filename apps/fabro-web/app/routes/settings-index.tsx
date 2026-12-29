@@ -16,7 +16,7 @@ export default function SettingsIndex() {
           ) : null}
           <section className="space-y-3">
             {section.label ? (
-              <h2 className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+              <h2 className="text-base font-semibold text-fg">
                 {section.label}
               </h2>
             ) : null}
@@ -25,15 +25,15 @@ export default function SettingsIndex() {
                 <li key={item.href}>
                   <Link
                     to={item.href}
-                    className="group flex h-full items-start gap-3 rounded-md border border-line bg-panel/40 p-4 transition-colors hover:border-line-strong hover:bg-overlay"
+                    className="group flex h-full items-start gap-3 rounded-xl border border-line bg-card p-4 transition-colors hover:border-line-strong hover:bg-overlay"
                   >
                     <item.icon
                       className="size-5 shrink-0 text-fg-3 group-hover:text-fg-2"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-fg">{item.name}</div>
-                      <div className="mt-0.5 text-xs text-fg-3">{item.description}</div>
+                      <div className="text-base/6 font-medium text-fg">{item.name}</div>
+                      <div className="mt-0.5 text-sm/5 text-fg-3">{item.description}</div>
                     </div>
                   </Link>
                 </li>

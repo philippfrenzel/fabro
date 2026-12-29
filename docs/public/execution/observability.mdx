@@ -126,7 +126,7 @@ When running workflows through the API server, subscribe to the [run events endp
 
 ### Web UI
 
-The web frontend consumes the SSE stream automatically and shows stage progress, tool calls, command output, and human interaction as they happen. Use the stage `Chat` view for a readable conversation, `Thread` for the detailed agent transcript and disclosed provider reasoning, and `Debug` for raw stage events. Use the run-level `Run Events` page when you need the full event stream with search and category filters. The `Run Events` page also includes a Waterfall view for comparing stage durations and inspecting timing details from hover popovers.
+The web frontend consumes the SSE stream automatically and shows stage progress, tool calls, command output, and human interaction as they happen. Use the stage `Chat` view for a readable conversation, `Thread` for the detailed agent transcript and disclosed provider reasoning, and `Debug` for raw stage events. Use the `Events` page under **Steps** when you need the full event stream with search and category filters. The `Events` page also includes a Waterfall view for comparing stage durations and inspecting timing details from hover popovers.
 
 <Frame caption="The Stages tab shows the full agent conversation including tool calls and responses.">
   <img src="/images/web/run-stages.png" alt="Fabro web UI run stages showing agent conversation with tool calls" />
@@ -151,8 +151,8 @@ See [stages](/api-reference/run-internals/list-run-stages) and [turns](/api-refe
 
 ## Cost insights
 
-The web UI's **Insights** page shows what finished runs cost, per workflow and size, with each stage's tokens, visits, models and share of the run's cost. The size is the one the runs list shows: XS up to $20, S up to $50, M up to $100, L up to $200, XL above.
+The web UI's **Costs** page shows what finished runs cost, per workflow and size, with each stage's tokens, visits, models and share of the run's cost. The size is the one the task list shows: XS up to $20, S up to $50, M up to $100, L up to $200, XL above.
 
 Use it to forecast a new run before you start it: pick the workflow and the size you expect, and the page shows the expected cost (the median of earlier runs of that size) and a cautious budget (their 80th percentile). When a size has no runs yet, the forecast pools the workflow's runs of every size.
 
-Only succeeded runs count by default; turn on **Include failed runs** to add failed ones. Stages of subscription agents (Codex, Antigravity) are priced at the model catalog's list rates, so their cost is what the same tokens would cost through the API. The data behind the page comes from `GET /api/v1/insights/costs`.
+Only succeeded runs count by default; turn on **Count tasks that didn't work out** to add failed ones. Stages of subscription agents (Codex, Antigravity) are priced at the model catalog's list rates, so their cost is what the same tokens would cost through the API. The data behind the page comes from `GET /api/v1/insights/costs`.

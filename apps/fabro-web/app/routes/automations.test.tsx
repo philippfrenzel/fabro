@@ -159,7 +159,7 @@ describe("automation schedule controls", () => {
         ],
       },
     ]);
-    expect(textContent(renderer.root)).toContain("0 9 * * *· Paused");
+    expect(textContent(renderer.root)).toContain("Every day at 9:00 UTC· Paused");
     expect(button(resumeLabel())).toBeDefined();
     expect(renderer.root.findByType("output").children).toEqual(["revision-1-saved"]);
 
@@ -304,7 +304,7 @@ describe("automation schedule controls", () => {
   test("automations without schedules keep the manual run action", async () => {
     initialAutomation.triggers = [initialAutomation.triggers[0]];
     renderAutomations();
-    await click("Run automation");
+    await click("Start now");
     expect(createRunMock).toHaveBeenCalledWith("nightly");
     expect(replaceAutomationMock).not.toHaveBeenCalled();
   });

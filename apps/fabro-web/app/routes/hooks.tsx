@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { Badge, Muted, Panel, PanelSkeleton, SettingsPageIntro } from "../components/settings-panel";
+import { Muted, Panel, PanelSkeleton, SettingsPageIntro } from "../components/settings-panel";
+import { PageHead } from "../components/page-head";
 import { ErrorState } from "../components/state";
 import { INPUT_CLASS } from "../components/ui";
 import { runStatusDisplay } from "../data/runs";
@@ -33,7 +34,7 @@ const REPO_STATES: Record<IssueHookRepo["state"], { label: string; className: st
 };
 
 export function meta() {
-  return [{ title: "Hooks — Fabro" }];
+  return [{ title: "Tasks from GitHub — Fabro" }];
 }
 
 export const handle = { hideHeader: true };
@@ -41,7 +42,11 @@ export const handle = { hideHeader: true };
 export default function Hooks() {
   return (
     <>
-      <h1 className="mb-2 text-xl font-semibold tracking-tight text-fg">Hooks</h1>
+      <PageHead
+        title="Tasks from GitHub"
+        description="Put the label “fabro” on a GitHub issue and Fabro starts a task for it."
+        back={{ to: "/automations", label: "Automations" }}
+      />
       <HooksStatus />
     </>
   );
@@ -53,8 +58,8 @@ function HooksStatus() {
   if (!data) {
     return error ? (
       <ErrorState
-        title="Couldn't load the hooks"
-        description="The issue webhook service did not answer."
+        title="Couldn't load this page"
+        description="The service that listens to GitHub did not answer."
         onRetry={() => void mutate()}
       />
     ) : (
@@ -65,11 +70,11 @@ function HooksStatus() {
   return (
     <div className="space-y-6">
       <SettingsPageIntro
-        description="Setting the label “fabro” on a GitHub issue starts a run for it. This page shows what each label did and which repositories are connected."
+        description="What each label did, and which repositories are connected."
       />
       {error ? (
         <p role="status" className="text-sm text-coral">
-          The webhook service is not answering. This is the last known state.
+          The service that listens to GitHub is not answering. This is the last known state.
         </p>
       ) : null}
       <EventsPanel events={data.events} />
@@ -81,7 +86,7 @@ function HooksStatus() {
 function EventsPanel({ events }: { events: IssueHookEvent[] }) {
   const [limit, setLimit] = useState(EVENTS_PAGE_SIZE);
   return (
-    <Panel title="Recent triggers">
+    <Panel title="Recent labels">
       {events.length === 0 ? (
         <div className="px-4 py-6 text-sm text-fg-muted">No issue has been labelled yet.</div>
       ) : (
@@ -125,7 +130,7 @@ function EventRow({ event }: { event: IssueHookEvent }) {
           </div>
         ) : null}
       </div>
-      {event.run_id ? <RunLink id={event.run_id} /> : <Muted>No run</Muted>}
+      {event.run_id ? <RunLink id={event.run_id} /> : <Muted>No task</Muted>}
     </div>
   );
 }
@@ -136,7 +141,7 @@ function RunLink({ id }: { id: string }) {
   return (
     <Link to={`/runs/${id}`} title={id} className="inline-flex items-center gap-2 text-fg hover:underline">
       {status ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${status.dot}`} /> : null}
-      {status?.label ?? "Open run"}
+      {status?.label ?? "Open task"}
     </Link>
   );
 }
@@ -195,7 +200,7 @@ function RepoRow({ repo, last }: { repo: IssueHookRepo; last: IssueHookEvent | u
         {shortName(repo.name)}
       </a>
       <div className="flex shrink-0 items-center gap-3 text-xs">
-        {last ? <Badge>{`Last label ${formatRelativeTime(last.at)}`}</Badge> : null}
+        {last ? <span className="text-fg-3">Last label {formatRelativeTime(last.at)}</span> : null}
         <span className={state.className}>{state.label}</span>
       </div>
     </div>

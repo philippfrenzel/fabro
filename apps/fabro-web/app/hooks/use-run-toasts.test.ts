@@ -19,7 +19,7 @@ describe("steeringToastMessage", () => {
       "Steer delivered.",
     );
     expect(steeringToastMessage(control(2, { deliver: { $steer: "try again" } }, false))).toBe(
-      "Steer queued — will apply when an agent stage runs.",
+      "Fabro reads your message as soon as it works on the next step.",
     );
     expect(steeringToastMessage(control(3, { cancel: { reason: "interrupt" } }))).toBe(
       "Agent interrupted.",

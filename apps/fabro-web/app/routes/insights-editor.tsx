@@ -33,10 +33,10 @@ function formatNumber(n: number): string {
 // ── Chart component ──
 
 const BAR_COLORS = [
-  "rgba(90, 200, 168, 0.85)",
-  "rgba(103, 178, 215, 0.85)",
-  "rgba(181, 221, 239, 0.65)",
-  "rgba(240, 164, 91, 0.75)",
+  "var(--chart-bar-1)",
+  "var(--chart-bar-2)",
+  "var(--chart-bar-3)",
+  "var(--chart-bar-4)",
 ];
 
 function BarChart({ result }: { result: QueryResult }) {
@@ -163,7 +163,7 @@ function BarChart({ result }: { result: QueryResult }) {
         </svg>
       )}
       <div className="mt-1 flex items-center gap-4 px-2">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-fg-muted">
+        <span className="font-mono text-xs text-fg-muted">
           {valueCol.replace(/_/g, " ")}
         </span>
       </div>
@@ -182,7 +182,7 @@ function ResultTable({ result }: { result: QueryResult }) {
             {result.columns.map((col) => (
               <th
                 key={col}
-                className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-fg-muted"
+                className="whitespace-nowrap px-3 py-2.5 font-mono text-xs font-semibold text-fg-muted"
               >
                 {col}
               </th>
@@ -269,7 +269,7 @@ function SqlEditor({
         aria-hidden="true"
       >
         {Array.from({ length: lineCount }, (_, i) => (
-          <span key={i + 1} className="text-[11px]">
+          <span key={i + 1} className="text-xs">
             {i + 1}
           </span>
         ))}
@@ -389,7 +389,7 @@ export default function InsightsEditor() {
               <PlayIcon className="size-3.5" />
             )}
             {isRunning ? "Running\u2026" : "Run"}
-            <kbd className="ml-1 hidden rounded border border-line-strong bg-overlay px-1 py-0.5 font-sans text-[10px] leading-none text-fg-muted sm:inline">
+            <kbd className="ml-1 hidden rounded border border-line-strong bg-overlay px-1 py-0.5 font-sans text-xs leading-none text-fg-muted sm:inline">
               {"\u2318\u21B5"}
             </kbd>
           </button>
@@ -404,7 +404,7 @@ export default function InsightsEditor() {
           {/* Results bar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Query stats */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11px] tabular-nums text-fg-muted">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs tabular-nums text-fg-muted">
               <span>
                 Elapsed:{" "}
                 <span className="text-fg-3">
@@ -487,7 +487,7 @@ export default function InsightsEditor() {
           aria-hidden="true"
         />
         <div className="fixed inset-0 flex items-start justify-center pt-[15vh]">
-          <DialogPanel className="w-full max-w-lg rounded-lg border border-line-strong bg-panel shadow-2xl shadow-black/40">
+          <DialogPanel className="w-full max-w-lg rounded-lg border border-line-strong bg-panel shadow-2xl shadow-shade/40">
             <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <DialogTitle className="flex items-center gap-2 text-sm font-semibold text-fg">
                 <SparklesIcon className="size-4 text-teal-500" />

@@ -44,15 +44,15 @@ export function RetryRunDialog({
   return (
     <ConfirmDialog
       open
-      title="Retry this run?"
+      title="Try this task again?"
       description={
         <div className="space-y-3">
-          <p>Retry creates a new run from the saved specification and starts from the beginning.</p>
+          <p>Fabro starts a new task with the same instructions, from the beginning.</p>
           {error && <ErrorMessage message={error} />}
         </div>
       }
-      confirmLabel="Retry run"
-      pendingLabel="Creating run…"
+      confirmLabel="Try again"
+      pendingLabel="Starting…"
       tone="primary"
       pending={pending}
       onConfirm={() => void handleRetry()}

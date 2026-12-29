@@ -88,7 +88,7 @@ describe("extractRequestId", () => {
 
 describe("emptyTransitionToastMessage", () => {
   test("returns the no-changes toast when a populated diff becomes empty", () => {
-    expect(emptyTransitionToastMessage(3, 0)).toBe("No changes in this run.");
+    expect(emptyTransitionToastMessage(3, 0)).toBe("No changes in this task.");
   });
 
   test("returns null when the diff was already empty", () => {
@@ -156,7 +156,7 @@ describe("deepLinkToastMessage", () => {
         "src/missing.ts",
         buildRunFilesPayload({ files: ["src/present.ts"] }),
       ),
-    ).toBe("File src/missing.ts is not in this run.");
+    ).toBe("File src/missing.ts is not in this task.");
   });
 
   test("returns null when the deep-linked file exists", () => {

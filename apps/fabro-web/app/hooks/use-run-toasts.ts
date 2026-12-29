@@ -60,7 +60,7 @@ export function steeringToastMessage(item: RunStreamItem): string | null {
   if (platformRecordKind(item) === "run.notice") {
     const record = getObject(item.item, "record");
     if (getString(record, "code") !== "steer_refused") return null;
-    return getString(record, "message") ?? "Steer refused: no agent stage is running.";
+    return getString(record, "message") ?? "Fabro isn't working on a step that can read your message.";
   }
   if (petriEventName(item) !== "control.requested") return null;
   const ctl = getObject(petriBody(item), "ctl");
@@ -68,7 +68,7 @@ export function steeringToastMessage(item: RunStreamItem): string | null {
   if (getObject(ctl, "deliver")?.$steer !== undefined) {
     const deliverable = getBool(getObject(item.item, "derived"), "deliverable");
     return deliverable === false
-      ? "Steer queued — will apply when an agent stage runs."
+      ? "Fabro reads your message as soon as it works on the next step."
       : "Steer delivered.";
   }
   if (ctl.cancel !== undefined) return "Agent interrupted.";

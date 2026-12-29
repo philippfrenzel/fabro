@@ -15,16 +15,16 @@ export function summarizeBatchLifecycleAction(
 ): BatchLifecycleToast {
   const { requested, succeeded, failed } = summary;
   if (failed === 0) {
-    return { message: `${label}d ${succeeded} ${plural(succeeded, "run", "runs")}.` };
+    return { message: `${label}d ${succeeded} ${plural(succeeded, "task", "tasks")}.` };
   }
   if (succeeded === 0) {
     return {
-      message: `Couldn't ${label.toLowerCase()} ${requested} ${plural(requested, "run", "runs")}. Try again.`,
+      message: `Couldn't ${label.toLowerCase()} ${requested} ${plural(requested, "task", "tasks")}. Try again.`,
       tone:    "error",
     };
   }
   return {
-    message: `${label}d ${succeeded} of ${requested} ${plural(requested, "run", "runs")}. ${failed} failed.`,
+    message: `${label}d ${succeeded} of ${requested} ${plural(requested, "task", "tasks")}. ${failed} failed.`,
     tone:    "error",
   };
 }

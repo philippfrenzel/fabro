@@ -15,7 +15,7 @@ import { PopoverHeader, PopoverRow, PopoverRows } from "./ui";
 function StatusPill({ status }: { status: StageState }) {
   return (
     <span
-      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${stageStatusTone(status)}`}
+      className={`shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium ${stageStatusTone(status)}`}
     >
       {stageStatusLabel(status)}
     </span>

@@ -4,17 +4,20 @@
  * they use, and its recent runs.
  */
 import { Link } from "react-router";
-import { ChevronLeftIcon } from "@heroicons/react/20/solid";
 import type { Run } from "@qltysh/fabro-api-client";
 
-import { Badge } from "../components/settings-panel";
+import { PageHead } from "../components/page-head";
+import { StatusTag } from "../components/status-tag";
 import { EmptyState, ErrorState, LoadingState } from "../components/state";
 import { CopyButton } from "../components/ui";
 import { WorkflowPlan } from "../components/workflow-plan";
 import { WorkflowStages } from "../components/workflow-stages";
+import { mapRunToRunItem } from "../data/runs";
 import { useDocumentTitle } from "../hooks/effects";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
 import { useWorkflow, useWorkflowRuns } from "../lib/queries";
+
+const BACK = { to: "/workflows", label: "All workflows" };
 
 export const handle = { wide: true, hideHeader: true, ownsTitle: true };
 
@@ -27,9 +30,8 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
   // A 404 arrives as null rather than as an error.
   if (workflowQuery.error || workflow === null) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
-        <BackLink />
-        <h1 className="sr-only">Workflow {name}</h1>
+      <div className="max-w-6xl space-y-10">
+        <PageHead title="Workflow" back={BACK} />
         <ErrorState
           title={workflow === null ? "Workflow not found" : "Couldn't load the workflow"}
           description={
@@ -44,8 +46,8 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
   }
   if (!workflow) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
-        <BackLink />
+      <div className="max-w-6xl space-y-10">
+        <PageHead title="Workflow" back={BACK} />
         <LoadingState label="Loading workflow…" />
       </div>
     );
@@ -53,22 +55,15 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
 
   const command = `fabro run ${workflow.slug}`;
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <BackLink />
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight text-fg">{workflow.name}</h1>
-          <Badge>{workflow.source === "user" ? "user" : "project"}</Badge>
-        </div>
-        {workflow.description ? (
-          <p className="max-w-3xl text-sm text-fg-3">{workflow.description}</p>
-        ) : null}
+    <div className="max-w-6xl space-y-10">
+      <PageHead title={workflow.name} description={workflow.description} back={BACK} />
+      <div>
         <dl className="grid max-w-3xl grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-fg-muted">Graph</dt>
+          <dt className="text-fg-3">File</dt>
           <dd className="truncate font-mono text-xs/5 text-fg-2" title={workflow.filename}>
             {workflow.filename}
           </dd>
-          <dt className="text-fg-muted">Start</dt>
+          <dt className="text-fg-3">Start it with</dt>
           <dd className="flex items-center gap-2 font-mono text-xs/5 text-fg-2">
             <span>{command}</span>
             <CopyButton value={command} label="Copy command" />
@@ -81,44 +76,32 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
       <WorkflowStages name={workflow.slug} />
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-fg">Recent runs</h2>
+        <h2 className="text-xl/7 font-semibold text-fg">Recent tasks</h2>
         <WorkflowRuns name={workflow.slug} />
       </section>
     </div>
   );
 }
 
-function BackLink() {
-  return (
-    <Link
-      to="/workflows"
-      className="inline-flex items-center gap-1 text-sm text-fg-3 hover:text-fg"
-    >
-      <ChevronLeftIcon className="size-4" aria-hidden="true" />
-      Workflows
-    </Link>
-  );
-}
-
 function WorkflowRuns({ name }: { name: string }) {
   const runsQuery = useWorkflowRuns(name);
   if (runsQuery.error) {
-    return <ErrorState title="Couldn't load runs" onRetry={() => void runsQuery.mutate()} />;
+    return <ErrorState title="Couldn't load the tasks" onRetry={() => void runsQuery.mutate()} />;
   }
   if (runsQuery.data === undefined) {
-    return <LoadingState label="Loading runs…" />;
+    return <LoadingState label="Loading tasks…" />;
   }
   const runs = runsQuery.data?.data ?? [];
   if (runs.length === 0) {
     return (
       <EmptyState
-        title="Not run yet"
-        description="Runs of this workflow show up here once it has been started."
+        title="Not used yet"
+        description="Tasks that follow this workflow show up here."
       />
     );
   }
   return (
-    <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-panel">
+    <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
       {runs.map((run) => (
         <RunRow key={run.id} run={run} />
       ))}
@@ -131,12 +114,12 @@ function RunRow({ run }: { run: Run }) {
   return (
     <Link
       to={`/runs/${encodeURIComponent(run.id)}`}
-      className="flex items-center justify-between gap-4 px-4 py-3 text-sm transition-colors hover:bg-overlay"
+      className="flex items-center justify-between gap-4 px-4 py-3 text-base/6 transition-colors hover:bg-overlay"
     >
-      <span className="min-w-0 truncate text-fg">{run.title}</span>
+      <span className="min-w-0 truncate font-medium text-fg">{run.title}</span>
       <span className="flex shrink-0 items-center gap-3 text-fg-3">
-        <Badge>{run.lifecycle.status.kind}</Badge>
-        <span title={formatAbsoluteTs(createdAt)}>{formatRelativeTime(createdAt)}</span>
+        <StatusTag status={mapRunToRunItem(run).column ?? "pending"} />
+        <span className="text-sm max-sm:hidden" title={formatAbsoluteTs(createdAt)}>{formatRelativeTime(createdAt)}</span>
       </span>
     </Link>
   );

@@ -16,7 +16,7 @@ export function meta() {
 
 const DESCRIPTION = (
   <>
-    Authentication methods and permitted GitHub usernames. Edit via{" "}
+    Who can sign in, and how. Edit in{" "}
     <code className="font-mono text-fg-2">settings.toml</code>; changes take
     effect on the next server restart.
   </>

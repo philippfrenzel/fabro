@@ -36,7 +36,7 @@ export function principalDisplay(actor: Principal): PrincipalDisplay {
       } else {
         const initial = actor.login.charAt(0).toUpperCase() || "?";
         glyph = (
-          <span className="grid size-5 place-items-center rounded-full bg-teal-500/20 font-mono text-[10px] font-medium text-teal-500">
+          <span className="grid size-5 place-items-center rounded-full bg-teal-500/20 font-mono text-xs font-medium text-teal-500">
             {initial}
           </span>
         );

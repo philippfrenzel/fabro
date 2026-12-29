@@ -91,7 +91,7 @@ function SidebarRow({ to, icon: Icon, iconClass, label, trailing, active, collap
       <Icon className={`size-4 shrink-0 ${iconClass} ${spin ? "animate-spin" : ""}`} />
       <span className={collapsed ? "sr-only" : "flex-1 truncate"}>{label}</span>
       {trailing != null && !collapsed && (
-        <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">{trailing}</span>
+        <span className="shrink-0 text-xs tabular-nums text-fg-muted">{trailing}</span>
       )}
     </Link>
   );
@@ -130,7 +130,7 @@ function SectionHeading({
   }
   return (
     <div className="flex h-7 items-center justify-between">
-      <h2 className="px-2 text-xs font-medium uppercase tracking-wider text-fg-muted">{title}</h2>
+      <h2 className="px-2 text-sm font-medium text-fg-3">{title}</h2>
       {toggle}
     </div>
   );
@@ -143,17 +143,18 @@ interface StageSidebarProps {
   activeLink?: "settings" | "source" | "logs" | "artifacts" | "events";
 }
 
-const WORKFLOW_LINKS: ReadonlyArray<{
+/** The raw records behind a task. */
+export const WORKFLOW_LINKS: ReadonlyArray<{
   key: NonNullable<StageSidebarProps["activeLink"]>;
   path: string;
   icon: ComponentType<{ className?: string }>;
   label: string;
 }> = [
-  { key: "source", path: "source", icon: MapIcon, label: "Graph Source" },
-  { key: "logs", path: "logs", icon: Bars3BottomLeftIcon, label: "Run Logs" },
-  { key: "events", path: "events", icon: BoltIcon, label: "Run Events" },
-  { key: "artifacts", path: "artifacts", icon: PaperClipIcon, label: "Artifacts" },
-  { key: "settings", path: "settings", icon: DocumentTextIcon, label: "Run Settings" },
+  { key: "source", path: "source", icon: MapIcon, label: "Workflow source" },
+  { key: "logs", path: "logs", icon: Bars3BottomLeftIcon, label: "Logs" },
+  { key: "events", path: "events", icon: BoltIcon, label: "Events" },
+  { key: "artifacts", path: "artifacts", icon: PaperClipIcon, label: "Saved files" },
+  { key: "settings", path: "settings", icon: DocumentTextIcon, label: "Settings" },
 ];
 
 export function StageSidebar({ stages, runId, selectedStageId, activeLink }: StageSidebarProps) {
@@ -206,17 +207,17 @@ export function StageSidebar({ stages, runId, selectedStageId, activeLink }: Sta
 
   return (
     <PhoneDisclosure
-      label={stages.length > 0 ? `Stages (${stages.length})` : "Workflow"}
+      label={stages.length > 0 ? `Steps (${stages.length})` : "Technical"}
       summary={selectedLabel}
     >
     <nav
-      aria-label="Stages and workflow"
+      aria-label="Steps and records"
       className={`${collapsed ? "w-12" : "w-full md:w-56"} shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}
     >
       <div className="space-y-6">
         {stages.length > 0 && (
           <div>
-            <SectionHeading title="Stages" collapsed={collapsed} toggle={toggleButton} />
+            <SectionHeading title="Steps" collapsed={collapsed} toggle={toggleButton} />
             <ul className="mt-2 space-y-0.5 overflow-hidden">
               {stages.map((stage) => {
                 const config = statusConfig[stage.status];
@@ -241,7 +242,7 @@ export function StageSidebar({ stages, runId, selectedStageId, activeLink }: Sta
 
         <div>
           <SectionHeading
-            title="Workflow"
+            title="Technical"
             collapsed={collapsed}
             toggle={stages.length === 0 ? toggleButton : undefined}
           />

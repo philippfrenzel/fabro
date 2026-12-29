@@ -36,7 +36,7 @@ function StatItem({
     tone === "success" ? "text-mint" : tone === "danger" ? "text-coral" : "text-fg";
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-fg-muted">
+      <span className="text-xs font-medium text-fg-muted">
         {label}
       </span>
       <span data-stat={label} className={`font-mono text-xl tabular-nums ${toneClass}`}>
@@ -58,14 +58,14 @@ function ChildRow({
   const inner = (
     <>
       <span
-        className={`inline-flex w-24 shrink-0 justify-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${tone}`}
+        className={`inline-flex w-24 shrink-0 justify-center rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}
       >
         {stageStatusLabel(row.status)}
       </span>
       <span className="min-w-0 flex flex-1 items-baseline gap-2">
         <span className="truncate font-mono text-sm text-fg-3">{row.label}</span>
         {row.detail && (
-          <span className="shrink-0 font-mono text-[11px] text-fg-muted">
+          <span className="shrink-0 font-mono text-xs text-fg-muted">
             {row.detail}
           </span>
         )}
@@ -200,7 +200,7 @@ export function ParallelChildren({
       </section>
 
       <section>
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
+        <h3 className="mb-2 text-xs font-medium text-fg-muted">
           Branches
         </h3>
         {rows.length === 0 ? (

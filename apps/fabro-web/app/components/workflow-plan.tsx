@@ -14,7 +14,7 @@ import { loadOverviewMode, parseSourceDirection, saveOverviewMode } from "../lib
 import { useWorkflowGraph } from "../lib/queries";
 
 const MODES: { mode: OverviewMode; label: string }[] = [
-  { mode: "graph", label: "Graph" },
+  { mode: "graph", label: "Diagram" },
   { mode: "metro", label: "Metro map" },
 ];
 
@@ -27,7 +27,7 @@ export function WorkflowPlan({ name, source }: { name: string; source: string })
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-sm font-semibold text-fg">{mode === "metro" ? "Metro map" : "Graph"}</h2>
+        <h2 className="text-xl/7 font-semibold text-fg">How it works</h2>
         <ModeSwitch mode={mode} onChange={setMode} />
       </div>
       <WorkflowDrawing name={name} source={source} mode={mode} />
@@ -37,14 +37,14 @@ export function WorkflowPlan({ name, source }: { name: string; source: string })
 
 function ModeSwitch({ mode, onChange }: { mode: OverviewMode; onChange: (mode: OverviewMode) => void }) {
   return (
-    <div role="group" aria-label="Show workflow as" className="flex rounded-md border border-line bg-panel p-0.5 text-xs">
+    <div role="group" aria-label="Show workflow as" className="flex rounded-lg border border-line bg-panel p-0.75 text-sm">
       {MODES.map((option) => (
         <button
           key={option.mode}
           type="button"
           aria-pressed={mode === option.mode}
           onClick={() => onChange(option.mode)}
-          className={`rounded px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 ${
+          className={`min-h-9 rounded-md px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 ${
             mode === option.mode ? "bg-overlay-strong text-fg" : "text-fg-muted hover:bg-overlay hover:text-fg-3"
           }`}
         >
@@ -53,6 +53,11 @@ function ModeSwitch({ mode, onChange }: { mode: OverviewMode; onChange: (mode: O
       ))}
     </div>
   );
+}
+
+/** Graphviz output follows the device's colour scheme; the app's theme can differ. */
+export function withoutDeviceTheme(svg: string): string {
+  return svg.replace(/<style>[^<]*<\/style>/g, "");
 }
 
 function WorkflowDrawing({ name, source, mode }: { name: string; source: string; mode: OverviewMode }) {
@@ -76,9 +81,9 @@ function WorkflowDrawing({ name, source, mode }: { name: string; source: string;
   if (svg) {
     return (
       <div
-        className="overflow-auto rounded-md border border-line bg-panel p-4 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+        className="graph-svg overflow-auto rounded-xl border border-line bg-panel p-4 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
         // The SVG comes from the server's own Graphviz render, as on the run page.
-        dangerouslySetInnerHTML={{ __html: svg }}
+        dangerouslySetInnerHTML={{ __html: withoutDeviceTheme(svg) }}
       />
     );
   }
@@ -88,8 +93,8 @@ function WorkflowDrawing({ name, source, mode }: { name: string; source: string;
         {source}
       </pre>
     ) : (
-      <ErrorState title="Couldn't render the graph" />
+      <ErrorState title="Couldn't draw this workflow" />
     );
   }
-  return <LoadingState label="Rendering graph…" />;
+  return <LoadingState label="Drawing the workflow…" />;
 }

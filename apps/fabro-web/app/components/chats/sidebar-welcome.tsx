@@ -14,14 +14,14 @@ const EXAMPLE_PROMPTS = [
   {
     Icon: ExclamationTriangleIcon,
     heading: "Surface errors",
-    description: "Find errors, warnings, and failed steps in this run.",
+    description: "Find errors, warnings, and failed steps in this task.",
     prompt:
       "Analyze this workflow run for any errors, exceptions, failed operations, or unexpected behavior. Include details about what went wrong, when it occurred, and potential causes or fixes.",
   },
   {
     Icon: BoltIcon,
     heading: "Analyze performance",
-    description: "Spot the slowest stages and where time was spent.",
+    description: "Spot the slowest steps and where time was spent.",
     prompt:
       "Analyze the performance of this workflow run, including tool execution times, API call latencies, timeouts, and any bottlenecks. Compare timing across similar operations and identify optimization opportunities.",
   },

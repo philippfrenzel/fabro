@@ -189,7 +189,7 @@ describe("run lifecycle actions", () => {
     const result = await cancelRun("run-1");
     expect(result.lifecycle.status.kind).toBe("running");
     expect(result.lifecycle.pending_control).toBe("cancel");
-    expect(cancellationSuccessMessage(result)).toBe("Cancellation requested.");
+    expect(cancellationSuccessMessage(result)).toBe("Stopping the task…");
   });
 
   test("archiveRun parses a 200 response", async () => {
@@ -388,11 +388,11 @@ describe("run lifecycle actions", () => {
   });
 
   test("mapError returns user-facing copy for lifecycle conflicts", () => {
-    expect(mapError({ status: 409, errors: [] }, "cancel")).toBe("This run can no longer be cancelled.");
-    expect(mapError({ status: 409, errors: [] }, "approve")).toBe("This run is no longer pending approval.");
-    expect(mapError({ status: 409, errors: [] }, "deny")).toBe("This run is no longer pending approval.");
-    expect(mapError({ status: 409, errors: [] }, "archive")).toBe("Only terminal runs can be archived.");
-    expect(mapError({ status: 409, errors: [] }, "unarchive")).toBe("Active runs can't be unarchived.");
+    expect(mapError({ status: 409, errors: [] }, "cancel")).toBe("This task can no longer be stopped.");
+    expect(mapError({ status: 409, errors: [] }, "approve")).toBe("This task no longer waits for approval.");
+    expect(mapError({ status: 409, errors: [] }, "deny")).toBe("This task no longer waits for approval.");
+    expect(mapError({ status: 409, errors: [] }, "archive")).toBe("Only a finished task can be archived.");
+    expect(mapError({ status: 409, errors: [] }, "unarchive")).toBe("This task isn't archived.");
   });
 
   test("status predicates align with the documented run statuses", () => {
@@ -455,11 +455,11 @@ describe("run lifecycle actions", () => {
     const cancelled = makeRun({ kind: "failed", reason: "cancelled" });
     cancelled.lifecycle.pending_control = "cancel";
     expect(isCancellationPending(cancelled, true)).toBe(false);
-    expect(cancellationSuccessMessage(cancelled)).toBe("Run cancelled.");
+    expect(cancellationSuccessMessage(cancelled)).toBe("Task stopped.");
     expect(isCancellationPendingState("running", "cancel")).toBe(true);
     expect(isCancellationPendingState("failed", "cancel", true)).toBe(false);
-    expect(cancellationActionLabel(true)).toBe("Cancelling…");
-    expect(cancellationActionLabel(false)).toBe("Cancel");
+    expect(cancellationActionLabel(true)).toBe("Stopping…");
+    expect(cancellationActionLabel(false)).toBe("Stop task");
   });
 });
 
@@ -486,8 +486,8 @@ describe("retryRun", () => {
   });
 
   test("maps retry failures with actionable fallback messages", () => {
-    expect(mapError({ status: 404, errors: [] }, "retry")).toBe("This run no longer exists.");
-    expect(mapError({ status: 409, errors: [] }, "retry")).toBe("Only terminal, non-archived runs can be retried.");
-    expect(mapError(new Error("offline"), "retry")).toBe("Couldn't retry the run right now. Try again.");
+    expect(mapError({ status: 404, errors: [] }, "retry")).toBe("This task no longer exists.");
+    expect(mapError({ status: 409, errors: [] }, "retry")).toBe("Only a finished task can be tried again.");
+    expect(mapError(new Error("offline"), "retry")).toBe("Couldn't try the task again right now. Try again.");
   });
 });

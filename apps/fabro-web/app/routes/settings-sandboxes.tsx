@@ -35,22 +35,22 @@ type SandboxProvider = {
 };
 
 const DESCRIPTION =
-  "Runtime environments where workflow stages execute. Configured via settings.toml.";
+  "Where Fabro does its work. Set up in settings.toml.";
 
 // Display copy for the providers linked into the server. Any other kind is a
 // sandbox-driver plugin configured under `server.sandbox.providers.<kind>`.
 const BUNDLED_PROVIDER_COPY: Record<string, Omit<SandboxProvider, "id" | "enabled" | "bundled">> = {
   [LOCAL_PROVIDER]: {
     name: "Local",
-    description: "Run stages directly on the Fabro host.",
+    description: "Works directly on the Fabro server.",
   },
   [DOCKER_PROVIDER]: {
     name: "Docker",
-    description: "Run stages in isolated Docker containers on the host daemon.",
+    description: "Works in separate Docker containers on the server.",
   },
   [DAYTONA_PROVIDER]: {
     name: "Daytona",
-    description: "Run stages in cloud sandboxes managed by Daytona.",
+    description: "Works in the cloud, managed by Daytona.",
     secretName: "DAYTONA_API_KEY",
   },
 };
@@ -167,7 +167,7 @@ function ProviderLogo({ provider }: { provider: SandboxProvider }) {
 
   if (provider.id === LOCAL_PROVIDER) {
     return (
-      <span className={`${chip} text-page ${dim}`}>
+      <span className={`${chip} text-navy-950 ${dim}`}>
         <ComputerDesktopIcon className="size-6" aria-hidden="true" />
       </span>
     );
@@ -175,14 +175,14 @@ function ProviderLogo({ provider }: { provider: SandboxProvider }) {
 
   if (failed || !provider.bundled) {
     return (
-      <span className={`${chip} text-base font-medium text-page ${dim}`}>
+      <span className={`${chip} text-base font-medium text-navy-950 ${dim}`}>
         {provider.name.charAt(0)}
       </span>
     );
   }
 
   return (
-    <span className={`${chip} text-page ${dim}`}>
+    <span className={`${chip} text-navy-950 ${dim}`}>
       <img
         alt=""
         src={`/images/sandboxes/${provider.id}.svg`}

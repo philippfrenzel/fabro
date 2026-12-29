@@ -391,7 +391,7 @@ function SandboxTransportFields({ values, patch, isEdit }: TransportFieldsProps)
       <CommandRow
         values={values}
         patch={patch}
-        help="Command and arguments used to launch the MCP server inside the run sandbox."
+        help="Command and arguments used to launch the MCP server inside the task's sandbox."
         placeholder="python server.py"
       />
       <Row title={<Label required>Port</Label>} help="Port where the in-sandbox MCP server listens.">
@@ -546,7 +546,7 @@ function EntryHint({
             }}
             className="font-medium text-amber underline underline-offset-2 hover:text-fg"
           >
-            Store as secret
+            Save under Keys and passwords
           </button>
         </p>
       ) : null}

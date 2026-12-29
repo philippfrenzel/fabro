@@ -16,7 +16,7 @@ export function DetailField({
 }) {
   return (
     <div>
-      <div className="mb-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
+      <div className="mb-1 text-xs font-medium text-fg-muted">
         {label}
       </div>
       <div className={mono ? "font-mono text-sm text-fg-3" : "text-sm text-fg-3"}>

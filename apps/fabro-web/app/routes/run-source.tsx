@@ -34,7 +34,7 @@ export default function RunSource() {
           </div>
         ) : !source ? (
           <div className="rounded-md border border-line bg-panel-alt p-4">
-            <p className="text-sm text-fg-muted">No graph source available for this run.</p>
+            <p className="text-sm text-fg-muted">No graph source available for this task.</p>
           </div>
         ) : (
           <CollapsibleFile

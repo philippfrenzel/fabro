@@ -13,10 +13,10 @@ const ACTIONS_TRIGGER_CLASS =
   `${SECONDARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-60`;
 
 const MENU_ITEM_CLASS =
-  "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-fg-3 transition-colors data-focus:bg-overlay data-focus:text-fg data-focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
+  "flex w-full items-center gap-2 min-h-11 px-3.5 py-2 text-left text-sm text-fg-3 transition-colors data-focus:bg-overlay data-focus:text-fg data-focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
 
 const MENU_ITEM_DANGER_CLASS =
-  "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-coral transition-colors data-focus:bg-coral/10 data-focus:text-coral data-focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
+  "flex w-full items-center gap-2 min-h-11 px-3.5 py-2 text-left text-sm text-coral transition-colors data-focus:bg-coral/10 data-focus:text-coral data-focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
 
 export function focusSteerAfterMenuClose(focus: () => void) {
   globalThis.setTimeout(focus, 0);
@@ -88,13 +88,13 @@ export function ActionsMenu({ runId, groups, pending = false }: ActionsMenuProps
     <Menu as="div" className="shrink-0">
       <MenuButton className={ACTIONS_TRIGGER_CLASS} disabled={anyPending}>
         {anyPending && <ArrowPathIcon className="size-4 animate-spin" aria-hidden="true" />}
-        Actions
+        More
         <ChevronDownIcon className="-mr-1 size-4 text-fg-muted" aria-hidden="true" />
       </MenuButton>
       <MenuItems
         transition
         anchor={{ to: "bottom end", gap: 4 }}
-        className="z-20 w-44 origin-top-right rounded-md bg-panel py-1 outline-1 -outline-offset-1 outline-line-strong transition data-closed:scale-95 data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
+        className="z-20 w-60 origin-top-right rounded-xl bg-panel py-1.5 shadow-xl shadow-shade/30 outline-1 -outline-offset-1 outline-line-strong transition data-closed:scale-95 data-closed:opacity-0 data-enter:duration-100 data-enter:ease-out data-leave:duration-75 data-leave:ease-in"
       >
         <MenuItem>
           {({ close }) => (
@@ -115,7 +115,7 @@ export function ActionsMenu({ runId, groups, pending = false }: ActionsMenuProps
               }}
               className={MENU_ITEM_CLASS}
             >
-              {runIdCopied ? "Copied!" : "Copy run ID"}
+              {runIdCopied ? "Copied!" : "Copy task ID"}
             </button>
           )}
         </MenuItem>
