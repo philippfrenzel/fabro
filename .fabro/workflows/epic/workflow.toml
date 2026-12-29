@@ -1,0 +1,24 @@
+_version = 1
+
+[workflow]
+name = "epic"
+description = "Works through all sub-issues of an epic, one run and one pull request each, on an epic branch; ends with a single pull request for review"
+graph = "workflow.fabro"
+
+[run.inputs]
+# Workflow that delivers one issue. It must take the input `base` and merge its own pull
+# request into that branch, as kiss does. A name, a path or OWNER/REPO:WORKFLOW.
+workflow = "philippfrenzel/fabro:kiss"
+# The fabro command the run starts the others with. It must be signed in to the server.
+fabro = "fabro"
+
+# The last stage opens the only pull request against the default branch itself.
+[run.pull_request]
+enabled = false
+draft = false
+auto_merge = false
+
+[run.integrations.github.permissions]
+issues = "read"
+pull_requests = "write"
+contents = "write"

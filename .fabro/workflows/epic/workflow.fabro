@@ -1,0 +1,414 @@
+// EPIC: work through all sub-issues of a GitHub epic with one human review at the end.
+//   Setup -> Prepare -> Start? -> [ Next issue -> Run issue ]* -> Final check -> Pull request
+//
+//   fabro run epic --environment local --goal "Epic #434"
+//
+// - All work is collected on the branch `epic/<number>`. Each issue is delivered by a run of
+//   its own (input `workflow`, default kiss), a child of this run, with its own pull request
+//   that is merged into the epic branch. The default branch changes only when the human
+//   merges the last pull request.
+// - The order is that of the sub-issues; an issue waits for its "Blocked by" issues.
+// - Before every issue the default branch is merged into the epic branch.
+// - An issue that is not merged is set aside. The issues that do not depend on it go on, and
+//   the human is asked only when nothing else can run.
+// - No agent decides about order, state or merging: that is the script below. Its state is
+//   `.epic/plan.json`, which git ignores. What is already merged is read from GitHub, so a new
+//   run for the same epic continues where an earlier one stopped.
+// Needs the local environment: the child runs start from the clone in `.epic/target`.
+digraph Epic {
+    graph [
+        goal="Deliver all issues of the epic",
+        // Petri budgets a node with min(node max_visits, graph max_node_visits).
+        max_node_visits=300,
+        // Waiting for an issue's run is silence for hours, not a stall.
+        stall_timeout="0s",
+        backend="acp",
+        acp.command="claude-agent-acp"
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    // Writes the program every other script stage calls. It contains no double quotes and no
+    // backslashes, so it stands here exactly as it runs.
+    setup [label="Read epic", shape=parallelogram, on_failure="exit", timeout="15m", script="set -e
+mkdir -p .epic
+X=$(git rev-parse --git-common-dir)/info/exclude
+mkdir -p $(dirname $X)
+grep -qxF .epic/ $X 2>/dev/null || echo .epic/ >> $X
+cat > .epic/epic.py <<'PY'
+import json, os, re, subprocess, sys, time
+
+# States of an issue: todo, running, merged, failed, skipped, done (nothing to do in this epic).
+NL = chr(10)
+PLAN = '.epic/plan.json'
+TARGET = '.epic/target'
+OPEN = ('todo', 'running', 'failed')
+
+
+def sh(*cmd, cwd=None, ok=False):
+    r = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode and not ok:
+        sys.exit('failed: ' + ' '.join(cmd)[:300] + NL + (r.stderr or r.stdout)[-2000:])
+    return r if ok else r.stdout.strip()
+
+
+def git(*args, **kw):
+    return sh('git', *args, cwd=TARGET, **kw)
+
+
+def api(path, *args):
+    return json.loads(sh('gh', 'api', path, *args) or 'null')
+
+
+def pages(path):
+    out, page = [], 1
+    while True:
+        part = api(path + ('&' if '?' in path else '?') + 'per_page=100&page=' + str(page))
+        out += part
+        if len(part) < 100:
+            return out
+        page += 1
+
+
+def load():
+    with open(PLAN, encoding='utf-8') as f:
+        plan = json.load(f)
+    # The prepare stage may reorder and correct the plan. Never run on a broken one.
+    numbers = [i['number'] for i in plan['issues']]
+    if len(set(numbers)) != len(numbers):
+        sys.exit('plan.json lists an issue twice')
+    for i in plan['issues']:
+        unknown = [b for b in i['blocked_by'] if b not in numbers]
+        if unknown:
+            sys.exit('#%d is blocked by %s, which is not in the plan' % (i['number'], unknown))
+        if i['state'] not in OPEN + ('merged', 'skipped', 'done'):
+            sys.exit('#%d has the unknown state %s' % (i['number'], i['state']))
+    return plan
+
+
+def save(plan):
+    with open(PLAN + '.new', 'w', encoding='utf-8') as f:
+        json.dump(plan, f, indent=2, ensure_ascii=False)
+    os.replace(PLAN + '.new', PLAN)
+
+
+def route(label, text):
+    # A human gate shows the response of the last stage. Scripts have none, so name this one.
+    print(text)
+    print(json.dumps({'preferred_next_label': label,
+                      'context_updates': {'last_stage': 'next', 'response.next': text}}))
+
+
+def table(plan):
+    rows = []
+    for i in plan['issues']:
+        row = '- #%d %s: %s' % (i['number'], i['title'], i['state'])
+        waits = [b for b in i['blocked_by']]
+        if waits:
+            row += ' (after ' + ', '.join('#%d' % b for b in waits) + ')'
+        if i.get('pr'):
+            row += ' ' + i['pr']
+        if i.get('note'):
+            row += ' - ' + i['note']
+        rows.append(row)
+    return NL.join(rows)
+
+
+def pull_of(plan, head):
+    owner = plan['repo'].split('/')[0]
+    found = api('repos/%s/pulls?state=all&head=%s:%s' % (plan['repo'], owner, head))
+    return found[0] if found else None
+
+
+def record(plan, issue):
+    # Reads from GitHub whether the pull request of the issue's run reached the epic branch.
+    pull = pull_of(plan, 'fabro/run/' + issue['run']) if issue.get('run') else None
+    if not pull:
+        issue['state'] = 'failed'
+        issue['note'] = 'the run ended without a pull request'
+        return
+    issue['pr'] = pull['html_url']
+    if pull['merged_at'] and pull['base']['ref'] == plan['branch']:
+        issue.update(state='merged', note='', commit=pull['merge_commit_sha'])
+    elif pull['merged_at']:
+        save(plan)
+        sys.exit('STOP: %s was merged into %s instead of %s. The workflow for single issues must '
+                 'honour the input base.' % (pull['html_url'], pull['base']['ref'], plan['branch']))
+    else:
+        issue['state'] = 'failed'
+        issue['note'] = 'the pull request is not merged (%s)' % pull['state']
+
+
+def setup(goal):
+    m = re.search('issues/([0-9]+)', goal) or re.search('#([0-9]+)', goal)
+    if not m:
+        sys.exit('Name the epic in the goal, for example: Epic #434')
+    number = int(m.group(1))
+    url = sh('git', 'remote', 'get-url', 'origin')
+    repo = re.sub('[.]git/?$', '', url).replace(':', '/').rstrip('/')
+    repo = '/'.join(repo.split('/')[-2:])
+    epic = api('repos/%s/issues/%d' % (repo, number))
+    default = api('repos/' + repo)['default_branch']
+    branch = 'epic/%d' % number
+
+    subs = pages('repos/%s/issues/%d/sub_issues' % (repo, number))
+    if not subs:
+        # No linked sub-issues: the task list in the epic's text.
+        for n in re.findall('^ *[-*] [[][ xX][]] *#([0-9]+)', epic['body'] or '', re.M):
+            subs.append(api('repos/%s/issues/%s' % (repo, n)))
+    if not subs:
+        sys.exit('Issue #%d has neither sub-issues nor a task list with issues' % number)
+
+    members = [s['number'] for s in subs]
+    issues = []
+    for s in subs:
+        blockers = set()
+        r = sh('gh', 'api', 'repos/%s/issues/%d/dependencies/blocked_by' % (repo, s['number']), ok=True)
+        if r.returncode == 0:
+            blockers |= {b['number'] for b in json.loads(r.stdout or '[]')}
+        for line in (s['body'] or '').split(NL):
+            if re.search('blocked by|wartet auf|depends on', line, re.I):
+                blockers |= {int(n) for n in re.findall('#([0-9]+)', line)}
+        issues.append({
+            'number': s['number'], 'title': s['title'], 'url': s['html_url'],
+            'blocked_by': [n for n in members if n in blockers and n != s['number']],
+            'state': 'done' if s['state'] == 'closed' else 'todo',
+            'note': 'already closed' if s['state'] == 'closed' else '',
+            'run': None, 'pr': None, 'commit': None,
+        })
+
+    if not os.path.isdir(TARGET):
+        sh('git', 'clone', '-q', url, TARGET)
+    for key, value in (('user.name', 'fabro'), ('user.email', 'fabro@localhost')):
+        if git('config', key, ok=True).returncode:
+            git('config', key, value)
+    git('fetch', '-q', 'origin')
+    if git('rev-parse', '-q', '--verify', 'origin/' + branch, ok=True).returncode:
+        git('checkout', '-q', '-B', branch, 'origin/' + default)
+        git('push', '-q', '-u', 'origin', branch)
+    else:
+        git('checkout', '-q', '-B', branch, 'origin/' + branch)
+
+    plan = {'repo': repo, 'epic': number, 'title': epic['title'], 'url': epic['html_url'],
+            'default': default, 'branch': branch, 'issues': issues, 'conflicts': 0}
+    # An earlier run for this epic: what it merged stays merged.
+    for p in pages('repos/%s/pulls?state=closed&base=%s' % (repo, branch)):
+        if not p['merged_at']:
+            continue
+        named = re.findall('(?:refs|closes) #([0-9]+)', p['body'] or '', re.I)
+        for i in issues:
+            if str(i['number']) in named[:1]:
+                i.update(state='merged', note='', pr=p['html_url'], commit=p['merge_commit_sha'])
+    save(plan)
+    with open('.epic/epic.md', 'w', encoding='utf-8') as f:
+        f.write('# %s%s%s%s' % (epic['title'], NL + NL, epic['body'] or '', NL))
+    print('Epic #%d: %s' % (number, epic['title']))
+    print('Collected on %s, final pull request against %s' % (branch, default))
+    print(table(plan))
+
+
+def sync(plan):
+    # Brings the epic branch up to date with GitHub and the default branch.
+    b = plan['branch']
+    git('fetch', '-q', 'origin')
+    if git('status', '--porcelain') or git('rev-parse', '-q', '--verify', 'MERGE_HEAD', ok=True).returncode == 0:
+        git('merge', '--abort', ok=True)
+        git('reset', '-q', '--hard')
+    git('checkout', '-q', b)
+    for ref in ('origin/' + b, 'origin/' + plan['default']):
+        r = git('merge', '-q', '--no-edit', ref, ok=True)
+        if r.returncode:
+            git('merge', '--abort', ok=True)
+            return ref
+    git('push', '-q', 'origin', b)
+    return None
+
+
+def next_issue():
+    plan = load()
+    states = {i['number']: i['state'] for i in plan['issues']}
+    running = [i for i in plan['issues'] if i['state'] == 'running']
+    if running:
+        # The run stage was interrupted: go back to the run that was started.
+        return route('Run', 'Back to #%d' % running[0]['number'])
+    conflict = sync(plan)
+    if conflict:
+        plan['conflicts'] += 1
+        save(plan)
+        if plan['conflicts'] > 2:
+            return route('Ask', 'Merging %s into %s conflicts, and two attempts to resolve it failed. '
+                         'Resolve it on GitHub or locally, then choose C.' % (conflict, plan['branch']))
+        return route('Conflict', 'Merging %s into %s conflicts.' % (conflict, plan['branch']))
+    plan['conflicts'] = 0
+    ready = [i for i in plan['issues'] if i['state'] == 'todo'
+             and all(states[b] in ('merged', 'done') for b in i['blocked_by'])]
+    if ready:
+        ready[0]['state'] = 'running'
+        ready[0]['run'] = None
+        save(plan)
+        return route('Run', 'Next: #%d %s' % (ready[0]['number'], ready[0]['title']))
+    save(plan)
+    if any(i['state'] in OPEN for i in plan['issues']):
+        return route('Ask', 'No open issue of epic #%d can run now.%s%s' % (plan['epic'], NL + NL, table(plan)))
+    if any(i['state'] == 'merged' for i in plan['issues']):
+        return route('Done', 'All issues are through.' + NL + NL + table(plan))
+    route('Nothing merged', 'No issue was merged, so there is no pull request to open.' + NL + NL + table(plan))
+
+
+def goal_for(plan, issue):
+    done = ['#%d (%s)' % (i['number'], i['pr'] or 'closed') for i in plan['issues'] if i['state'] in ('merged', 'done')]
+    parts = [
+        'Implement GitHub issue #%d of %s: %s' % (issue['number'], plan['repo'], issue['title']),
+        'Issue: ' + issue['url'],
+        'It is one package of epic #%d (%s). The packages are collected on the branch %s. This run starts '
+        'from that branch, and its pull request goes there, never to %s. Where the issue or the epic asks '
+        'for predecessors in %s, the epic branch counts. Do only this issue.'
+        % (plan['epic'], plan['url'], plan['branch'], plan['default'], plan['default']),
+        'Already on the branch or closed: ' + (', '.join(done) or 'nothing yet'),
+    ]
+    if os.path.exists('.epic/decisions.md'):
+        with open('.epic/decisions.md', encoding='utf-8') as f:
+            parts.append('Decisions made for the whole epic:' + NL + f.read().strip())
+    # Fabro would read double braces in a goal as a template.
+    return (NL + NL).join(parts).replace('{' * 2, '{ {').replace('{%', '{ %').replace('{#', '{ #')
+
+
+def run_issue(fabro, workflow):
+    plan = load()
+    issue = [i for i in plan['issues'] if i['state'] == 'running'][0]
+    if not issue['run']:
+        with open('.epic/goal.md', 'w', encoding='utf-8') as f:
+            f.write(goal_for(plan, issue))
+        cmd = [fabro, 'run', workflow, '--detach', '--environment', 'local', '--target-from', TARGET,
+               '--goal-file', '.epic/goal.md', '--input', 'base=' + plan['branch'],
+               '--label', 'github.issue.url=' + issue['url'], '--label', 'github.issue.title=' + issue['title'],
+               '--label', 'epic=%d' % plan['epic']]
+        own = sh('git', 'branch', '--show-current')
+        if own.startswith('fabro/run/'):
+            cmd += ['--parent', own[len('fabro/run/'):]]
+        r = sh(*cmd, ok=True)
+        ids = re.findall('[0-9A-HJKMNP-TV-Z]{26}', r.stdout)
+        if r.returncode or not ids:
+            issue.update(state='failed', note='the run did not start: ' + (r.stderr or r.stdout).strip()[-600:])
+            save(plan)
+            return print(issue['note'])
+        issue['run'] = ids[-1]
+        save(plan)
+    print('#%d runs as %s' % (issue['number'], issue['run']), flush=True)
+    # A server restart or a lost connection must not count as a failed issue.
+    misses = 0
+    while True:
+        r = sh(fabro, 'wait', issue['run'], '--json', '--interval', '15000', ok=True)
+        if re.search('succeeded|failed|dead', r.stdout):
+            break
+        misses += 1
+        if misses > 240:
+            sys.exit('No answer from Fabro about run %s: %s' % (issue['run'], r.stderr[-600:]))
+        time.sleep(30)
+    record(plan, issue)
+    save(plan)
+    print('#%d: %s %s %s' % (issue['number'], issue['state'], issue['pr'] or '', issue['note'] or ''))
+
+
+def change(action):
+    plan = load()
+    plan['conflicts'] = 0
+    if action == 'skip':
+        for i in plan['issues']:
+            if i['state'] in OPEN:
+                i.update(state='skipped', note=i['note'] or 'waits for a skipped issue')
+    for i in plan['issues']:
+        if i['state'] == 'failed' and action == 'retry':
+            i.update(state='todo', note='', run=None, pr=None)
+        if i['state'] == 'failed' and action == 'recheck':
+            record(plan, i)
+    save(plan)
+    print(table(plan))
+
+
+def open_pr():
+    plan = load()
+    conflict = sync(plan)
+    if conflict:
+        sys.exit('Merging %s into %s conflicts' % (conflict, plan['branch']))
+    merged = [i for i in plan['issues'] if i['state'] == 'merged']
+    left = [i for i in plan['issues'] if i['state'] == 'skipped']
+    body = ['Epic #%d: %d packages, each delivered by its own run and its own pull request on `%s`.'
+            % (plan['epic'], len(merged), plan['branch'])]
+    if os.path.exists('.epic/final.md'):
+        with open('.epic/final.md', encoding='utf-8') as f:
+            body.append(f.read().strip()[:20000])
+    body.append('## Packages')
+    for i in merged:
+        body.append('### #%d %s%s- Pull request: %s%s- Merge commit: %s%s- Closes #%d'
+                    % (i['number'], i['title'], NL + NL, i['pr'], NL, i['commit'], NL, i['number']))
+    if left:
+        body.append('## Not included')
+        body.append(NL.join('- Refs #%d %s: %s' % (i['number'], i['title'], i['note']) for i in left))
+    body.append('## Merging')
+    body.append('Use **Create a merge commit**. Squash or rebase would dissolve the packages. '
+                '`git log --first-parent %s` lists them one by one; `git revert -m 1 <merge commit>` takes one back.'
+                % plan['branch'])
+    body.append(('Refs' if left else 'Closes') + ' #%d' % plan['epic'])
+    with open('.epic/pr.json', 'w', encoding='utf-8') as f:
+        json.dump({'title': 'Epic #%d: %s' % (plan['epic'], plan['title']), 'head': plan['branch'],
+                   'base': plan['default'], 'body': (NL + NL).join(body)}, f, ensure_ascii=False)
+    pull = pull_of(plan, plan['branch'])
+    if pull and pull['state'] == 'open':
+        pull = api('repos/%s/pulls/%d' % (plan['repo'], pull['number']), '-X', 'PATCH', '--input', '.epic/pr.json')
+    else:
+        pull = api('repos/%s/pulls' % plan['repo'], '-X', 'POST', '--input', '.epic/pr.json')
+    print('Ready for review: ' + pull['html_url'])
+
+
+COMMANDS = {'setup': setup, 'next': next_issue, 'run': run_issue, 'open-pr': open_pr,
+            'retry': lambda: change('retry'), 'recheck': lambda: change('recheck'), 'skip': lambda: change('skip')}
+COMMANDS[sys.argv[1]](*sys.argv[2:])
+PY
+python3 -I .epic/epic.py setup {{ goal }}"]
+
+    prepare [label="Prepare", prompt="@prompts/prepare.md", max_visits=12]
+    start_gate [shape=hexagon, label="Start the epic with the order and the assumptions above? (Free text = answers or changes)", max_visits=12]
+
+    next [label="Next issue", shape=parallelogram, output_schema="routing", on_failure="exit", timeout="15m", max_visits=300, script="python3 -I .epic/epic.py next"]
+    resolve [label="Resolve conflict", prompt="@prompts/resolve.md", max_visits=60]
+    run_issue [label="Run issue", shape=parallelogram, on_failure="exit", timeout="7d", max_visits=150, script="python3 -I .epic/epic.py run {{ inputs.fabro }} {{ inputs.workflow }}"]
+
+    ask_gate [shape=hexagon, label="The epic cannot go on, see above. What should happen with the open issues? (Free text = instructions, then retry)", max_visits=60]
+    note    [label="Note instructions", prompt="@prompts/note.md", max_visits=60]
+    retry   [label="Retry", shape=parallelogram, max_visits=60, script="python3 -I .epic/epic.py retry"]
+    recheck [label="Check again", shape=parallelogram, max_visits=60, script="python3 -I .epic/epic.py recheck"]
+    skip    [label="Skip", shape=parallelogram, max_visits=60, script="python3 -I .epic/epic.py skip"]
+
+    final_check [label="Final check", prompt="@prompts/final-check.md", max_visits=3]
+    open_pr [label="Open pull request", shape=parallelogram, on_failure="exit", timeout="15m", max_visits=3, script="python3 -I .epic/epic.py open-pr"]
+
+    start -> setup -> prepare -> start_gate
+
+    start_gate -> next    [label="[A] Start"]
+    start_gate -> exit    [label="[X] Do not start"]
+    start_gate -> prepare [freeform=true]
+
+    next -> run_issue   [label="Run"]
+    next -> resolve     [label="Conflict"]
+    next -> ask_gate    [label="Ask", weight=10]
+    next -> final_check [label="Done"]
+    next -> exit        [label="Nothing merged"]
+
+    resolve -> next
+    run_issue -> next
+
+    ask_gate -> retry   [label="[R] Retry the issues that failed"]
+    ask_gate -> recheck [label="[C] Check again - I fixed or merged the pull request myself"]
+    ask_gate -> skip    [label="[S] Skip them and everything that depends on them"]
+    ask_gate -> exit    [label="[X] Stop here - a new run for this epic continues later"]
+    ask_gate -> note    [freeform=true]
+    note -> retry
+    retry -> next
+    recheck -> next
+    skip -> next
+
+    final_check -> open_pr -> exit
+}

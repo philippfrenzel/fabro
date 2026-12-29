@@ -51,6 +51,12 @@ expression: report
   inline@emit
 .fabro/workflows/daytona-medium/workflow.fabro: DaytonaMedium nodes=3 edges=2
   goal-inline
+.fabro/workflows/epic/workflow.fabro: Epic nodes=15 edges=24
+  goal-inline
+  file:prompt:prompts/prepare.md@prepare
+  file:prompt:prompts/resolve.md@resolve
+  file:prompt:prompts/note.md@note
+  file:prompt:prompts/final-check.md@final_check
 .fabro/workflows/gh-list/workflow.fabro: GhList nodes=4 edges=3
   goal-inline
 .fabro/workflows/gh-triage/workflow.fabro: GhTriage nodes=3 edges=2
