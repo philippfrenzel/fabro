@@ -104,6 +104,7 @@ function CreateSecretForm() {
         <Row title={<Label required>Type</Label>} help="Tokens are exposed as environment variables; files are written to a path inside the sandbox.">
           <SelectInput
             name="type"
+            ariaLabel="Secret type"
             value={type}
             onChange={(next) => {
               if (isFormType(next)) setType(next);
@@ -189,11 +190,13 @@ function Label({
 
 function SelectInput({
   name,
+  ariaLabel,
   value,
   onChange,
   options,
 }: {
   name: string;
+  ariaLabel: string;
   value: string;
   onChange: (next: string) => void;
   options: ReadonlyArray<{ value: string; label: string }>;
@@ -202,6 +205,7 @@ function SelectInput({
     <div className="relative">
       <select
         name={name}
+        aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={`${INPUT_CLASS} appearance-none pr-9`}

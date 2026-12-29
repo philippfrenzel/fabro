@@ -30,7 +30,7 @@ function instanceText(instance: TestRenderer.ReactTestInstance): string {
 function findEditButton(
   tree: TestRenderer.ReactTestRenderer,
 ): TestRenderer.ReactTestInstance {
-  return tree.root.findByProps({ "aria-label": "Edit run title" });
+  return tree.root.findByProps({ title: "Edit run title" });
 }
 
 function findInput(

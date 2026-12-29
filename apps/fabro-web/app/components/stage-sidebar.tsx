@@ -123,14 +123,14 @@ function SectionHeading({
   if (collapsed) {
     return (
       <>
-        <h3 className="sr-only">{title}</h3>
+        <h2 className="sr-only">{title}</h2>
         {toggle && <div className="flex h-7 items-center justify-center">{toggle}</div>}
       </>
     );
   }
   return (
     <div className="flex h-7 items-center justify-between">
-      <h3 className="px-2 text-xs font-medium uppercase tracking-wider text-fg-muted">{title}</h3>
+      <h2 className="px-2 text-xs font-medium uppercase tracking-wider text-fg-muted">{title}</h2>
       {toggle}
     </div>
   );

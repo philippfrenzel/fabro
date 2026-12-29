@@ -316,11 +316,9 @@ function PrCard({
   const lifecycleLabel = boardLifecycleStatusLabel(pr);
 
   return (
-    <div className="group rounded-md border border-line bg-panel p-4 transition-all duration-200 hover:border-line-strong hover:shadow-lg hover:shadow-black/20">
+    <div className="group relative rounded-md border border-line bg-panel p-4 transition-all duration-200 hover:border-line-strong hover:shadow-lg hover:shadow-black/20">
       <div className="mb-2 flex items-center gap-1.5">
-        <Link to={`/runs/${pr.id}`} className="font-mono text-xs font-medium text-teal-500">
-          {pr.repo}
-        </Link>
+        <span className="font-mono text-xs font-medium text-teal-500">{pr.repo}</span>
         {lifecycleLabel != null && (
           <span className="rounded-full border border-line px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wide text-fg-muted">
             {lifecycleLabel}
@@ -330,26 +328,32 @@ function PrCard({
           <PullRequestChip
             number={pr.number}
             url={pr.pullRequestUrl}
-            className={`ml-auto inline-flex items-center gap-1 font-mono text-xs ${iconColor}`}
+            className={`relative z-10 -my-1 ml-auto inline-flex items-center gap-1 py-1 font-mono text-xs ${iconColor}`}
             iconClassName="size-3.5 shrink-0"
           />
         )}
       </div>
 
-      <Link to={`/runs/${pr.id}`} className="block">
+      {/* The link covers the whole card; other controls sit above it. Native
+          link dragging is off so that it doesn't take over the card's drag. */}
+      <Link
+        to={`/runs/${pr.id}`}
+        draggable={false}
+        className="block rounded-md outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-teal-500"
+      >
         <p className="text-sm leading-snug text-fg-2">{pr.title}</p>
       </Link>
 
       {pr.checks != null && <ChecksStatus checks={pr.checks} />}
 
       {pr.question != null && (
-        <p className="mt-3 truncate text-xs italic text-amber/70">{pr.question}</p>
+        <p className="mt-3 truncate text-xs italic text-amber">{pr.question}</p>
       )}
 
       <PrCardFooter pr={pr} actions={actions} />
 
       {pr.pendingApproval && (
-        <div className="mt-3 flex items-center gap-1.5">
+        <div className="relative z-10 mt-3 flex w-fit items-center gap-1.5">
           <ApproveBoardButton runId={pr.id} />
         </div>
       )}
@@ -395,14 +399,14 @@ function PrCardFooter({ pr, actions }: { pr: RunItem; actions?: string[] }) {
         </span>
       )}
       {hasActions && (
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="relative z-10 ml-auto flex items-center gap-1.5">
           {actions.map((label) => (
             <button
               key={label}
               type="button"
               disabled={pr.actionDisabled}
               onClick={label === "Answer Question" ? () => navigate(`/runs/${pr.id}`) : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:text-fg-muted disabled:border-line ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors pointer-coarse:py-2 disabled:cursor-not-allowed disabled:text-fg-muted disabled:border-line ${
                 label === "Merge"
                   ? "border-mint/20 text-mint hover:border-mint/50 hover:text-fg"
                   : label === "Answer Question"
@@ -433,7 +437,7 @@ function PrCardFooter({ pr, actions }: { pr: RunItem; actions?: string[] }) {
         </div>
       )}
       {pr.size != null && (
-        <span className={hasActions ? "inline-flex" : "ml-auto inline-flex"}>
+        <span className={`relative z-10 inline-flex ${hasActions ? "" : "ml-auto"}`}>
           <SizeChip size={pr.size} totalUsdMicros={pr.totalUsdMicros} />
         </span>
       )}
@@ -485,7 +489,24 @@ function SortablePrCard({
   iconColor: string;
   actions?: string[];
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: pr.id });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: pr.id });
+  // Without an activator dnd-kit picks the card up on Enter anywhere inside
+  // it, so the link and buttons never get the key.
+  const setCardRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      setNodeRef(node);
+      setActivatorNodeRef(node);
+    },
+    [setNodeRef, setActivatorNodeRef],
+  );
   const wasDragging = useRef(false);
   if (isDragging) wasDragging.current = true;
   const style = {
@@ -497,10 +518,13 @@ function SortablePrCard({
   };
   return (
     <div
-      ref={setNodeRef}
+      ref={setCardRef}
       style={style}
       {...attributes}
       {...listeners}
+      // Not the default "button": the card holds a link and buttons.
+      role="group"
+      aria-label={pr.title}
       onClickCapture={(e) => {
         if (wasDragging.current) {
           e.preventDefault();
@@ -589,9 +613,9 @@ function BoardColumnView({ column }: { column: Column }) {
     <div className="flex min-w-0 flex-col">
       <div className="mb-3 flex h-6 items-center gap-3">
         <div className={`h-2.5 w-2.5 rounded-full ${column.dot}`} />
-        <h3 className="text-sm font-semibold tracking-wide text-fg-2">
+        <h2 className="text-sm font-semibold tracking-wide text-fg-2">
           {column.name}
-        </h3>
+        </h2>
         <span className="rounded-full bg-overlay px-2 py-0.5 font-mono text-xs text-fg-muted">
           {column.items.length}
         </span>

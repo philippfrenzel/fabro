@@ -166,9 +166,9 @@ interface PanelProps {
 function Panel({ title, children }: PanelProps) {
   return (
     <div className="overflow-hidden rounded-md border border-line">
-      <h3 className="border-b border-line bg-panel/60 px-4 py-2.5 text-xs font-medium text-fg-3">
+      <h2 className="border-b border-line bg-panel/60 px-4 py-2.5 text-xs font-medium text-fg-3">
         {title}
-      </h3>
+      </h2>
       <div className="divide-y divide-line">{children}</div>
     </div>
   );

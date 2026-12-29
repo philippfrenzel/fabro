@@ -347,7 +347,7 @@ export default function InsightsEditor() {
                   setIsEditingName(true);
                   requestAnimationFrame(() => nameInputRef.current?.select());
                 }}
-                className="rounded p-0.5 text-fg-muted transition-colors hover:bg-overlay hover:text-fg-3"
+                className="touch-target rounded p-1 text-fg-muted transition-colors hover:bg-overlay hover:text-fg-3"
               >
                 <PencilIcon className="size-3.5" />
               </button>

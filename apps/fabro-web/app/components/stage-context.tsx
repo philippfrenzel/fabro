@@ -28,9 +28,9 @@ export function StageContext({ data }: { data: StageContextData }) {
     <div className="space-y-6 pl-3 pr-4 sm:pr-6 lg:pr-8">
       {hasRouting && (
         <section>
-          <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
+          <h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
             Routing
-          </h3>
+          </h2>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
             {preferredLabel != null && (
               <>
@@ -50,9 +50,9 @@ export function StageContext({ data }: { data: StageContextData }) {
 
       {updateKeys.length > 0 && (
         <section>
-          <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
+          <h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
             Context writes
-          </h3>
+          </h2>
           <div className="space-y-4">
             {updateKeys.map((key) => (
               <div key={key}>

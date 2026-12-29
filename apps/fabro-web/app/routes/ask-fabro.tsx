@@ -71,7 +71,7 @@ function DemoWorkspace({
         </button>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto max-w-4xl">
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
@@ -123,7 +123,7 @@ function DemoWorkspace({
             ))}
           </ul>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

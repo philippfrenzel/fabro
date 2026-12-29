@@ -43,6 +43,7 @@ import {
 } from "./run-files/toolbar";
 import { fileCacheKey, stringHash } from "./run-files/cache-keys";
 import { buildRunCommitOptions } from "./run-files/commit-options";
+import { makeScrollableCodeFocusable } from "../lib/scrollable-code";
 import { VirtualizedDiffList } from "./run-files/virtualized-diff-list";
 import { useLocationHash, useMediaQuery } from "../hooks/effects";
 import { useFocusAfterRefreshCompletes } from "../hooks/use-focus-after-refresh";
@@ -296,10 +297,14 @@ const RunFileRow = memo(function RunFileRow({
     () => ({
       diffStyle,
       expandUnchanged: isDeepLinkTarget ? true : undefined,
+      onPostRender: makeScrollableCodeFocusable,
     }),
     [diffStyle, isDeepLinkTarget],
   );
-  const patchOptions = useMemo(() => ({ diffStyle }), [diffStyle]);
+  const patchOptions = useMemo(
+    () => ({ diffStyle, onPostRender: makeScrollableCodeFocusable }),
+    [diffStyle],
+  );
   const patch = useMemo(() => file.unified_patch ?? null, [file.unified_patch]);
 
   let body: ReactElement | null = null;

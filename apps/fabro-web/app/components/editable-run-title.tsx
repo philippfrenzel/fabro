@@ -137,11 +137,11 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
   }
 
   return (
-    <h2 className="text-xl font-semibold text-fg">
+    <h1 className="text-xl font-semibold text-fg">
       <button
         type="button"
         onClick={enterEdit}
-        aria-label="Edit run title"
+        title="Edit run title"
         className="group/title -mx-2 flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-left text-fg transition-colors hover:bg-overlay focus-visible:bg-overlay focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500"
       >
         <span className="line-clamp-2 min-w-0 sm:line-clamp-1">
@@ -152,6 +152,6 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
           className="size-3.5 shrink-0 text-fg-muted opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
         />
       </button>
-    </h2>
+    </h1>
   );
 }

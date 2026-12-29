@@ -8,9 +8,8 @@ const RELOAD_MARKER_PREFIX = "fabro:chunk-reload:";
  *
  * Each deploy replaces the served assets and the previous build's hashed
  * filenames stop existing, so a tab open across a deploy can request a chunk
- * that now 404s. Static route imports mean most of the graph is already in
- * memory, but the handful of genuinely lazy imports — the terminal, Graphviz
- * rendering, the file tree — are loaded on demand and can land in that window.
+ * that now 404s. Most pages load on demand (see `router.tsx`), as do the
+ * terminal, Graphviz rendering and the file tree, and can land in that window.
  *
  * A failed chunk means the feature is already broken, so reloading is recovery
  * rather than an interruption. This is the one place the app reloads without an

@@ -29,6 +29,7 @@ export default function ChatsNew() {
 
   return (
     <div className="flex h-full flex-col items-center px-6 pt-[18vh] pb-10">
+      <h1 className="sr-only">New chat</h1>
       <div className="w-full max-w-2xl">
         <form
           onSubmit={onSubmit}

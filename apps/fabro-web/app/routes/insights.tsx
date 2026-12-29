@@ -57,6 +57,7 @@ export default function InsightsLayout() {
 
   return (
     <div className="flex flex-col gap-6 md:flex-row">
+      <h1 className="sr-only">Insights</h1>
       {/* ── Sidebar ── */}
       <div className="shrink-0 md:w-56">
         <div className="space-y-4 md:sticky md:top-6">
@@ -69,9 +70,9 @@ export default function InsightsLayout() {
           </Link>
 
           <div>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
               Saved Queries
-            </h3>
+            </h2>
             <div className="space-y-0.5">
               {savedQueries.map((q) => (
                 <button
@@ -94,9 +95,9 @@ export default function InsightsLayout() {
           </div>
 
           <div>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
               History
-            </h3>
+            </h2>
             <div className="space-y-0.5">
               {historyEntries.map((entry) => (
                 <button

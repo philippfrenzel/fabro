@@ -243,7 +243,7 @@ describe("RunSandbox route", () => {
     const renderer = renderRoute();
 
     const panelHeadings = renderer.root
-      .findAll((node) => node.type === "h3")
+      .findAll((node) => node.type === "h2")
       .map((node) => node.children.find((child) => typeof child === "string"))
       .filter((text): text is string => typeof text === "string");
     expect(panelHeadings).toEqual(["Overview", "Resources", "Network", "Labels", "Timestamps"]);
@@ -306,7 +306,7 @@ describe("RunSandbox route", () => {
 
     const labelsHeading = renderer.root.findAll(
       (node) =>
-        node.type === "h3" &&
+        node.type === "h2" &&
         node.children.find((child) => typeof child === "string") === "Labels",
     );
     expect(labelsHeading).toHaveLength(1);
@@ -455,10 +455,10 @@ describe("RunSandbox route", () => {
     const renderer = renderRoute("/runs/run_1/sandbox?mode=filesystem");
 
     const panelHeadings = renderer.root
-      .findAll((node) => node.type === "h3")
+      .findAll((node) => node.type === "h2")
       .map((node) => node.children.find((child) => typeof child === "string"))
       .filter((text): text is string => typeof text === "string");
-    expect(panelHeadings).toEqual(["Overview", "Resources", "Network", "Labels", "Timestamps"]);
+    expect(panelHeadings).toEqual(["Overview", "Resources", "Network", "Labels", "Timestamps", "Filesystem"]);
 
     const tabs = renderer.root.findAll(
       (node) => node.type === "button" && node.props.role === "tab",
