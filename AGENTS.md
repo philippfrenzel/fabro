@@ -333,8 +333,14 @@ The workflows used on this repository itself live in `.fabro/workflows/<name>/`.
   - It also stops when the fix would touch authentication, permissions, secrets, payments, destructive data changes or deployments. To allow that, start a new run whose goal explicitly approves the change.
   - With a GitHub `origin` it opens one draft pull request, or updates the one already open for the branch, with `Refs #N`. Merging and closing the issue stay with a human. A failed publication fails the run. Without a GitHub `origin` the fix stays on the local branch.
   - Its working files are in `.bugfix/run/`, which git ignores locally. The next run in the same workspace clears them.
+- **`epic`** — works through all sub-issues of a GitHub epic with one human review at the end: `fabro run epic --environment local --goal "Epic #434"`, started in a checkout of the target repository.
+  - Everything is collected on the branch `epic/<number>`. Each issue is delivered by its own `kiss` run (a child run) with its own pull request, merged into that branch. The run ends with one pull request against the default branch, which a human reviews and merges with a merge commit.
+  - It asks once before it starts. After that it asks only when no open issue can run, because one failed and the rest depend on it: retry, check again, skip or stop.
+  - A new run for the same epic continues where an earlier one stopped, also after a server restart, which ends running runs.
+  - It needs `gh` and `fabro` signed in on the Fabro host. The input `workflow` (default `philippfrenzel/fabro:kiss`) names the workflow for single issues; it must honour the input `base`.
+  - Order, state and merging are decided by the script inside `workflow.fabro`, not by an agent. That script contains no double quotes and no backslashes.
 - `bugfix` and `superpowers` share `~/.superpowers-skills`, so their skill pins must be equal. Change both `PIN` values together.
-- After editing `bugfix`, run `bash .fabro/workflows/check-bugfix.sh .fabro/workflows/bugfix`; after editing `agent-skills`, run `bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills`. CI runs neither script.
+- After editing `bugfix`, run `bash .fabro/workflows/check-bugfix.sh .fabro/workflows/bugfix`; after editing `agent-skills`, run `bash .fabro/workflows/check-triage-routing.sh .fabro/workflows/agent-skills`; after editing `epic` or `kiss`, run `bash .fabro/workflows/check-epic.sh`. CI runs none of these scripts.
 - Adding a workflow, or changing its graph shape or file references, changes the `fabro-dot` snapshot `checked_in_workflows_keep_their_shape_and_references`: run `cargo nextest run -p fabro-dot` and review the snapshot diff.
 
 ## Testing workflows

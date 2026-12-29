@@ -2,7 +2,7 @@
 
 Goal of this run: {{ goal }}
 
-The human who started this run asked for the change to be merged without a further gate. Your job: bring the branch up to date, open the pull request, merge it, and close the issue. Do not change the feature itself here beyond resolving merge conflicts.
+The human who started this run asked for the change to be merged without a further gate. Your job: bring the branch up to date, open the pull request, merge it{% if not inputs.base %}, and close the issue{% endif %}. Do not change the feature itself here beyond resolving merge conflicts.
 
 **Never end your turn while a command is still running.** Run every check in the foreground and wait for its result (raise the tool's timeout if needed). Do not start tests in the background and reply in the meantime: this stage ends with your reply, and a reply before the merge leaves the change unmerged.
 
@@ -15,7 +15,11 @@ Read `.kiss/merge-check.md`, written by a script. Only `MERGE: allowed` lets you
 ## 1. Facts
 
 - `REPO`: the GitHub `owner/name` of `git remote get-url origin`.
+{% if inputs.base -%}
+- `BASE`: `{{ inputs.base }}`. This run is one package of a larger piece of work collected on that branch. Never merge into any other branch, above all not into the default branch.
+{%- else -%}
 - `BASE`: the remote's default branch (`gh repo view "$REPO" --json defaultBranchRef -q .defaultBranchRef.name`).
+{%- endif %}
 - `HEAD`: `git branch --show-current` (the run branch `fabro/run/<id>`).
 - The issue number from `.kiss/analysis.md` (`Issue: #<number>`) or the goal, if any.
 
@@ -29,7 +33,11 @@ Check that the diff against `origin/$BASE` contains no `.kiss/`, `.agents/`, `.c
 
 Write `.kiss/pr-body.md`. Start with two or three sentences on what the change does and why. If the repository has a pull request template (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE.md` or `docs/pull_request_template.md`), use its `##` headings, same text and order, in the template's language, without its HTML comments, and leave no section empty. Otherwise use `## Issue`, `## Change`, `## Evidence`, `## Assumptions`, `## Open points`. Write in the language the repository uses for its docs.
 
+{% if inputs.base -%}
+- Issue: `Refs #<number>` when there is an issue (never `Closes`: it stays open until the whole work reaches the default branch), else one sentence that there is none.
+{%- else -%}
 - Issue: `Closes #<number>` when there is an issue, else one sentence that there is none.
+{%- endif %}
 - Risk and revert: one or two sentences each, in the matching section, else under Open points.
 - Evidence: the commands from `.kiss/verify.md` with their real results, and what was not run and why.
 - Assumptions: the `## Assumptions` of `.kiss/analysis.md` — decisions the run took without asking.
@@ -47,8 +55,12 @@ If a pull request for this head already exists, update its body with `gh pr edit
 
 - If the repository runs checks on pull requests (`gh pr checks <url>` lists any), wait for them with `gh pr checks <url> --watch` (in the foreground). If a check fails, do not merge: reply `SHIP_RESULT: not merged — <url> check <name> failed`.
 - Merge: `gh pr merge <url> --repo "$REPO" --merge`. If GitHub reports a conflict because the base branch moved meanwhile, repeat step 2 once, push, and merge again.
+{% if inputs.base -%}
+- Leave the issue open and do not comment on it.
+{%- else -%}
 - If there is an issue and it is still open after the merge (`gh issue view <n> --repo "$REPO" --json state -q .state`), close it with a comment naming the pull request: `gh issue close <n> --repo "$REPO" --comment "Umgesetzt in <url>"` (write the comment in the repository's language).
+{%- endif %}
 
 Never force-push, never merge with failing checks, never bypass branch protection (`--admin`).
 
-Reply with one line, word for word in this form: `SHIP_RESULT: merged <pr url>, issue #<n> closed` (or `no issue`), or `SHIP_RESULT: not merged — <reason>`. Then one sentence on what the pull request contains.
+Reply with one line, word for word in this form: `SHIP_RESULT: merged <pr url>, issue #<n> {% if inputs.base %}left open{% else %}closed{% endif %}` (or `no issue`), or `SHIP_RESULT: not merged — <reason>`. Then one sentence on what the pull request contains.
