@@ -107,6 +107,7 @@ export function DetailsPanel({
         isOpen ? "w-[28rem]" : "w-0"
       }`}
       aria-hidden={isOpen ? undefined : true}
+      inert={!isOpen}
     >
       <div className="absolute inset-y-0 right-0 flex w-[28rem] flex-col border-l border-line bg-panel">
         <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
@@ -115,7 +116,7 @@ export function DetailsPanel({
             type="button"
             onClick={onClose}
             aria-label="Close details"
-            className="rounded-md p-1 text-fg-muted transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
+            className="touch-target rounded-md p-1 text-fg-muted transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
           >
             <XMarkIcon className="size-5" />
           </button>

@@ -195,6 +195,13 @@ async function flushAsyncUpdates() {
   });
 }
 
+/** The diff scope picker, whose name ends with the current selection. */
+function findScopePicker(renderer: ReturnType<typeof renderRunFiles>) {
+  return renderer.root.findAll((node) =>
+    String(node.props["aria-label"] ?? "").startsWith("Diff selection: "),
+  );
+}
+
 describe("RunFiles rendering", () => {
   afterEach(() => {
     act(() => {
@@ -314,7 +321,7 @@ describe("RunFiles rendering", () => {
     currentFilesPayload = makePayload(1, "sandbox");
     const sandboxRenderer = renderRunFiles();
     expect(
-      sandboxRenderer.root.findAllByProps({ "aria-label": "Diff selection" }),
+      findScopePicker(sandboxRenderer),
     ).not.toHaveLength(0);
 
     act(() => sandboxRenderer.unmount());
@@ -323,7 +330,7 @@ describe("RunFiles rendering", () => {
     const fallbackRenderer = renderRunFiles("/runs/run_1/files?scope=all");
 
     expect(
-      fallbackRenderer.root.findAllByProps({ "aria-label": "Diff selection" }),
+      findScopePicker(fallbackRenderer),
     ).toHaveLength(0);
   });
 

@@ -5,9 +5,9 @@ import { formatUsdMicros } from "../lib/format";
 import { Tooltip } from "./ui";
 
 const SIZE_TONE: Record<RunSize, { className: string; note: string | null }> = {
-  XS: { className: "bg-overlay text-fg-muted",   note: null },
-  S:  { className: "bg-overlay text-fg-muted",   note: null },
-  M:  { className: "bg-overlay text-fg-muted",   note: null },
+  XS: { className: "bg-overlay text-fg-3",       note: null },
+  S:  { className: "bg-overlay text-fg-3",       note: null },
+  M:  { className: "bg-overlay text-fg-3",       note: null },
   L:  { className: "bg-amber/15 text-amber",     note: "risky" },
   XL: { className: "bg-coral/15 text-coral",     note: "unhealthy" },
 };

@@ -3,63 +3,11 @@ import { type RouteObject, useParams } from "react-router";
 
 import Root, { ErrorBoundary as RootErrorBoundary } from "./root";
 import * as RedirectHome from "./routes/redirect-home";
-import * as Setup from "./routes/setup";
 import * as AuthLogin from "./routes/auth-login";
-import * as Start from "./routes/start";
-import * as ChatsLayout from "./routes/chats-layout";
-import * as ChatsNew from "./routes/chats-new";
-import * as ChatsDetail from "./routes/chats-detail";
-import * as AskFabro from "./routes/ask-fabro";
-import * as Automations from "./routes/automations";
-import * as AutomationsNew from "./routes/automations-new";
-import * as AutomationsEdit from "./routes/automations-edit";
-import * as AutomationDetail from "./routes/automation-detail";
-import * as Hooks from "./routes/hooks";
 import * as Runs from "./routes/runs";
 import * as Workflows from "./routes/workflows";
-import * as WorkflowDetail from "./routes/workflow-detail";
-import * as RunDetail from "./routes/run-detail";
-import * as RunOverview from "./routes/run-overview";
-import * as RunStages from "./routes/run-stages";
-import * as RunSettings from "./routes/run-settings";
-import * as RunSource from "./routes/run-source";
-import * as RunLogs from "./routes/run-logs";
-import * as RunEvents from "./routes/run-events";
-import * as RunArtifacts from "./routes/run-artifacts";
-import * as RunChildren from "./routes/run-children";
-import * as RunFiles from "./routes/run-files";
-import * as RunSandbox from "./routes/run-sandbox";
-import * as RunTerminal from "./routes/run-terminal";
-import * as RunUsage from "./routes/run-usage";
-import * as Insights from "./routes/insights";
-import * as InsightsCosts from "./routes/insights-costs";
-import * as InsightsEditor from "./routes/insights-editor";
-import * as InsightsNew from "./routes/insights-new";
-import * as Settings from "./routes/settings";
-import * as SettingsIndex from "./routes/settings-index";
-import * as SettingsGeneral from "./routes/settings-general";
-import * as SettingsIntegrations from "./routes/settings-integrations";
-import * as SettingsModels from "./routes/settings-models";
-import * as SettingsSandboxes from "./routes/settings-sandboxes";
-import * as SettingsEnvironments from "./routes/settings-environments";
-import * as SettingsEnvironmentsNew from "./routes/settings-environments-new";
-import * as SettingsEnvironmentsEdit from "./routes/settings-environments-edit";
-import * as SettingsMcps from "./routes/settings-mcps";
-import * as SettingsMcpsNew from "./routes/settings-mcps-new";
-import * as SettingsMcpsEdit from "./routes/settings-mcps-edit";
-import * as SettingsSecrets from "./routes/settings-secrets";
-import * as SettingsSecretsNew from "./routes/settings-secrets-new";
-import * as SettingsVariables from "./routes/settings-variables";
-import * as SettingsVariablesNew from "./routes/settings-variables-new";
-import * as SettingsVariablesEdit from "./routes/settings-variables-edit";
-import * as SettingsMonitoring from "./routes/settings-monitoring";
-import * as SettingsSecurity from "./routes/settings-security";
-import * as SettingsStorage from "./routes/settings-storage";
-import * as SettingsLiveEvents from "./routes/settings-live-events";
-import * as Profile from "./routes/profile";
-import * as ProfileOverview from "./routes/profile-overview";
-import * as ProfileSessions from "./routes/profile-sessions";
 import AppShellModule from "./layouts/app-shell";
+import { importChunk } from "./lib/import-chunk";
 
 type RouteModule = {
   default: React.ComponentType<any>;
@@ -108,90 +56,124 @@ function indexRoute(module: RouteModule): RouteObject {
   };
 }
 
+type RouteLoader = () => Promise<RouteModule>;
+
+/**
+ * Loads a page's code when the page is first opened, so the entry bundle holds
+ * only the shell and the landing pages. The current page stays on screen until
+ * the new one has arrived.
+ */
+function lazyModule(load: RouteLoader): RouteObject["lazy"] {
+  return async () => {
+    const module = await importChunk(load);
+    return {
+      handle:        routeHandle(module),
+      Component:     withRouteModule(module),
+      ErrorBoundary: module.ErrorBoundary,
+    };
+  };
+}
+
+/** Like `route`, for a page whose code loads on demand. */
+function lazyRoute(
+  path: string,
+  load: RouteLoader,
+  extra: Pick<RouteObject, "children"> = {},
+): RouteObject {
+  return { path, lazy: lazyModule(load), ...extra } as RouteObject;
+}
+
+/** Like `indexRoute`, for a page whose code loads on demand. */
+function lazyIndexRoute(load: RouteLoader): RouteObject {
+  return { index: true, lazy: lazyModule(load) };
+}
+
 export const routes: RouteObject[] = [
   {
     path: "/",
     Component: Root,
     ErrorBoundary: RootErrorBoundary,
+    // Shown while the first page's code loads; the page background is enough.
+    HydrateFallback: () => null,
     children: [
       indexRoute(RedirectHome),
-      route("setup", Setup),
+      lazyRoute("setup", () => import("./routes/setup")),
       route("login", AuthLogin),
-      route("runs/:id/terminal", RunTerminal),
+      lazyRoute("runs/:id/terminal", () => import("./routes/run-terminal")),
       {
         Component: withRouteModule({
           default: AppShellModule,
         }),
         children: [
-          route("start", Start),
-          route("chats", ChatsLayout, {
+          lazyRoute("start", () => import("./routes/start")),
+          lazyRoute("chats", () => import("./routes/chats-layout"), {
             children: [
-              route("new", ChatsNew),
-              route(":chatId", ChatsDetail),
+              lazyRoute("new", () => import("./routes/chats-new")),
+              lazyRoute(":chatId", () => import("./routes/chats-detail")),
             ],
           }),
-          route("ask-fabro", AskFabro),
-          route("automations", Automations),
-          route("automations/new", AutomationsNew),
-          route("automations/:id/edit", AutomationsEdit),
-          route("automations/:id", AutomationDetail),
+          lazyRoute("ask-fabro", () => import("./routes/ask-fabro")),
+          lazyRoute("automations", () => import("./routes/automations")),
+          lazyRoute("automations/new", () => import("./routes/automations-new")),
+          lazyRoute("automations/:id/edit", () => import("./routes/automations-edit")),
+          lazyRoute("automations/:id", () => import("./routes/automation-detail")),
           // Backwards-compatible singular automation route used by older links.
-          route("automation/:id", AutomationDetail),
-          route("hooks", Hooks),
+          lazyRoute("automation/:id", () => import("./routes/automation-detail")),
+          lazyRoute("hooks", () => import("./routes/hooks")),
           route("workflows", Workflows),
-          route("workflows/:name", WorkflowDetail),
+          lazyRoute("workflows/:name", () => import("./routes/workflow-detail")),
           route("runs", Runs),
-          route("runs/:id", RunDetail, {
+          lazyRoute("runs/:id", () => import("./routes/run-detail"), {
             children: [
-              indexRoute(RunOverview),
-              route("stages", RunStages),
-              route("stages/:stageId", RunStages),
-              route("settings", RunSettings),
-              route("source", RunSource),
-              route("logs", RunLogs),
-              route("events", RunEvents),
-              route("artifacts", RunArtifacts),
-              route("files", RunFiles),
-              route("children", RunChildren),
-              route("sandbox", RunSandbox),
-              route("usage", RunUsage),
+              lazyIndexRoute(() => import("./routes/run-overview")),
+              lazyRoute("stages", () => import("./routes/run-stages")),
+              lazyRoute("stages/:stageId", () => import("./routes/run-stages")),
+              lazyRoute("settings", () => import("./routes/run-settings")),
+              lazyRoute("source", () => import("./routes/run-source")),
+              lazyRoute("logs", () => import("./routes/run-logs")),
+              lazyRoute("events", () => import("./routes/run-events")),
+              lazyRoute("artifacts", () => import("./routes/run-artifacts")),
+              lazyRoute("files", () => import("./routes/run-files")),
+              lazyRoute("children", () => import("./routes/run-children")),
+              lazyRoute("sandbox", () => import("./routes/run-sandbox")),
+              lazyRoute("usage", () => import("./routes/run-usage")),
             ],
           }),
-          route("insights/costs", InsightsCosts),
-          route("insights", Insights, {
+          lazyRoute("insights/costs", () => import("./routes/insights-costs")),
+          lazyRoute("insights", () => import("./routes/insights"), {
             children: [
-              indexRoute(InsightsEditor),
-              route("new", InsightsNew),
+              lazyIndexRoute(() => import("./routes/insights-editor")),
+              lazyRoute("new", () => import("./routes/insights-new")),
             ],
           }),
-          route("settings", Settings, {
+          lazyRoute("settings", () => import("./routes/settings"), {
             children: [
-              indexRoute(SettingsIndex),
-              route("models", SettingsModels),
-              route("integrations", SettingsIntegrations),
-              route("sandboxes", SettingsSandboxes),
-              route("security", SettingsSecurity),
-              route("environments", SettingsEnvironments),
-              route("environments/new", SettingsEnvironmentsNew),
-              route("environments/:id/edit", SettingsEnvironmentsEdit),
-              route("mcps", SettingsMcps),
-              route("mcps/new", SettingsMcpsNew),
-              route("mcps/:id/edit", SettingsMcpsEdit),
-              route("variables", SettingsVariables),
-              route("variables/new", SettingsVariablesNew),
-              route("variables/:name/edit", SettingsVariablesEdit),
-              route("secrets", SettingsSecrets),
-              route("secrets/new", SettingsSecretsNew),
-              route("server", SettingsGeneral),
-              route("storage", SettingsStorage),
-              route("monitoring", SettingsMonitoring),
-              route("live-events", SettingsLiveEvents),
+              lazyIndexRoute(() => import("./routes/settings-index")),
+              lazyRoute("models", () => import("./routes/settings-models")),
+              lazyRoute("integrations", () => import("./routes/settings-integrations")),
+              lazyRoute("sandboxes", () => import("./routes/settings-sandboxes")),
+              lazyRoute("security", () => import("./routes/settings-security")),
+              lazyRoute("environments", () => import("./routes/settings-environments")),
+              lazyRoute("environments/new", () => import("./routes/settings-environments-new")),
+              lazyRoute("environments/:id/edit", () => import("./routes/settings-environments-edit")),
+              lazyRoute("mcps", () => import("./routes/settings-mcps")),
+              lazyRoute("mcps/new", () => import("./routes/settings-mcps-new")),
+              lazyRoute("mcps/:id/edit", () => import("./routes/settings-mcps-edit")),
+              lazyRoute("variables", () => import("./routes/settings-variables")),
+              lazyRoute("variables/new", () => import("./routes/settings-variables-new")),
+              lazyRoute("variables/:name/edit", () => import("./routes/settings-variables-edit")),
+              lazyRoute("secrets", () => import("./routes/settings-secrets")),
+              lazyRoute("secrets/new", () => import("./routes/settings-secrets-new")),
+              lazyRoute("server", () => import("./routes/settings-general")),
+              lazyRoute("storage", () => import("./routes/settings-storage")),
+              lazyRoute("monitoring", () => import("./routes/settings-monitoring")),
+              lazyRoute("live-events", () => import("./routes/settings-live-events")),
             ],
           }),
-          route("profile", Profile, {
+          lazyRoute("profile", () => import("./routes/profile"), {
             children: [
-              indexRoute(ProfileOverview),
-              route("sessions", ProfileSessions),
+              lazyIndexRoute(() => import("./routes/profile-overview")),
+              lazyRoute("sessions", () => import("./routes/profile-sessions")),
             ],
           }),
         ],

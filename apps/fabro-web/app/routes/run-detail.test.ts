@@ -1172,7 +1172,7 @@ describe("RunDetail and run actions", () => {
 
     const headings = renderer.root.findAll(
       (node) =>
-        node.type === "h2" &&
+        node.type === "h1" &&
         hasClasses(node.props.className, ["text-xl", "font-semibold", "text-fg"]),
     );
     expect(headings).toHaveLength(1);

@@ -43,6 +43,25 @@
   }
 }
 
+/* Widens the tappable area of a small control to 44px on touch screens. It
+ * draws nothing and takes no space, so dense rows keep their layout. Don't use
+ * it on absolutely positioned controls or ones that clip their overflow. */
+@utility touch-target {
+  position: relative;
+
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 @theme {
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";

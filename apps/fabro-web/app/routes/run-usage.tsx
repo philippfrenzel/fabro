@@ -235,7 +235,12 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div className="overflow-x-auto rounded-md border border-line">
+      <div
+        role="region"
+        aria-label="Usage by stage"
+        tabIndex={0}
+        className="overflow-x-auto rounded-md border border-line"
+      >
         <table className="w-full text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b border-line bg-panel/60 text-left text-xs font-medium text-fg-3">
@@ -285,8 +290,13 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
 
       {modelBreakdown.length > 0 ? (
         <div>
-          <h3 className="mb-3 text-sm font-semibold text-fg">By model</h3>
-          <div className="overflow-x-auto rounded-md border border-line">
+          <h2 className="mb-3 text-sm font-semibold text-fg">By model</h2>
+          <div
+            role="region"
+            aria-label="Usage by model"
+            tabIndex={0}
+            className="overflow-x-auto rounded-md border border-line"
+          >
             <table className="w-full text-sm whitespace-nowrap">
               <thead>
                 <tr className="border-b border-line bg-panel/60 text-left text-xs font-medium text-fg-3">

@@ -24,13 +24,20 @@ export default function WorkflowDetailRoute({ params }: { params: { name?: strin
   const workflow = workflowQuery.data;
   useDocumentTitle(`${workflow?.name ?? "Workflow"} — Fabro`);
 
-  if (workflowQuery.error) {
+  // A 404 arrives as null rather than as an error.
+  if (workflowQuery.error || workflow === null) {
     return (
       <div className="mx-auto max-w-6xl space-y-6">
         <BackLink />
+        <h1 className="sr-only">Workflow {name}</h1>
         <ErrorState
-          title="Workflow not found"
-          description={`No workflow named “${name ?? ""}” is in this server's catalog.`}
+          title={workflow === null ? "Workflow not found" : "Couldn't load the workflow"}
+          description={
+            workflow === null
+              ? `No workflow named “${name ?? ""}” is in this server's catalog.`
+              : "Something went wrong while loading this workflow."
+          }
+          onRetry={workflow === null ? undefined : () => void workflowQuery.mutate()}
         />
       </div>
     );

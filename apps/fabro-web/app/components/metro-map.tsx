@@ -35,7 +35,7 @@ const GROUND = "#1a2133";
 const SUCCEEDED = "#5AC8A8";
 const FAILED = "#E86B6B";
 const RUNNING = "#67B2D7";
-const MUTED = "#4B5768";
+const MUTED = "#8D9AAC";
 
 type StationTone = "succeeded" | "failed" | "running" | "visited" | "unvisited";
 

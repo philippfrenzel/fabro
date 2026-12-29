@@ -189,7 +189,7 @@ function PageHeader() {
         <ChevronRightIcon className="size-3" aria-hidden="true" />
         <span>New automation</span>
       </nav>
-      <h2 className="text-xl font-semibold text-fg">New automation</h2>
+      <h1 className="text-xl font-semibold text-fg">New automation</h1>
       <p className="mt-2 max-w-prose text-sm leading-relaxed text-fg-3">
         Define a workflow that Fabro can run on demand, on a schedule, or via the API.
         You can refine the graph and per-stage prompts after it's created.

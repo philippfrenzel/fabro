@@ -200,7 +200,7 @@ function ProviderStatus({ provider }: { provider: Provider }) {
           href={provider.api_key_url}
           target="_blank"
           rel="noreferrer"
-          className="text-xs text-teal-500 hover:underline"
+          className="touch-target text-xs text-teal-500 hover:underline"
         >
           Get API key →
         </a>
@@ -208,7 +208,7 @@ function ProviderStatus({ provider }: { provider: Provider }) {
       {!provider.configured && provider.expected_secret_name ? (
         <Link
           to={`/settings/secrets/new?name=${encodeURIComponent(provider.expected_secret_name)}`}
-          className="text-xs text-teal-500 hover:underline"
+          className="touch-target text-xs text-teal-500 hover:underline"
         >
           Add secret →
         </Link>

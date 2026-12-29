@@ -129,9 +129,9 @@ export function StageInsightsSidebar({ stage, contextWindow }: StageInsightsSide
     >
       <div className="flex h-7 items-center justify-between">
         {!collapsed && (
-          <h3 className="px-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
+          <h2 className="px-2 text-xs font-medium uppercase tracking-wider text-fg-muted">
             Agent
-          </h3>
+          </h2>
         )}
         {!phone && <button
           type="button"

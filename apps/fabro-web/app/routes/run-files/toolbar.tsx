@@ -159,8 +159,8 @@ function DiffSelectionPicker({
     <Listbox value={selectedValue} onChange={(next) => onChange(parsePickerValue(next))}>
       <div className="relative">
         <ListboxButton
-          aria-label="Diff selection"
-          className="flex h-7 max-w-56 items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-xs font-medium text-fg-3 transition-colors hover:bg-overlay hover:text-fg data-open:bg-overlay data-open:text-fg"
+          aria-label={`Diff selection: ${selectedLabel}`}
+          className="touch-target flex h-7 max-w-56 items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-xs font-medium text-fg-3 transition-colors hover:bg-overlay hover:text-fg data-open:bg-overlay data-open:text-fg"
         >
           <span className="truncate">{selectedLabel}</span>
           <ChevronUpDownIcon className="size-3.5 text-fg-muted" aria-hidden="true" />

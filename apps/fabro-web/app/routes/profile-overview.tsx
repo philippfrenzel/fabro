@@ -62,7 +62,7 @@ function IdentityPanel({ user }: { user: AuthSessionUser }) {
         {user.idpSubject ? <Mono>{user.idpSubject}</Mono> : <Muted>Not available</Muted>}
       </Row>
       <Row title="Profile URL">
-        <UrlValue url={user.userUrl} />
+        {user.userUrl ? <UrlValue url={user.userUrl} /> : <Muted>Not available</Muted>}
       </Row>
     </Panel>
   );

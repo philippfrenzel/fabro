@@ -105,11 +105,11 @@ export function RunDetailHeader({
           fullHeight && "shrink-0",
         )}
       >
-        <Link to="/runs" className="text-fg-3 hover:text-fg">Runs</Link>
+        <Link to="/runs" className="-my-2 py-2 text-fg-3 hover:text-fg">Runs</Link>
         <ChevronRightIcon className="size-3" />
         <Link
           to={`/runs?workflow=${encodeURIComponent(run.workflow)}`}
-          className="min-w-0 truncate text-fg-3 hover:text-fg"
+          className="-my-2 min-w-0 truncate py-2 text-fg-3 hover:text-fg"
         >
           {run.workflow}
         </Link>

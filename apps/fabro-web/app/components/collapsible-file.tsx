@@ -3,6 +3,8 @@ import { ChevronRightIcon } from "@heroicons/react/20/solid";
 import type { FileContents } from "@pierre/diffs";
 import { File } from "@pierre/diffs/react";
 
+import { makeScrollableCodeFocusable } from "../lib/scrollable-code";
+
 export function CollapsibleFile({
   file,
   defaultOpen = true,
@@ -21,13 +23,14 @@ export function CollapsibleFile({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-overlay transition-colors"
       >
         <ChevronRightIcon
           className={`size-4 text-fg-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`}
         />
         <span className="font-mono text-xs text-fg-muted">{file.name}</span>
-        <span className="ml-auto font-mono text-xs text-fg-muted/60">
+        <span className="ml-auto font-mono text-xs text-fg-muted">
           {lineCount} lines ({loc} loc)
         </span>
       </button>
@@ -36,7 +39,11 @@ export function CollapsibleFile({
         <div className="border-t border-line" />
         <File
           file={file}
-          options={{ theme: "pierre-dark", disableFileHeader: true }}
+          options={{
+            theme:             "pierre-dark",
+            disableFileHeader: true,
+            onPostRender:      makeScrollableCodeFocusable,
+          }}
         />
       </div>
     </div>

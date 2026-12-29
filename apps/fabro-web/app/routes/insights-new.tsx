@@ -58,9 +58,9 @@ export default function InsightsNew() {
 
       {/* Template cards */}
       <div className="mt-10 space-y-3">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
           Start from a template
-        </h3>
+        </h2>
         <div className="grid gap-3">
           {templateQueries.map((tpl) => (
             <button
