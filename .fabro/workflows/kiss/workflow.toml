@@ -10,6 +10,8 @@ graph = "workflow.fabro"
 # the issue is done only when the epic reaches the default branch.
 [run.inputs]
 base = ""
+# Workflow that takes over when the issue has open sub-issues.
+epic = "philippfrenzel/fabro:epic"
 
 # The "Ship" stage pushes the branch, opens the pull request, merges it and closes the
 # issue itself (local runs get no GITHUB_TOKEN, so it uses the host's git and gh login).
