@@ -101,7 +101,7 @@ describe("mapRunListItem", () => {
   test("uses a fallback title when the server title is blank", () => {
     const summary = makeRun({ id: "01EMPTY", goal: "", title: "" });
 
-    expect(mapRunListItem(summary).title).toBe("Untitled run");
+    expect(mapRunListItem(summary).title).toBe("Untitled task");
   });
 
   test("carries the billed total so the size chip can show it on hover", () => {
@@ -158,7 +158,7 @@ describe("mapRunToRunItem", () => {
     });
     const item = mapRunToRunItem(summary);
     expect(item.id).toBe("01DEF");
-    expect(item.title).toBe("Untitled run");
+    expect(item.title).toBe("Untitled task");
     expect(item.workflow).toBe("unknown");
     expect(item.repo).toBe("unknown");
     expect(item.sourceDirectory).toBeUndefined();

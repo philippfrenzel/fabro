@@ -65,7 +65,7 @@ describe("Hooks", () => {
   test("links a started issue to its run and shows the run's status", async () => {
     const text = await renderHooks(Response.json(status()));
     expect(text).toContain("Started");
-    expect(text).toContain("Running");
+    expect(text).toContain("In progress");
     expect(hrefs()).toContain("https://github.com/example/app/issues/3");
     expect(hrefs()).toContain("/runs/01RUN");
   });
@@ -76,7 +76,7 @@ describe("Hooks", () => {
     })));
     expect(text).toContain("Not started");
     expect(text).toContain("The issue was written by someone else.");
-    expect(text).toContain("No run");
+    expect(text).toContain("No task");
   });
 
   test("lists recently used repositories first and filters them", async () => {
@@ -100,6 +100,6 @@ describe("Hooks", () => {
 
   test("shows an error when Fabro's own page answers instead of the service", async () => {
     const text = await renderHooks(new Response("<html></html>", { headers: { "content-type": "text/html" } }));
-    expect(text).toContain("Couldn't load the hooks");
+    expect(text).toContain("Couldn't load this page");
   });
 });

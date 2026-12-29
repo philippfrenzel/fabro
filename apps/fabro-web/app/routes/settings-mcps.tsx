@@ -32,7 +32,7 @@ const NEW_BUTTON_CLASS =
   "inline-flex items-center gap-1.5 rounded-md border border-line bg-panel/80 px-2.5 py-1 text-sm font-medium text-fg-3 transition-colors hover:border-line-strong hover:bg-panel hover:text-fg disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line disabled:hover:bg-panel/80 disabled:hover:text-fg-3";
 
 const DESCRIPTION =
-  "MCP servers are server-managed tool providers stored on this Fabro server. Workflows can enable a stored server by name without embedding connection details in each run.";
+  "Extra tools for Fabro, such as access to your issue tracker. Workflows switch one on by its name.";
 
 export function meta() {
   return [{ title: "MCP servers — Fabro" }];

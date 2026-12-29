@@ -1,4 +1,4 @@
-import { Disclosure, DisclosureButton, DisclosurePanel, Switch } from "@headlessui/react";
+import { Disclosure, DisclosureButton, DisclosurePanel } from "@headlessui/react";
 import { ChevronRightIcon } from "@heroicons/react/20/solid";
 import {
   EnvironmentApiDockerfileSourceInlineTypeEnum,
@@ -16,6 +16,7 @@ import type {
 
 import { DOCKER_PROVIDER, isCloneBasedProvider } from "../lib/environment-providers";
 import { Label, Panel, Row } from "./settings-panel";
+import { ToggleSwitch } from "./toggle-switch";
 import { INPUT_CLASS } from "./ui";
 import {
   KeyValueEditor,
@@ -248,7 +249,7 @@ export function EnvironmentFormFields({
       <Panel title="General">
         <Row
           title={<Label required>ID</Label>}
-          help="Lowercase identifier (letters, digits, hyphens). Runs select this environment by id. Cannot be changed after creation."
+          help="Lowercase identifier (letters, digits, hyphens). Tasks select this environment by it. Cannot be changed after creation."
         >
           {lockId ? (
             <div className="font-mono text-sm text-fg">{values.id}</div>
@@ -319,7 +320,7 @@ export function EnvironmentFormFields({
       </Panel>
 
       <Panel title="Resources">
-        <Row title="CPU" help="Number of vCPUs allocated to each run.">
+        <Row title="CPU" help="Number of vCPUs for each task.">
           <ResourceSlider
             ariaLabel="CPU"
             range={CPU}
@@ -328,7 +329,7 @@ export function EnvironmentFormFields({
             displayValue={values.cpu === null ? "Provider default" : `${values.cpu} CPU`}
           />
         </Row>
-        <Row title="Memory" help="Memory limit for each run.">
+        <Row title="Memory" help="Memory limit for each task.">
           <ResourceSlider
             ariaLabel="Memory"
             range={MEMORY}
@@ -337,7 +338,7 @@ export function EnvironmentFormFields({
             displayValue={values.memory?.replace(/GB$/, " GB") ?? "Provider default"}
           />
         </Row>
-        <Row title="Disk" help="Disk limit for each run.">
+        <Row title="Disk" help="Disk limit for each task.">
           <ResourceSlider
             ariaLabel="Disk"
             range={DISK}
@@ -351,7 +352,7 @@ export function EnvironmentFormFields({
       <Panel title="Environment variables">
         <div className="px-4 py-3.5">
           <p className="mb-3 text-xs/5 text-fg-3">
-            Variables injected into the sandbox for every run.
+            Variables injected into the sandbox for every task.
           </p>
           <KeyValueEditor
             entries={values.envVars}
@@ -364,7 +365,7 @@ export function EnvironmentFormFields({
       </Panel>
 
       <Disclosure as="div" className="space-y-4" defaultOpen={hasNonDefaultAdvanced(values)}>
-        <DisclosureButton className="group flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-fg-muted transition-colors hover:text-fg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500">
+        <DisclosureButton className="group flex items-center gap-1.5 text-xs font-medium text-fg-muted transition-colors hover:text-fg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500">
           <ChevronRightIcon
             className="size-3.5 transition-transform duration-150 group-data-open:rotate-90"
             aria-hidden="true"
@@ -386,18 +387,18 @@ export function EnvironmentFormFields({
           </Panel>
 
           <Panel title="Lifecycle">
-            <Row title="Preserve" help="Keep the sandbox after the run finishes instead of tearing it down.">
+            <Row title="Preserve" help="Keep the sandbox after the task is finished instead of tearing it down.">
               <ToggleSwitch
                 checked={values.preserve}
                 onChange={(preserve) => patch({ preserve })}
-                label="Preserve sandbox after run"
+                label="Keep the sandbox after the task"
               />
             </Row>
-            <Row title="Stop on terminal" help="Stop the sandbox when the run reaches a terminal state.">
+            <Row title="Stop when finished" help="Stop the sandbox when the task is finished.">
               <ToggleSwitch
                 checked={values.stopOnTerminal}
                 onChange={(stopOnTerminal) => patch({ stopOnTerminal })}
-                label="Stop sandbox on terminal state"
+                label="Stop the sandbox when the task is finished"
               />
             </Row>
             <Row title={<Label optional>Auto-stop</Label>} help="Idle duration before the sandbox is stopped (e.g. 30m). Leave blank to disable.">
@@ -462,26 +463,5 @@ function ResourceSlider({
         {displayValue}
       </output>
     </div>
-  );
-}
-
-function ToggleSwitch({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}) {
-  return (
-    <Switch
-      checked={checked}
-      onChange={onChange}
-      aria-label={label}
-      className="group touch-target inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-overlay-strong outline-1 -outline-offset-1 outline-line-strong transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 data-checked:bg-teal-500"
-    >
-      <span className="pointer-events-none inline-block size-4 translate-x-0.5 rounded-full bg-fg shadow-sm transition-transform duration-150 group-data-checked:translate-x-[1.125rem]" />
-    </Switch>
   );
 }

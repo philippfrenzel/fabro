@@ -7,6 +7,8 @@ import {
 import type { ReactNode } from "react";
 import { Toaster as SonnerToaster, toast as sonnerToast, useSonner } from "sonner";
 
+import { useResolvedTheme } from "../hooks/use-appearance";
+
 export type ToastTone = "info" | "error";
 
 export interface ToastAction {
@@ -84,7 +86,7 @@ export function useToast(): ToastContextValue {
 }
 
 /**
- * App-themed Sonner host. Renders toasts on the Fabro dark panel surface with
+ * App-themed Sonner host. Renders toasts on the theme's panel surface with
  * accent-colored type icons (coral errors, mint success, teal info, amber
  * warning) instead of Sonner's default green/red palette. The `group`/`toaster`
  * + `group`/`toast` class pairing lets the `group-[.toaster]:` and
@@ -92,9 +94,10 @@ export function useToast(): ToastContextValue {
  * defaults without `!important`.
  */
 export function FabroToaster() {
+  const theme = useResolvedTheme();
   return (
     <SonnerToaster
-      theme="dark"
+      theme={theme}
       position="bottom-right"
       className="toaster group"
       closeButton
@@ -109,7 +112,7 @@ export function FabroToaster() {
       toastOptions={{
         classNames: {
           toast:
-            "group toast font-sans text-sm group-[.toaster]:bg-panel group-[.toaster]:text-fg-2 group-[.toaster]:rounded-lg group-[.toaster]:border-line-strong group-[.toaster]:shadow-2xl group-[.toaster]:shadow-black/40",
+            "group toast font-sans text-sm group-[.toaster]:bg-panel group-[.toaster]:text-fg-2 group-[.toaster]:rounded-lg group-[.toaster]:border-line-strong group-[.toaster]:shadow-2xl group-[.toaster]:shadow-shade/40",
           title: "font-medium text-fg",
           description: "group-[.toast]:text-fg-3",
           closeButton:

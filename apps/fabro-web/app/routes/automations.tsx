@@ -1,18 +1,15 @@
-import { useRef, useState, type ComponentType } from "react";
+import { useRef, useState } from "react";
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import { useSWRConfig } from "swr";
 import { PlusIcon } from "@heroicons/react/20/solid";
 import { EllipsisVerticalIcon } from "@heroicons/react/20/solid";
 import {
   ArrowPathIcon,
-  ArrowsRightLeftIcon,
+  BoltIcon,
   ClockIcon,
-  CodeBracketIcon,
   MagnifyingGlassIcon,
   PauseIcon,
   RocketLaunchIcon,
-  ShieldCheckIcon,
-  WrenchIcon,
 } from "@heroicons/react/24/outline";
 import { FilterButton } from "../components/runs-list/filter-button";
 import type { Automation, AutomationListResponse, AutomationScheduleTrigger } from "@qltysh/fabro-api-client";
@@ -26,11 +23,14 @@ import {
   hasEnabledApiTrigger,
   workflowSourceSummary,
 } from "../lib/automation";
+import { scheduleText } from "../lib/schedule-text";
 import { useAutomations } from "../lib/queries";
 import { queryKeys } from "../lib/query-keys";
 import { ConfirmDialog, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from "../components/ui";
 import { EmptyState, ErrorState, LoadingState } from "../components/state";
 import { useToast } from "../components/toast";
+import { PageHead } from "../components/page-head";
+import { TechnicalNote } from "../components/technical-line";
 
 export function meta({}: any) {
   return [{ title: "Automations — Fabro" }];
@@ -42,10 +42,10 @@ function CreateAutomationButton() {
   return (
     <Link
       to="/automations/new"
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-mint/20 px-3 py-2 text-sm font-medium text-mint transition-colors hover:border-mint/50 hover:bg-mint/10 hover:text-fg"
+      className={PRIMARY_BUTTON_CLASS}
     >
-      <PlusIcon className="size-3.5" aria-hidden="true" />
-      Create Automation
+      <PlusIcon className="size-4" aria-hidden="true" />
+      New automation
     </Link>
   );
 }
@@ -61,27 +61,7 @@ interface AutomationRow {
   workflowSource?: string;
   schedules: AutomationScheduleTrigger[];
   apiEnabled: boolean;
-  icon: ComponentType<{ className?: string }>;
-  color: string;
 }
-
-const slugIconMap: Record<string, ComponentType<{ className?: string }>> = {
-  fix_build: WrenchIcon,
-  implement: CodeBracketIcon,
-  sync_drift: ArrowsRightLeftIcon,
-  expand: RocketLaunchIcon,
-  security_scan: ShieldCheckIcon,
-  dep_audit: ClockIcon,
-};
-
-const slugColorMap: Record<string, string> = {
-  fix_build: "var(--color-amber)",
-  implement: "var(--color-teal-500)",
-  sync_drift: "var(--color-mint)",
-  expand: "var(--color-coral)",
-  security_scan: "var(--color-teal-500)",
-  dep_audit: "var(--color-amber)",
-};
 
 const MENU_ITEM_CLASS =
   "flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-fg-3 transition-colors data-focus:bg-overlay data-focus:text-fg data-focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
@@ -106,8 +86,6 @@ function mapAutomations(result: AutomationListResponse | undefined): AutomationR
         : undefined,
       schedules:  findScheduleTriggers(a),
       apiEnabled: hasEnabledApiTrigger(a),
-      icon:       slugIconMap[a.workflow] ?? CodeBracketIcon,
-      color:      slugColorMap[a.workflow] ?? "var(--color-teal-500)",
     };
   });
 }
@@ -137,33 +115,31 @@ function AutomationCard({
   onRun: () => void;
   onDelete: () => void;
 }) {
-  const Icon = automation.icon;
+  const Icon = automation.schedules.length > 0 ? ClockIcon : BoltIcon;
   const runDisabled = busy || running || !automation.apiEnabled || automation.environmentId === null;
   return (
-    <div className="group flex items-center gap-4 rounded-md border border-line bg-panel/80 p-4 transition-all duration-200 hover:border-line-strong hover:bg-panel hover:shadow-lg hover:shadow-black/20">
+    <div className="group flex items-center gap-4 rounded-xl border border-line bg-card p-4 transition-colors hover:border-line-strong">
       <div className="min-w-0 flex-1">
         <Link to={`/automations/${automation.id}`} className="flex min-w-0 items-center gap-4">
           <div
-            className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-panel-alt/60"
-            style={{ borderColor: `color-mix(in srgb, ${automation.color} 20%, transparent)`, color: automation.color }}
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tint-sky text-tint-sky-ink"
+            aria-hidden="true"
           >
-            <Icon className="size-4" />
+            <Icon className="size-5" />
           </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-fg-2 group-hover:text-fg">{automation.name}</span>
-              <span className="font-mono text-xs text-fg-muted">{automation.workflow}</span>
+              <span className="text-base/6 font-medium text-fg">{automation.name}</span>
+              <span className="text-sm text-fg-3">{automation.workflow}</span>
             </div>
-            <p className="mt-1 text-xs text-fg-muted">
-              Run target · {automation.repository}
+            <p className="mt-0.5 text-sm text-fg-3">
+              {automation.repository}
               <span className={automation.environmentId ? "" : " text-coral"}>
                 {" · "}{automation.environmentId ?? "environment required"}
               </span>
             </p>
-            <p className="mt-0.5 truncate text-xs text-fg-muted">
-              Workflow source · {automation.workflowSource ?? RUN_TARGET_CHECKOUT_LABEL}
-            </p>
+            <TechnicalNote>Workflow source: {automation.workflowSource ?? RUN_TARGET_CHECKOUT_LABEL}</TechnicalNote>
           </div>
         </Link>
         {automation.schedules.length > 0 && (
@@ -172,11 +148,11 @@ function AutomationCard({
               const saving = savingScheduleId === schedule.id;
               const action = schedule.enabled ? "Pause" : "Resume";
               return (
-                <div key={schedule.id} className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-line px-2 py-1 text-xs">
+                <div key={schedule.id} className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-line px-2.5 py-1 text-sm">
                   <span className={`inline-flex min-w-0 flex-wrap items-center gap-1.5 ${schedule.enabled ? "text-teal-300" : "text-fg-3"}`}>
                     <ClockIcon className="size-3 shrink-0" aria-hidden="true" />
                     {automation.schedules.length > 1 && <span className="break-all">{schedule.id} ·</span>}
-                    <span>{schedule.expression}</span>
+                    <span title={schedule.expression}>{scheduleText(schedule.expression)}</span>
                     {!schedule.enabled && <span>· Paused</span>}
                   </span>
                   <button
@@ -186,7 +162,7 @@ function AutomationCard({
                     aria-label={`${action} schedule ${schedule.id} for ${automation.name}`}
                     aria-busy={saving}
                     title={`${action} schedule`}
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-fg-2 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center touch-target gap-1 rounded px-1.5 py-1 text-fg-2 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {saving ? (
                       <ArrowPathIcon className="size-3.5 animate-spin [animation-duration:450ms] motion-reduce:animate-none" aria-hidden="true" />
@@ -209,17 +185,17 @@ function AutomationCard({
           type="button"
           onClick={onRun}
           disabled={runDisabled}
-          aria-label={running ? "Starting run…" : "Run automation"}
+          aria-label={running ? "Starting…" : "Start now"}
           title={
             running
-              ? "Starting run..."
+              ? "Starting…"
               : automation.apiEnabled
                 ? automation.environmentId
-                  ? "Run automation"
+                  ? "Start now"
                   : "Select an environment before running this automation"
-                : "Enable the API trigger to run it"
+                : "Switch on “Manual / API” in this automation to start it from here"
           }
-          className="flex size-8 shrink-0 items-center justify-center rounded-full border border-mint/20 text-mint transition-colors hover:border-mint/50 hover:bg-mint/10 hover:text-fg disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-mint"
+          className="flex touch-target size-10 shrink-0 items-center justify-center rounded-full border border-mint/20 text-mint transition-colors hover:border-mint/50 hover:bg-mint/10 hover:text-fg disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-mint"
         >
           {running ? (
             <ArrowPathIcon className="size-3.5 animate-spin [animation-duration:450ms]" aria-hidden="true" />
@@ -362,7 +338,7 @@ export default function Automations() {
     setRunningId(automation.id);
     try {
       const run = await apiData(() => automationsApi.createAutomationRun(automation.id));
-      toast.push({ message: `Started run for “${automation.name}”.` });
+      toast.push({ message: `“${automation.name}” has started.` });
       navigate(`/runs/${run.id}`);
     } catch (cause) {
       toast.push({
@@ -370,7 +346,7 @@ export default function Automations() {
         message:
           cause instanceof ApiError && cause.message
             ? cause.message
-            : "Couldn't start a run. Please try again.",
+            : "Couldn't start the task. Please try again.",
       });
       setRunningId(null);
     }
@@ -412,7 +388,16 @@ export default function Automations() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight text-fg">Automations</h1>
+      <PageHead
+        title="Automations"
+        description="Work that Fabro starts by itself, on a schedule or when something asks for it."
+        actions={
+          <>
+            <Link to="/hooks" className={SECONDARY_BUTTON_CLASS}>Tasks from GitHub</Link>
+            {automations.length > 0 && <CreateAutomationButton />}
+          </>
+        }
+      />
       {automationsQuery.isLoading ? (
         <LoadingState label="Loading automations…" />
       ) : automationsQuery.error ? (
@@ -425,11 +410,11 @@ export default function Automations() {
         <EmptyState
           icon={RocketLaunchIcon}
           title="Create your first automation"
-          description="Automations run a workflow on a schedule or on demand, so recurring work happens without you kicking it off by hand."
+          description="Fabro then does recurring work on a schedule, without you starting it."
           action={
             <Link to="/automations/new" className={PRIMARY_BUTTON_CLASS}>
               <PlusIcon className="size-4" aria-hidden="true" />
-              Create Automation
+              New automation
             </Link>
           }
         />
@@ -454,9 +439,6 @@ export default function Automations() {
               options={TRIGGER_FILTER_OPTIONS}
               onChange={(next) => setTriggerFilter(next)}
             />
-            <div className="ml-auto">
-              <CreateAutomationButton />
-            </div>
           </div>
           <div className="space-y-3">
             {filtered.map((automation) => (

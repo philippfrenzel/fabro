@@ -3,6 +3,7 @@ import { ChevronRightIcon } from "@heroicons/react/20/solid";
 import type { FileContents } from "@pierre/diffs";
 import { File } from "@pierre/diffs/react";
 
+import { PIERRE_THEMES } from "../lib/pierre-theme";
 import { makeScrollableCodeFocusable } from "../lib/scrollable-code";
 
 export function CollapsibleFile({
@@ -40,7 +41,7 @@ export function CollapsibleFile({
         <File
           file={file}
           options={{
-            theme:             "pierre-dark",
+            theme:             PIERRE_THEMES,
             disableFileHeader: true,
             onPostRender:      makeScrollableCodeFocusable,
           }}

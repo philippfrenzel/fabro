@@ -23,7 +23,7 @@ import { SANDBOX_STATE_DISPLAY } from "../lib/sandbox-state";
 import { Tooltip } from "./ui";
 
 const LABEL_CLASS =
-  "text-[10px] font-medium uppercase tracking-[0.08em] text-fg-muted";
+  "text-xs font-medium text-fg-muted";
 const VALUE_WRAPPER_CLASS = "mt-1.5";
 const VALUE_CLASS = "text-sm text-fg";
 const VALUE_MONO_CLASS = "text-sm text-fg font-mono tabular-nums";

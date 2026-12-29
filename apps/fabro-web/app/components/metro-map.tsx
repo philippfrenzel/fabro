@@ -30,12 +30,13 @@ const PAD_Y = 44;
 const LINE_WIDTH = 7;
 const LOOP_DEPTH = 36;
 
-const INK = "#E8EDF3";
-const GROUND = "#1a2133";
-const SUCCEEDED = "#5AC8A8";
-const FAILED = "#E86B6B";
-const RUNNING = "#67B2D7";
-const MUTED = "#8D9AAC";
+const INK = "var(--metro-ink)";
+const GROUND = "var(--metro-ground)";
+const SUCCEEDED = "var(--color-mint)";
+const FAILED = "var(--color-coral)";
+const RUNNING = "var(--color-teal-500)";
+const LABEL = "var(--metro-label)";
+const MUTED = "var(--metro-muted)";
 
 type StationTone = "succeeded" | "failed" | "running" | "visited" | "unvisited";
 
@@ -207,7 +208,7 @@ export function MetroMap({
               textAnchor="middle"
               fontSize={11.5}
               fontWeight={big ? 700 : 500}
-              fill={tone === "unvisited" ? "#A8B5C5" : INK}
+              fill={tone === "unvisited" ? LABEL : INK}
               fillOpacity={tone === "unvisited" ? 0.7 : 1}
             >
               {station.label}

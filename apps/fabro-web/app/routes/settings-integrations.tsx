@@ -19,8 +19,7 @@ export function meta() {
 
 const DESCRIPTION = (
   <>
-    External services connected to this server, computed from runtime
-    configuration, vault credentials, and live connection state.
+    Services Fabro works with, and whether they are connected right now.
   </>
 );
 
@@ -55,14 +54,14 @@ function ProjectManagementPanel() {
       <IntegrationRow
         slug="linear"
         name="Linear"
-        help="Sync runs with Linear issues and projects."
+        help="Sync tasks with Linear issues and projects."
       >
         <span className="text-sm text-fg-muted">Coming Soon</span>
       </IntegrationRow>
       <IntegrationRow
         slug="jira"
         name="Jira"
-        help="Sync runs with Jira issues and projects."
+        help="Sync tasks with Jira issues and projects."
       >
         <span className="text-sm text-fg-muted">Coming Soon</span>
       </IntegrationRow>
@@ -90,21 +89,21 @@ function SlackPanel({ status }: { status: SystemIntegrationStatus }) {
       <IntegrationRow
         slug="slack"
         name="Slack"
-        help="Workspace app for run notifications and approvals."
+        help="Workspace app for messages about tasks and for approvals."
       >
         <IntegrationValue status={status} detail={slackDetail(status)} />
       </IntegrationRow>
       <IntegrationRow
         slug="microsoft-teams"
         name="Microsoft Teams"
-        help="Channel app for run notifications and approvals."
+        help="Channel app for messages about tasks and for approvals."
       >
         <span className="text-sm text-fg-muted">Coming Soon</span>
       </IntegrationRow>
       <IntegrationRow
         slug="discord"
         name="Discord"
-        help="Server app for run notifications and approvals."
+        help="Server app for messages about tasks and for approvals."
       >
         <span className="text-sm text-fg-muted">Coming Soon</span>
       </IntegrationRow>
@@ -148,7 +147,7 @@ function IntegrationLogo({ slug, name }: { slug: string; name: string }) {
   if (failed) {
     const initial = name.charAt(0).toUpperCase() || "?";
     return (
-      <span className={`${chip} text-base font-medium text-page`}>
+      <span className={`${chip} text-base font-medium text-navy-950`}>
         {initial}
       </span>
     );
@@ -203,7 +202,7 @@ function RuntimeStatusLabel({
     status === "error" || status === "missing_credentials"
       ? "text-amber-500"
       : status === "connected"
-        ? "text-emerald-500"
+        ? "text-mint"
         : "text-fg-2";
 
   return <span className={tone}>{children}</span>;

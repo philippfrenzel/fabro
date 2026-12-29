@@ -1,251 +1,91 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
-import { stagePath } from "../lib/stage-routes";
-import { ApiError } from "../lib/api-client";
-import { useRun, useRunGraph, useRunGraphSource, useRunStages } from "../lib/queries";
-import { FloatingTooltip } from "../components/floating-tooltip";
-import { RunSummaryPanel } from "../components/run-summary-panel";
-import { StagePopover } from "../components/stage-popover";
-import { StageSidebar } from "../components/stage-sidebar";
-import { clampZoom, wheelZoomFactor, zoomAtPoint } from "../lib/graph-viewport";
-import { useElementEvent } from "../hooks/effects";
-import { useRememberedGraphView } from "../hooks/use-remembered-graph-view";
-import { GraphToolbar, type OverviewMode } from "../components/graph-toolbar";
-import { MetroMap, MetroTrainCaption } from "../components/metro-map";
-import { findTrain, layoutMetro, parseGraphvizSvg } from "../lib/metro-map";
-import { EmptyState, ErrorState } from "../components/state";
-import {
-  loadOverviewMode,
-  parseSourceDirection,
-  saveOverviewMode,
-  type Direction,
-} from "../lib/overview-mode";
-import {
-  mapRunStagesToSidebarStages,
-} from "../lib/stage-sidebar";
-import {
-  useAnnotatedRunGraphSvg,
-  type RunGraphNodeHover,
-} from "../hooks/use-annotated-run-graph-svg";
+/** A task at a glance: its steps, what came out of them, and the facts about it. */
+import { useMemo, useState } from "react";
+import { useParams } from "react-router";
 
-export const handle = { wide: true, fullHeight: true };
+import { ErrorState } from "../components/state";
+import { Markdown } from "../components/markdown";
+import { ExpandableText } from "../components/task/expandable-text";
+import { StepBlocks } from "../components/task/step-blocks";
+import { StepDetail } from "../components/task/step-detail";
+import { TaskFacts } from "../components/task/task-facts";
+import { TechnicalDetails } from "../components/task/technical-details";
+import { useRun, useRunQuestions, useRunStages, useRunState, useWorkflowStages } from "../lib/queries";
+import { isTerminalRunStatus } from "../lib/run-actions";
+import { mapRunStagesToSidebarStages } from "../lib/stage-sidebar";
+import { buildTaskSteps, currentStep, plannedStepsFromGraph } from "../lib/task-steps";
+import { useTickingNow } from "../lib/time";
 
-// Non-passive so the wheel handler can call preventDefault on the browser's own ⌘-zoom.
-// Kept at module scope for a stable identity, since the effect resubscribes when its
-// options object changes.
-const WHEEL_LISTENER_OPTS: AddEventListenerOptions = { passive: false };
+export const handle = { wide: true, answersInHead: true };
+
+/** Time on this page is told in minutes. */
+const CLOCK_MS = 30_000;
 
 export default function RunOverview() {
   const { id } = useParams();
-  const [direction, setDirection] = useState<Direction | undefined>(undefined);
-  const sourceQuery = useRunGraphSource(id, direction === undefined);
-  const activeDirection = direction ?? parseSourceDirection(sourceQuery.data ?? undefined) ?? "TB";
+  const run = useRun(id).data;
+  const state = useRunState(id).data;
   const stagesQuery = useRunStages(id);
-  const graphQuery = useRunGraph(id, direction);
-  const runQuery = useRun(id);
-  const stages = useMemo(
-    () => mapRunStagesToSidebarStages(stagesQuery.data),
-    [stagesQuery.data],
+  const blocked = run?.lifecycle.status.kind === "blocked";
+  const questions = useRunQuestions(id, blocked).data;
+  const now = useTickingNow(run != null && run.timestamps.completed_at == null, CLOCK_MS);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+
+  const ownPlan = useMemo(() => plannedStepsFromGraph(state?.spec?.graph), [state]);
+  // Only a task whose own plan isn't known yet borrows the workflow's.
+  const workflowPlan = useWorkflowStages(
+    state && ownPlan.length === 0 ? run?.workflow.slug ?? undefined : undefined,
+  ).data?.data;
+  const planned = ownPlan.length > 0 ? ownPlan : workflowPlan;
+  const ended = isTerminalRunStatus(run?.lifecycle.status.kind);
+  const waitingNodeId = blocked ? questions?.[0]?.stage ?? null : null;
+  const steps = useMemo(
+    () =>
+      buildTaskSteps({
+        stages: mapRunStagesToSidebarStages(stagesQuery.data),
+        planned,
+        waitingNodeId,
+        ended,
+      }),
+    [stagesQuery.data, planned, waitingNodeId, ended],
   );
-  const graphSvg = graphQuery.data;
-  const graphErrorDescription =
-    graphQuery.error instanceof ApiError
-      ? graphQuery.error.message
-      : graphQuery.error
-        ? "The graph render request failed."
-        : undefined;
-  const apiStatus = runQuery.data?.lifecycle.status;
-  const terminalOutcome: "succeeded" | "failed" | "dead" | null =
-    apiStatus?.kind === "succeeded" ||
-    apiStatus?.kind === "failed" ||
-    apiStatus?.kind === "dead"
-      ? apiStatus.kind
-      : null;
-  const containerRef = useRef<HTMLDivElement>(null);
-  const innerRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const navigate = useNavigate();
-  const [viewTB, setViewTB] = useRememberedGraphView(id ? `${id}-TB` : undefined);
-  const [viewLR, setViewLR] = useRememberedGraphView(id ? `${id}-LR` : undefined);
-  const [viewMetro, setViewMetro] = useRememberedGraphView(id ? `${id}-metro` : undefined);
-  const [mode, setModeState] = useState<OverviewMode>(loadOverviewMode);
-  const setMode = useCallback((next: OverviewMode) => {
-    setModeState(next);
-    saveOverviewMode(next);
-  }, []);
-  const isMetro = mode === "metro";
-  // The metro map is always drawn left to right, so it zooms within the LR limits.
-  const zoomDirection = isMetro ? "LR" : activeDirection;
-  const view = isMetro ? viewMetro : activeDirection === "LR" ? viewLR : viewTB;
-  const setView = isMetro ? setViewMetro : activeDirection === "LR" ? setViewLR : setViewTB;
-  const metroSvgRef = useRef<SVGSVGElement | null>(null);
-  const metroGraph = useMemo(() => (graphSvg ? parseGraphvizSvg(graphSvg) : null), [graphSvg]);
-  const metroLayout = useMemo(
-    () => (metroGraph ? layoutMetro(metroGraph, activeDirection) : null),
-    [metroGraph, activeDirection],
-  );
-  const train = useMemo(
-    () => (metroGraph && !terminalOutcome ? findTrain(metroGraph.edges, stages) : null),
-    [metroGraph, stages, terminalOutcome],
-  );
-  const dragState = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number } | null>(null);
-  const [hoveredNode, setHoveredNode] = useState<RunGraphNodeHover | null>(null);
-
-  const openStage = useCallback(
-    (stageId: string) => {
-      if (id) navigate(stagePath(id, stageId));
-    },
-    [id, navigate],
-  );
-  useAnnotatedRunGraphSvg({
-    graphSvg,
-    innerRef,
-    onHoverChange: setHoveredNode,
-    onStageClick:  openStage,
-    stages,
-    svgRef,
-    terminalOutcome,
-  });
-
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.target instanceof Element && e.target.closest("button, .node, .metro-station")) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragState.current = { startX: e.clientX, startY: e.clientY, startPanX: view.pan.x, startPanY: view.pan.y };
-  }, [view.pan]);
-
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    const drag = dragState.current;
-    if (!drag) return;
-    setView((v) => ({
-      ...v,
-      pan: {
-        x: drag.startPanX + e.clientX - drag.startX,
-        y: drag.startPanY + e.clientY - drag.startY,
-      },
-    }));
-  }, [setView]);
-
-  const onPointerUp = useCallback(() => {
-    dragState.current = null;
-  }, []);
-
-  // Two-finger scroll pans; ⌘/Ctrl + scroll (and trackpad pinch, which arrives as
-  // ctrl+wheel) zooms anchored at the cursor. Native listener so preventDefault sticks.
-  const onWheel = useCallback((e: WheelEvent) => {
-    const el = containerRef.current;
-    if (!el) return;
-    e.preventDefault();
-    if (e.ctrlKey || e.metaKey) {
-      const r = el.getBoundingClientRect();
-      const cursor = { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) };
-      setView((v) => zoomAtPoint(v, wheelZoomFactor(e.deltaY), cursor, zoomDirection));
-    } else {
-      setView((v) => ({ ...v, pan: { x: v.pan.x - e.deltaX, y: v.pan.y - e.deltaY } }));
-    }
-  }, [zoomDirection, setView]);
-  // The container only exists once the graph has loaded, so gate the listener on
-  // graphSvg. The effect then re-runs and binds once the container is on the page.
-  useElementEvent(containerRef, "wheel", onWheel, WHEEL_LISTENER_OPTS, Boolean(graphSvg));
-
-  const fitToWindow = useCallback(() => {
-    const svg = isMetro ? metroSvgRef.current : svgRef.current;
-    const container = containerRef.current;
-    if (!svg || !container) return;
-
-    const svgW = svg.viewBox.baseVal.width || svg.getBoundingClientRect().width;
-    const svgH = svg.viewBox.baseVal.height || svg.getBoundingClientRect().height;
-    const padPx = 48;
-    const containerW = container.clientWidth - padPx;
-    const containerH = container.clientHeight - padPx;
-
-    const fitPct = Math.min(containerW / svgW, containerH / svgH) * 100;
-    setView({ zoom: clampZoom(fitPct, zoomDirection), pan: { x: 0, y: 0 } });
-  }, [isMetro, zoomDirection, setView]);
+  // Until someone picks a step, the view follows the task.
+  const selected = steps.find((step) => step.nodeId === chosenId) ?? currentStep(steps);
+  const goal = run?.goal?.trim();
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:flex-row md:gap-6 md:overflow-visible">
-      <div className="shrink-0 md:min-h-0 md:overflow-x-hidden md:overflow-y-auto md:pb-[var(--fabro-interview-dock-clearance,0px)]">
-        <StageSidebar stages={stages} runId={id!} />
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 pb-[var(--fabro-interview-dock-clearance,0px)]">
-        <div className="shrink-0">
-          <RunSummaryPanel runId={id!} />
-        </div>
-        {graphSvg === undefined && graphQuery.isLoading ? (
-          <div className="flex-1" />
-        ) : graphSvg ? (
-          <div className="graph-svg relative flex min-h-80 flex-1 flex-col md:min-h-0 rounded-md border border-line bg-panel-alt">
-            {isMetro && metroLayout && <MetroTrainCaption train={train} layout={metroLayout} />}
-            <GraphToolbar
-              mode={mode}
-              onModeChange={setMode}
-              direction={activeDirection}
-              setDirection={setDirection}
-              fitToWindow={fitToWindow}
-              zoom={view.zoom}
-              onZoomBy={(factor) => setView((v) => zoomAtPoint(v, factor, undefined, zoomDirection))}
-            />
-
-            <div
-              ref={containerRef}
-              className="min-h-0 flex-1 touch-none overflow-hidden overscroll-contain p-6"
-              style={{ cursor: dragState.current ? "grabbing" : "grab" }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            >
-              {/* The Graphviz graph stays mounted while the metro map shows, so its annotations survive a switch back. */}
-              <div
-                ref={innerRef}
-                className={`${isMetro ? "hidden" : "flex"} h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block`}
-                style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom / 100})`, transformOrigin: "center center" }}
-              />
-              {isMetro && metroLayout && (
-                <div
-                  className="flex h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block"
-                  style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom / 100})`, transformOrigin: "center center" }}
-                >
-                  <MetroMap
-                    layout={metroLayout}
-                    stages={stages}
-                    train={train}
-                    terminalOutcome={terminalOutcome}
-                    onStageClick={openStage}
-                    onHoverChange={setHoveredNode}
-                    svgRef={metroSvgRef}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        ) : graphQuery.error ? (
-          <ErrorState
-            title="Couldn't render workflow graph"
-            description={graphErrorDescription}
-            onRetry={() => void graphQuery.mutate()}
-          />
-        ) : (
-          <EmptyState
-            title="No workflow graph"
-            description="This run doesn't have a renderable graph yet."
-          />
-        )}
-      </div>
-      {hoveredNode && (
-        <FloatingTooltip
-          rect={hoveredNode.rect}
-          placement="top"
-          className="max-w-[18rem] rounded-lg bg-panel p-3 text-xs text-fg-2 shadow-xl outline-1 -outline-offset-1 outline-line-strong"
-        >
-          <StagePopover
-            runId={id!}
-            stage={hoveredNode.stage}
-            duration={hoveredNode.stage.duration}
-          />
-        </FloatingTooltip>
+    <div className="space-y-8 pt-3">
+      {stagesQuery.error && steps.length === 0 ? (
+        <ErrorState
+          title="Couldn't load the steps"
+          description="Fabro didn't answer. The task itself is not affected."
+          onRetry={() => void stagesQuery.mutate()}
+        />
+      ) : (
+        steps.length > 0 && (
+          <StepBlocks steps={steps} selectedId={selected?.nodeId ?? null} onSelect={setChosenId} />
+        )
       )}
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:grid-rows-[auto_1fr]">
+        <div className="min-w-0 space-y-10">
+          {selected && (
+            <StepDetail
+              runId={id!}
+              step={selected}
+              stage={selected.stageId ? state?.stages?.[selected.stageId] : undefined}
+            />
+          )}
+          {goal && goal !== run?.title.trim() && (
+            <section aria-labelledby="task-goal">
+              <h2 id="task-goal" className="mb-2 text-xl/7 font-semibold text-fg">What Fabro was asked</h2>
+              <ExpandableText length={goal.length}>
+                <Markdown content={goal} />
+              </ExpandableText>
+            </section>
+          )}
+        </div>
+        <div className="lg:row-span-2">{run && <TaskFacts run={run} now={now} />}</div>
+        <TechnicalDetails runId={id!} />
+      </div>
     </div>
   );
 }

@@ -30,9 +30,9 @@ const ASK_FABRO_UNAVAILABLE_TOOLTIPS: Record<
   AskFabroUnavailableReasonEnum,
   string
 > = {
-  [AskFabroUnavailableReasonEnum.NO_SANDBOX]:        "Run sandbox isn't ready",
-  [AskFabroUnavailableReasonEnum.SANDBOX_NOT_READY]: "Run sandbox isn't ready",
-  [AskFabroUnavailableReasonEnum.LLM_UNCONFIGURED]:  "No LLM configured",
+  [AskFabroUnavailableReasonEnum.NO_SANDBOX]:        "Available once the task has started",
+  [AskFabroUnavailableReasonEnum.SANDBOX_NOT_READY]: "Available once the task has started",
+  [AskFabroUnavailableReasonEnum.LLM_UNCONFIGURED]:  "No AI model is set up yet",
 };
 
 interface AskFabroShellRenderProps {
@@ -82,7 +82,7 @@ export function RunDetailAskFabroShell({
       })}
 
       {askAvailable && (
-        <div className="fixed top-16 right-0 bottom-0 z-40">
+        <div className="fixed top-16 right-0 bottom-(--fabro-tab-bar) z-40 md:top-19">
           <AskFabroSidebar
             isOpen={askOpen}
             onClose={() => setAskOpen(false)}
@@ -121,7 +121,7 @@ function AskFabroTriggerButton({
         "disabled:cursor-not-allowed disabled:opacity-60",
       )}
     >
-      <SparklesIcon className="size-4 text-teal-300" aria-hidden="true" />
+      <SparklesIcon className="size-5 text-teal-500" aria-hidden="true" />
       Ask Fabro
     </button>
   );
@@ -197,7 +197,7 @@ export function RunDetailDockedControls({
     <div
       ref={setDockRef}
       className={classNames(
-        "fixed bottom-0 left-0 z-30 border-t border-line bg-page",
+        "fixed bottom-(--fabro-tab-bar) left-0 z-30 border-t border-line bg-panel",
         !isResizing &&
           "transition-[right] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
       )}

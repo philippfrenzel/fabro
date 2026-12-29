@@ -906,7 +906,7 @@ export function formatStageModelUsageLabel(
 
 const POPOVER_NUMBER = "block text-right font-mono tabular-nums";
 
-/** Tokens and cost for this stage visit alone. */
+/** Tokens and cost for this step visit alone. */
 function StageUsageRows({ usage }: { usage: Usage }) {
   if (!hasUsage(usage)) return null;
   const buckets = usageTokenBuckets(usage);
@@ -1186,13 +1186,13 @@ function EventRow({
   const metricSpan = (
     <span className="inline-flex items-center justify-end gap-1.5 font-mono text-xs tabular-nums text-fg-muted">
       {turn.kind === "tool" && turn.isError && (
-        <span className="rounded bg-coral/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-coral">
+        <span className="rounded bg-coral/15 px-1.5 py-0.5 text-xs font-medium text-coral">
           Error
         </span>
       )}
       {turn.kind === "tool" &&
         (turn.status === "pending" || turn.status === "running") && (
-          <span className="rounded bg-overlay-strong px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-2">
+          <span className="rounded bg-overlay-strong px-1.5 py-0.5 text-xs font-medium text-fg-2">
             {ACP_TOOL_STATUS_LABEL[turn.status]}
           </span>
         )}
@@ -1210,7 +1210,7 @@ function EventRow({
       }`}
     >
       <span
-        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${turnTone(turn)}`}
+        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium ${turnTone(turn)}`}
       >
         {turnLabel(turn)}
       </span>
@@ -1221,7 +1221,7 @@ function EventRow({
         <Tooltip
           label={
             <div className="p-1">
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+              <div className="mb-2 text-xs font-semibold text-fg-muted">
                 Tokens in / out
               </div>
               <div className="grid grid-cols-[auto_auto] items-baseline gap-x-3 gap-y-1 tabular-nums">
@@ -1276,7 +1276,7 @@ function ToolGroupRow({
       }`}
     >
       <span
-        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${TOOL_GROUP_TONE}`}
+        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium ${TOOL_GROUP_TONE}`}
       >
         Tool
       </span>
@@ -1564,11 +1564,11 @@ function LogStream({
   return (
     <section>
       <header className="mb-1 flex items-baseline justify-between gap-2">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+        <h3 className="text-xs font-medium text-fg-muted">
           {label}
         </h3>
         {byteCount > 0 && (
-          <span className="font-mono text-[11px] tabular-nums text-fg-muted">
+          <span className="font-mono text-xs tabular-nums text-fg-muted">
             {formatBytes(byteCount)}
           </span>
         )}
@@ -1585,7 +1585,7 @@ function LogStream({
         )}
       </pre>
       {truncated > 0 && (
-        <p className="mt-1 text-[11px] text-fg-muted">
+        <p className="mt-1 text-xs text-fg-muted">
           Showing first {formatBytes(data!.next_offset)} of{" "}
           {formatBytes(data!.total_bytes)}.
         </p>
@@ -1625,7 +1625,7 @@ function CommandStatus({ turn }: { turn: CommandTurn }) {
 function CommandScript({ script }: { script: string }) {
   return (
     <section>
-      <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-fg-muted">
+      <h3 className="mb-1 text-xs font-medium text-fg-muted">
         Command
       </h3>
       <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-overlay-strong p-3 font-mono text-xs leading-relaxed text-fg-3">
@@ -1796,19 +1796,19 @@ function SubagentCalls({
               <span className="min-w-0 truncate text-xs text-fg-3">
                 {summary}
                 {preview && preview !== summary && (
-                  <span className="ml-2 font-mono text-[11px] text-fg-muted">
+                  <span className="ml-2 font-mono text-xs text-fg-muted">
                     {preview}
                   </span>
                 )}
               </span>
               <span className="inline-flex items-center justify-end gap-1.5 font-mono text-xs tabular-nums text-fg-muted">
                 {call.isError && (
-                  <span className="rounded bg-coral/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-coral">
+                  <span className="rounded bg-coral/15 px-1.5 py-0.5 text-xs font-medium text-coral">
                     Error
                   </span>
                 )}
                 {(call.status === "pending" || call.status === "running") && (
-                  <span className="rounded bg-overlay-strong px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-2">
+                  <span className="rounded bg-overlay-strong px-1.5 py-0.5 text-xs font-medium text-fg-2">
                     {ACP_TOOL_STATUS_LABEL[call.status]}
                   </span>
                 )}
@@ -1861,18 +1861,18 @@ function ChatSubagentLine({
           aria-hidden="true"
         />
       )}
-      <span className="shrink-0 rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-teal-500">
+      <span className="shrink-0 rounded-full bg-teal-500/15 px-2 py-0.5 text-xs font-medium text-teal-500">
         Subagent
       </span>
       <span className="min-w-0 truncate text-fg-2">
         {toolDisplayName(turn)}
       </span>
       {subagent.agentType && (
-        <span className="shrink-0 font-mono text-[11px] text-fg-muted">
+        <span className="shrink-0 font-mono text-xs text-fg-muted">
           {subagent.agentType}
         </span>
       )}
-      <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-fg-muted">
+      <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-fg-muted">
         {count} {plural(count, "tool call", "tool calls")}
         {turn.isError ? " · failed" : ""}
       </span>
@@ -1887,7 +1887,7 @@ function ChatLiveToolLine({ tool }: { tool: PendingToolCall }) {
       <span className="shrink-0 text-fg-3">
         {humanizeToolName(tool.toolName)}
       </span>
-      <span className="min-w-0 truncate font-mono text-[11px] text-fg-muted">
+      <span className="min-w-0 truncate font-mono text-xs text-fg-muted">
         {toolInputPreview(tool.input)}
       </span>
     </div>
@@ -1920,7 +1920,7 @@ export function StageChatView({
     <div className={`flex w-full max-w-2xl flex-col gap-4 px-5 ${className}`}>
       {items.length === 0 && !stageActive && (
         <p className="py-6 text-sm text-fg-muted">
-          No agent activity recorded for this stage.
+          Nothing was recorded for this step.
         </p>
       )}
       {items.map((item, i) => {
@@ -1981,7 +1981,7 @@ export function StageChatView({
               <div key={`turn-${turnIndex}`} className="flex flex-col gap-1.5">
                 {assistantContent && <Markdown content={assistantContent} />}
                 {showFooter && (
-                  <div className="flex gap-3 font-mono text-[11px] text-fg-muted tabular-nums">
+                  <div className="flex gap-3 font-mono text-xs text-fg-muted tabular-nums">
                     {metric && <span>{metric}</span>}
                     {duration && <span>{duration}</span>}
                   </div>
@@ -2832,7 +2832,7 @@ export default function RunStages() {
   if (stagesQuery.isLoading && !stagesQuery.data) {
     return (
       <div className="py-12">
-        <EmptyState title="Loading stages" description="Fetching the run’s stages." />
+        <EmptyState title="Loading steps" description="This takes a moment." />
       </div>
     );
   }
@@ -2841,8 +2841,8 @@ export default function RunStages() {
     return (
       <div className="py-12">
         <EmptyState
-          title="Stage not found"
-          description="This stage occurrence is not available in this run."
+          title="Step not found"
+          description="This task has no such step."
         />
       </div>
     );
@@ -2852,8 +2852,8 @@ export default function RunStages() {
     return (
       <div className="py-12">
         <EmptyState
-          title="No stages yet"
-          description="Stages will appear here once the run begins executing."
+          title="No steps yet"
+          description="Steps appear here once Fabro begins."
         />
       </div>
     );

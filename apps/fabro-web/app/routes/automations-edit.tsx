@@ -23,6 +23,7 @@ import {
   SECONDARY_BUTTON_CLASS,
 } from "../components/ui";
 import { useToast } from "../components/toast";
+import { PageHead } from "../components/page-head";
 
 export function meta() {
   return [{ title: "Edit automation — Fabro" }];
@@ -61,13 +62,10 @@ export default function AutomationsEdit() {
 
 function PageHeader({ id, name }: { id: string; name: string | undefined }) {
   return (
-    <nav className="flex items-center gap-1 text-sm text-fg-muted">
-      <Link to="/automations" className="text-fg-3 hover:text-fg">
-        Automations
-      </Link>
-      <ChevronRightIcon className="size-3" aria-hidden="true" />
-      <span>{name ?? id}</span>
-    </nav>
+    <PageHead
+      title={name ?? "Automation"}
+      back={{ to: `/automations/${encodeURIComponent(id)}`, label: "Back to the automation" }}
+    />
   );
 }
 

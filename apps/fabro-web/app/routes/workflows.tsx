@@ -7,7 +7,8 @@ import { Link } from "react-router";
 import { RectangleStackIcon } from "@heroicons/react/24/outline";
 import type { WorkflowListItem } from "@qltysh/fabro-api-client";
 
-import { Badge } from "../components/settings-panel";
+import { PageHead } from "../components/page-head";
+import { TechnicalNote } from "../components/technical-line";
 import { EmptyState, ErrorState, LoadingState } from "../components/state";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
 import { useWorkflows } from "../lib/queries";
@@ -23,14 +24,8 @@ export default function WorkflowsRoute() {
   const workflows = query.data?.data ?? [];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-fg">Workflows</h1>
-        <p className="mt-1 max-w-2xl text-sm text-fg-3">
-          The workflows in this server&apos;s project (<code>.fabro/workflows</code>) and in
-          your <code>~/.fabro/workflows</code>, including ones that have never run.
-        </p>
-      </div>
+    <div className="max-w-6xl space-y-6">
+      <PageHead title="Workflows" description="The ways of working Fabro knows. Each task follows one of them." />
       {query.error ? (
         <ErrorState
           title="Couldn't load workflows"
@@ -54,14 +49,14 @@ export default function WorkflowsRoute() {
 
 export function WorkflowTable({ workflows }: { workflows: WorkflowListItem[] }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line bg-panel">
+    <div className="overflow-x-auto rounded-xl border border-line bg-panel">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-line text-xs text-fg-muted">
+        <thead className="border-b border-line text-sm text-fg-3">
           <tr>
             <th className="px-4 py-2.5 font-medium">Workflow</th>
             <th className="hidden px-4 py-2.5 font-medium md:table-cell">Description</th>
-            <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Source</th>
-            <th className="px-4 py-2.5 text-right font-medium">Last run</th>
+            <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Belongs to</th>
+            <th className="px-4 py-2.5 text-right font-medium">Last used</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -81,19 +76,17 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
       <td className="px-4 py-3">
         <Link
           to={`/workflows/${encodeURIComponent(workflow.slug)}`}
-          className="font-medium text-fg hover:text-teal-500"
+          className="touch-target text-base/6 font-medium text-fg hover:underline"
         >
           {workflow.name}
         </Link>
-        {workflow.name !== workflow.slug ? (
-          <div className="mt-0.5 font-mono text-xs text-fg-muted break-all">{workflow.slug}</div>
-        ) : null}
+        <TechnicalNote>{workflow.slug}</TechnicalNote>
       </td>
       <td className="hidden max-w-xl px-4 py-3 text-fg-3 md:table-cell">
         <span className="line-clamp-2">{workflow.description ?? "—"}</span>
       </td>
-      <td className="hidden px-4 py-3 sm:table-cell">
-        <Badge>{workflow.source === "user" ? "user" : "project"}</Badge>
+      <td className="hidden px-4 py-3 whitespace-nowrap text-fg-3 sm:table-cell">
+        {workflow.source === "user" ? "You" : "This project"}
       </td>
       <td className="px-4 py-3 text-right text-fg-3 whitespace-nowrap">
         {ranAt ? (

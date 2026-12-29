@@ -1,6 +1,5 @@
 import { Link, Outlet, type UIMatch } from "react-router";
 
-import { classNames } from "../../lib/class-names";
 import { sandboxTabVisible, type MaybeSandbox } from "../../lib/run-sandbox-lifecycle";
 
 interface RunDetailTabDefinition {
@@ -12,11 +11,11 @@ interface RunDetailTabDefinition {
 
 const allTabs: RunDetailTabDefinition[] = [
   { name: "Overview", path: "", count: null },
-  { name: "Stages", path: "/stages", count: null },
-  { name: "Files Changed", path: "/files", count: null },
-  { name: "Children", path: "/children", count: null },
-  { name: "Sandbox", path: "/sandbox", count: null, requiresSandbox: true },
-  { name: "Usage", path: "/usage", count: null },
+  { name: "Steps", path: "/stages", count: null },
+  { name: "Changes", path: "/files", count: null },
+  { name: "Subtasks", path: "/children", count: null },
+  { name: "Workspace", path: "/sandbox", count: null, requiresSandbox: true },
+  { name: "Costs", path: "/usage", count: null },
 ];
 
 export type RunDetailTab = RunDetailTabDefinition;
@@ -40,9 +39,9 @@ export function buildRunDetailTabs({
   const tabs: RunDetailTab[] = [];
   for (const tab of allTabs) {
     if (tab.requiresSandbox && !hasSandbox) continue;
-    if (tab.name === "Files Changed") {
+    if (tab.name === "Changes") {
       tabs.push({ ...tab, count: filesCount });
-    } else if (tab.name === "Children") {
+    } else if (tab.name === "Subtasks") {
       tabs.push({ ...tab, count: childrenCount });
     } else {
       tabs.push(tab);
@@ -59,6 +58,10 @@ export function childRouteLayoutFlags(matches: UIMatch[]) {
     hideSteerBar: matches.some(
       (m) => (m.handle as { hideSteerBar?: boolean } | undefined)?.hideSteerBar,
     ),
+    // The page shows a waiting question at the top instead of docked below.
+    answersInHead: matches.some(
+      (m) => (m.handle as { answersInHead?: boolean } | undefined)?.answersInHead,
+    ),
   };
 }
 
@@ -71,75 +74,66 @@ function revealTab(tab: HTMLAnchorElement | null) {
   tab?.scrollIntoView?.({ block: "nearest", inline: "center" });
 }
 
-export function RunDetailTabsAndOutlet({
+/** The task's pages, as folder tabs that open into the page below the band. */
+export function RunDetailTabs({
   tabs,
   basePath,
   pathname,
-  fullHeight,
-  hideSteerBar,
-  hasPendingQuestions,
 }: {
   tabs: RunDetailTab[];
   basePath: string;
   pathname: string;
+}) {
+  // A step's own page and the raw records beside it all belong to Steps.
+  const openPath = allTabs.find((tab) => pathname === `${basePath}${tab.path}`)?.path ?? "/stages";
+  return (
+    <nav
+      aria-label="Task"
+      className="-mx-4 mt-4 -mb-6 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 md:mt-5 md:-mb-8"
+    >
+      {tabs.map((tab) => {
+        const tabPath = `${basePath}${tab.path}`;
+        const isActive = tab.path === openPath;
+        return (
+          <Link
+            key={tab.name}
+            to={tabPath}
+            ref={isActive ? revealTab : undefined}
+            aria-current={isActive ? "page" : undefined}
+            className={`flex min-h-11 shrink-0 items-center rounded-t-xl px-4 text-base font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-500 ${
+              isActive ? "bg-page text-fg" : "text-tint-sky-ink hover:bg-card/50"
+            }`}
+          >
+            {tab.name}
+            {tab.count != null && tab.count > 0 && (
+              <span className="ml-1.5 text-sm font-normal tabular-nums">{tab.count}</span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** The open tab's page, kept clear of whatever docks at the bottom. */
+export function RunDetailOutlet({
+  fullHeight,
+  docked,
+}: {
   fullHeight: boolean;
-  hideSteerBar: boolean;
-  hasPendingQuestions: boolean;
+  docked: boolean;
 }) {
   return (
-    <>
-      <div
-        className={classNames(
-          "relative before:pointer-events-none before:absolute before:bottom-0 before:left-1/2 before:h-px before:w-screen before:-translate-x-1/2 before:bg-line",
-          fullHeight && "shrink-0",
-        )}
-      >
-        <nav
-          aria-label="Run"
-          className="-mx-4 -mb-px flex gap-6 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
-        >
-          {tabs.map((tab) => {
-            const tabPath = `${basePath}${tab.path}`;
-            const isActive = tab.name === "Stages"
-              ? pathname.startsWith(`${basePath}/stages`)
-              : pathname === tabPath;
-            return (
-              <Link
-                key={tab.name}
-                to={tabPath}
-                ref={isActive ? revealTab : undefined}
-                aria-current={isActive ? "page" : undefined}
-                className={`shrink-0 border-b-2 whitespace-nowrap pb-3.5 text-sm font-medium transition-colors ${
-                  isActive
-                    ? "border-teal-500 text-fg"
-                    : "border-transparent text-fg-muted hover:border-line-strong hover:text-fg-3"
-                }`}
-              >
-                {tab.name}
-                {tab.count != null && tab.count > 0 && (
-                  <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-normal tabular-nums ${
-                    isActive ? "bg-overlay-strong text-fg-3" : "bg-overlay text-fg-muted"
-                  }`}>
-                    {tab.count}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div
-        className={
-          fullHeight
-            ? "pt-3 flex min-h-0 flex-1 flex-col"
-            : hideSteerBar && !hasPendingQuestions
-              ? "pt-3"
-              : "pt-3 pb-[var(--fabro-interview-dock-clearance)]"
-        }
-      >
-        <Outlet />
-      </div>
-    </>
+    <div
+      className={
+        fullHeight
+          ? "flex min-h-0 flex-1 flex-col"
+          : docked
+            ? "pb-[var(--fabro-interview-dock-clearance)]"
+            : undefined
+      }
+    >
+      <Outlet />
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { SWRConfig } from "swr";
 import { FabroToaster } from "./components/toast";
+import { useAppliedTheme } from "./hooks/use-appearance";
 import { useBuildVersionGuard } from "./hooks/use-build-version-guard";
 import { installRoutes } from "./install-router";
 import { resolveFabroMode } from "./mode";
@@ -25,6 +26,7 @@ if (!rootElement) {
 
 function AppRuntime() {
   useBuildVersionGuard();
+  useAppliedTheme();
 
   return (
     <>

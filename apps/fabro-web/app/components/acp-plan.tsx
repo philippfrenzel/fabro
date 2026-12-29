@@ -49,7 +49,7 @@ function AcpPlanRow({ entry }: { entry: AcpPlanEntry }) {
         <p className={`text-xs break-words ${done ? "text-fg-muted line-through" : "text-fg-2"}`}>
           {entry.content}
         </p>
-        {meta.length > 0 && <p className="text-[11px] text-fg-muted">{meta.join(" · ")}</p>}
+        {meta.length > 0 && <p className="text-xs text-fg-muted">{meta.join(" · ")}</p>}
       </div>
     </li>
   );

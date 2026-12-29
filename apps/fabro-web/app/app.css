@@ -62,10 +62,20 @@
   }
 }
 
+/* The dark theme. `:root[data-theme="light"]` below overrides these variables,
+ * so components name a token and never a colour. */
 @theme {
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif,
+  --font-sans: "Rubik", ui-rounded, ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* A step up from Tailwind's sizes and radii: easier to read, softer. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
 
   /* Primary — Teal */
   --color-teal-300: #B5DDEF;
@@ -103,6 +113,97 @@
   --color-focus: rgba(103, 178, 215, 0.4);
   /* Text color that sits on --color-teal-500 primary fills. */
   --color-on-primary: #0F1729;
+  /* Raised card on a tinted field. */
+  --color-card: #303a52;
+  /* Shadow tint: `shadow-shade/40`. */
+  --color-shade: #000000;
+  /* The Fabro mark. */
+  --color-brand-mark: #67B2D7;
+
+  /* ── Tinted fields ──
+   * Large areas that carry a state, each with an ink that reads on it at
+   * 4.5:1 or better: sky = being worked on, amber = waiting for a person,
+   * mint = done, rose = needs a look, sand = not started. */
+  --color-tint-sky: #1b2c42;
+  --color-tint-sky-ink: #a9d8ee;
+  --color-tint-amber: #46362c;
+  --color-tint-amber-ink: #f6bd85;
+  --color-tint-mint: #1b3540;
+  --color-tint-mint-ink: #7fdcc0;
+  --color-tint-rose: #38283a;
+  --color-tint-rose-ink: #f59a9a;
+  --color-tint-sand: #1a2133;
+  --color-tint-sand-ink: #a8b5c5;
+}
+
+:root {
+  color-scheme: dark;
+  /* Height of the phone's bottom navigation; see `MainNavigation`. */
+  --fabro-tab-bar: 0px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --fabro-tab-bar: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* The code and file views follow the device unless told to follow the page. */
+diffs-container,
+file-tree-container {
+  color-scheme: inherit;
+}
+
+/* ── Light theme ── */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-teal-300: #114b64;
+  --color-teal-500: #17607f;
+  --color-teal-700: #2b83a8;
+  --color-mint: #0f6b50;
+  --color-amber: #8a4b00;
+  --color-coral: #b0332b;
+
+  --color-page: #ffffff;
+  --color-panel: #ffffff;
+  --color-panel-alt: #f3f8fa;
+  --color-overlay: rgb(23 96 127 / 0.06);
+  --color-overlay-strong: rgb(23 96 127 / 0.13);
+  --color-fg: #15364a;
+  --color-fg-2: #24475a;
+  --color-fg-3: #48626f;
+  --color-fg-muted: #566f7c;
+  --color-line: #dbe5e9;
+  --color-line-strong: #bccdd5;
+  --color-focus: rgb(23 96 127 / 0.45);
+  --color-on-primary: #ffffff;
+  --color-card: #ffffff;
+  --color-shade: rgb(21 54 74 / 0.45);
+  --color-brand-mark: #2b83a8;
+
+  --color-tint-sky: #c5e6f6;
+  --color-tint-sky-ink: #134e69;
+  --color-tint-amber: #ffd79b;
+  --color-tint-amber-ink: #6b3b00;
+  --color-tint-mint: #c4ecdd;
+  --color-tint-mint-ink: #0c553f;
+  --color-tint-rose: #ffd3cd;
+  --color-tint-rose-ink: #85251f;
+  --color-tint-sand: #eceee6;
+  --color-tint-sand-ink: #4d5547;
+}
+
+/* Lift for a card on a tinted field. The dark card stands out by its colour. */
+@utility shadow-card {
+  box-shadow: none;
+
+  [data-theme="light"] & {
+    box-shadow:
+      0 1px 2px rgb(21 54 74 / 0.08),
+      0 6px 16px -8px rgb(21 54 74 / 0.22);
+  }
 }
 
 /* ── Chart variables ── */
@@ -110,6 +211,18 @@
 :root {
   --chart-gridline: rgba(255, 255, 255, 0.04);
   --chart-axis-label: var(--color-fg-muted);
+  --chart-bar-1: rgba(90, 200, 168, 0.85);
+  --chart-bar-2: rgba(103, 178, 215, 0.85);
+  --chart-bar-3: rgba(181, 221, 239, 0.65);
+  --chart-bar-4: rgba(240, 164, 91, 0.75);
+}
+
+:root[data-theme="light"] {
+  --chart-gridline: rgb(21 54 74 / 0.08);
+  --chart-bar-1: #2e9c7c;
+  --chart-bar-2: #2b83a8;
+  --chart-bar-3: #8a6fb0;
+  --chart-bar-4: #c77a1e;
 }
 
 /* ── Reduced motion ── */
@@ -136,6 +249,17 @@
   background-attachment: fixed;
 }
 
+/* The light theme is a plain sheet: colour comes from the tinted fields. */
+:root[data-theme="light"].bg-atmosphere,
+:root[data-theme="light"] .bg-atmosphere {
+  background-image: none;
+}
+
+:root[data-theme="light"].bg-atmosphere::before,
+:root[data-theme="light"] .bg-atmosphere::before {
+  display: none;
+}
+
 .bg-atmosphere::before {
   content: "";
   position: fixed;
@@ -152,7 +276,7 @@
 
 :root {
   --diffs-font-family: "JetBrains Mono", ui-monospace, monospace;
-  --diffs-header-font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --diffs-header-font-family: "Rubik", ui-sans-serif, system-ui, sans-serif;
   --diffs-font-size: 13px;
   --diffs-line-height: 20px;
 
@@ -174,20 +298,75 @@
   --diffs-fg-number-deletion-override: rgba(232, 107, 107, 0.5);
 }
 
-/* ── Server-rendered SVG graph overrides ── */
-/* The server injects @media (prefers-color-scheme: dark) which won't reliably
-   fire when the OS is in light mode, so we apply dark graph colors always. */
+:root[data-theme="light"] {
+  --diffs-bg-buffer-override: #ffffff;
+  --diffs-bg-context-override: #f7fafb;
+  --diffs-bg-hover-override: #eaf3f7;
+  --diffs-bg-separator-override: #e4edf1;
+  --diffs-fg-number-override: #566f7c;
+  --diffs-addition-color-override: #1d8a68;
+  --diffs-fg-number-addition-override: #0f6b50;
+  --diffs-deletion-color-override: #c9453c;
+  --diffs-fg-number-deletion-override: #b0332b;
+}
 
-.graph-svg text { fill: #c6d4e0; }
-.graph-svg [stroke="#357f9e"] { stroke: #67B2D7; }
-.graph-svg [stroke="#666666"] { stroke: #5a7a94; }
-.graph-svg polygon[fill="#357f9e"] { fill: #67B2D7; }
-.graph-svg polygon[fill="#666666"] { fill: #5a7a94; }
+/* ── Workflow drawings ── */
+/* The server draws every graph in the same few colours. These rules repaint
+   them for the app's theme, which can differ from the device's. The run's own
+   states (running, failed, done) are set by `useAnnotatedRunGraphSvg`. */
+
+:root {
+  --graph-text: #c6d4e0;
+  --graph-accent: #67B2D7;
+  --graph-edge: #5a7a94;
+  --graph-node: #1a2b3c;
+  --graph-done-fill: #0a2a20;
+  --graph-done-line: #34d399;
+  --graph-done-text: #6ee7b7;
+  --graph-running-fill: #0d3a3a;
+  --graph-running-line: #14b8a6;
+  --graph-running-text: #5eead4;
+  --graph-failed-fill: #2a1215;
+  --graph-failed-line: #f87171;
+  --graph-failed-text: #fca5a5;
+
+  --metro-ink: #E8EDF3;
+  --metro-ground: #1a2133;
+  --metro-muted: #8D9AAC;
+  --metro-label: #A8B5C5;
+}
+
+:root[data-theme="light"] {
+  --graph-text: #15364a;
+  --graph-accent: #2b83a8;
+  --graph-edge: #7d95a1;
+  --graph-node: #ffffff;
+  --graph-done-fill: #c4ecdd;
+  --graph-done-line: #1d8a68;
+  --graph-done-text: #0c553f;
+  --graph-running-fill: #c5e6f6;
+  --graph-running-line: #2b83a8;
+  --graph-running-text: #134e69;
+  --graph-failed-fill: #ffd3cd;
+  --graph-failed-line: #c9453c;
+  --graph-failed-text: #85251f;
+
+  --metro-ink: #15364a;
+  --metro-ground: #ffffff;
+  --metro-muted: #7d95a1;
+  --metro-label: #48626f;
+}
+
+.graph-svg text { fill: var(--graph-text); }
+.graph-svg [stroke="#357f9e"] { stroke: var(--graph-accent); }
+.graph-svg [stroke="#666666"] { stroke: var(--graph-edge); }
+.graph-svg polygon[fill="#357f9e"] { fill: var(--graph-accent); }
+.graph-svg polygon[fill="#666666"] { fill: var(--graph-edge); }
 .graph-svg ellipse[fill="#ffffff"],
-.graph-svg polygon[fill="#ffffff"] { fill: #1a2b3c; }
+.graph-svg polygon[fill="#ffffff"] { fill: var(--graph-node); }
 .graph-svg ellipse[stroke="#357f9e"],
-.graph-svg polygon[stroke="#357f9e"] { stroke: #67B2D7; }
-.graph-svg [fill="#1a1a1a"] { fill: #c6d4e0; }
+.graph-svg polygon[stroke="#357f9e"] { stroke: var(--graph-accent); }
+.graph-svg [fill="#1a1a1a"] { fill: var(--graph-text); }
 
 /* ---------------------------------------------------------------------------
  * assistant-ui theme overrides (--aui-* variables) — mapped to Fabro tokens.
@@ -223,8 +402,30 @@
   --aui-border: 218 28% 17%;
   --aui-input: 218 28% 17%;
   --aui-ring: 200 60% 62%;
-  --aui-radius: 0.5rem;
+  --aui-radius: 0.75rem;
   --aui-thread-max-width: 44rem;
+}
+
+:root[data-theme="light"] .fabro-chat {
+  --aui-background: 0 0% 100%;
+  --aui-foreground: 203 56% 19%;
+  --aui-card: 0 0% 100%;
+  --aui-card-foreground: 203 56% 19%;
+  --aui-popover: 0 0% 100%;
+  --aui-popover-foreground: 203 56% 19%;
+  --aui-primary: 198 69% 29%;
+  --aui-primary-foreground: 0 0% 100%;
+  --aui-secondary: 200 55% 95%;
+  --aui-secondary-foreground: 203 56% 19%;
+  --aui-muted: 200 55% 95%;
+  --aui-muted-foreground: 200 21% 36%;
+  --aui-accent: 200 55% 95%;
+  --aui-accent-foreground: 203 56% 19%;
+  --aui-destructive: 4 61% 43%;
+  --aui-destructive-foreground: 0 0% 100%;
+  --aui-border: 197 24% 89%;
+  --aui-input: 199 23% 79%;
+  --aui-ring: 198 69% 29%;
 }
 
 /* In the narrow Ask-Fabro sidebar column, drop the message-column max-width so

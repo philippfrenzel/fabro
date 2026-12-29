@@ -183,7 +183,7 @@ function StatusStrip({ details }: { details: SandboxDetails }) {
     providerState.length > 0 && providerState.toLowerCase() !== status.state.toLowerCase();
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border border-line bg-panel/60 px-4 py-3 text-sm">
-      <span className="font-mono text-xs text-fg-muted uppercase tracking-wide">
+      <span className="font-mono text-xs text-fg-muted">
         {provider}
       </span>
       <span className="flex items-center gap-1.5">
@@ -284,8 +284,8 @@ function DetailsColumn({ details }: { details: SandboxDetails | null }) {
   if (!details) {
     return (
       <EmptyState
-        title="No sandbox"
-        description="This run has no sandbox or its provider does not expose details."
+        title="No workspace"
+        description="This task has no workspace, or the workspace gives no details."
       />
     );
   }
@@ -311,14 +311,14 @@ function SandboxLifecycleStateView({
   const kind = sandboxLifecycleKind(sandbox);
   const failure = sandbox?.failure ?? null;
   const display = kind ? SANDBOX_LIFECYCLE_DISPLAY[kind] : null;
-  const title = display?.label ?? "No sandbox";
+  const title = display?.label ?? "No workspace";
   const description =
     kind === "planned"
-      ? "Run sandbox was not created."
+      ? "The workspace was not created."
       : kind === "failed"
         ? failure?.error ?? display?.description
         : display?.description
-          ?? "This run has no sandbox or its provider does not expose details.";
+          ?? "This task has no workspace, or the workspace gives no details.";
 
   const action = failure?.causes?.length ? (
         <div className={`mt-3 space-y-1 text-xs text-fg-muted ${compact ? "" : "max-w-lg"}`}>
@@ -396,11 +396,11 @@ export default function RunSandbox({ params }: { params: { id: string } }) {
             <SandboxLifecycleStateView sandbox={lifecycleSandbox} compact />
           ) : sandboxQuery.error ? (
             <ErrorState
-              title="Sandbox unavailable"
+              title="Workspace unavailable"
               description={
                 sandboxQuery.error instanceof Error
                   ? sandboxQuery.error.message
-                  : "Could not load sandbox details."
+                  : "Could not load the workspace."
               }
             />
           ) : sandboxQuery.isLoading && !sandboxQuery.data ? null : (
@@ -457,7 +457,7 @@ function ModeToggle({ mode, onChange, vncAvailable }: ModeToggleProps) {
   return (
     <div
       role="tablist"
-      aria-label="Sandbox view"
+      aria-label="Workspace view"
       className="flex shrink-0 items-center gap-1 rounded-md border border-line bg-panel/60 p-1 self-start"
     >
       <ModeToggleButton

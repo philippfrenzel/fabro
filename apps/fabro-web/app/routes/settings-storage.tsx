@@ -19,8 +19,7 @@ export function meta() {
 
 const DESCRIPTION = (
   <>
-    Filesystem and object store locations for run state, the embedded database,
-    and artifacts. Edit via{" "}
+    Where tasks, their files and the database are kept. Edit in{" "}
     <code className="font-mono text-fg-2">settings.toml</code>; changes take
     effect on the next server restart.
   </>
@@ -60,7 +59,7 @@ function StorageRootPanel({
   const { storage } = settings.server;
   return (
     <Panel title="Storage root">
-      <Row title="Path" help="Filesystem path for run state and logs.">
+      <Row title="Path" help="Filesystem path for task records and logs.">
         <Mono>{storage.root}</Mono>
       </Row>
       <Row title="Fabro managed" help="Bytes currently tracked under Fabro storage.">
@@ -76,7 +75,7 @@ function StorageRootPanel({
 function ArtifactsPanel({ settings }: { settings: ServerSettings }) {
   const { artifacts } = settings.server;
   return (
-    <Panel title="Artifacts">
+    <Panel title="Saved files">
       <ObjectStoreRows store={artifacts.store} prefix={artifacts.prefix} />
     </Panel>
   );

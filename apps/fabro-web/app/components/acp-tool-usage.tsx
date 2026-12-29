@@ -7,7 +7,7 @@ import { CommandLineIcon, DocumentTextIcon } from "@heroicons/react/24/outline";
 import type { AcpMcpServerUse, AcpSkillUse, AcpToolUse } from "../lib/acp-tool-usage";
 
 const NAME = "min-w-0 flex-1 truncate text-xs text-fg-2";
-const COUNT = "font-mono text-[10px] tabular-nums text-fg-muted";
+const COUNT = "font-mono text-xs tabular-nums text-fg-muted";
 
 /** The tools an ACP agent called, most used first. */
 export function AcpToolsRows({ tools }: { tools: AcpToolUse[] }) {
@@ -38,7 +38,7 @@ export function AcpMcpRows({ servers }: { servers: AcpMcpServerUse[] }) {
           <ul className="mt-0.5 space-y-0.5 pl-3">
             {server.tools.map((tool) => (
               <li key={tool.name} className="flex items-center gap-1.5" title={callsTitle(tool)}>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-fg-3">{tool.name}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-fg-3">{tool.name}</span>
                 <UseCount use={tool} />
               </li>
             ))}

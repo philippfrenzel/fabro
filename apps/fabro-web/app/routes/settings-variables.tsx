@@ -31,7 +31,7 @@ export function meta() {
 }
 
 const DESCRIPTION =
-  "Variables are non-sensitive values stored on this Fabro server and available to workflow runs through {{ vars.NAME }} interpolation. Values are visible — use Secrets for credentials.";
+  "Values that workflows can read as {{ vars.NAME }}. Everyone here can see them, so passwords belong under Keys and passwords.";
 
 export default function SettingsVariables() {
   const query = useVariables();

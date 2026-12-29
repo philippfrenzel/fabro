@@ -1,6 +1,8 @@
 import { ComputerDesktopIcon, UserCircleIcon } from "@heroicons/react/24/outline";
 import { Link, Outlet, useLocation } from "react-router";
 
+import { PageHead } from "../components/page-head";
+
 export function meta({}: any) {
   return [{ title: "Profile — Fabro" }];
 }
@@ -39,6 +41,7 @@ export default function ProfileLayout() {
 
   return (
     <div className="flex flex-col gap-6 lg:flex-row">
+      <PageHead title="Your profile" />
       <aside className="lg:w-56 lg:shrink-0">
         <nav className="sticky top-6">
           <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-0.5">
@@ -50,13 +53,13 @@ export default function ProfileLayout() {
                     to={item.href}
                     aria-current={current ? "page" : undefined}
                     className={classNames(
-                      "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm whitespace-nowrap transition-colors",
+                      "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm whitespace-nowrap transition-colors",
                       current
-                        ? "bg-overlay text-fg"
+                        ? "bg-tint-sky font-medium text-tint-sky-ink"
                         : "text-fg-3 hover:bg-overlay hover:text-fg",
                     )}
                   >
-                    <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                    <item.icon className="size-5 shrink-0" aria-hidden="true" />
                     {item.name}
                   </Link>
                 </li>
@@ -67,9 +70,9 @@ export default function ProfileLayout() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <h1 className="mb-2 text-xl font-semibold tracking-tight text-fg">
+        <h2 className="mb-2 text-xl font-semibold tracking-tight text-fg">
           {currentName}
-        </h1>
+        </h2>
         <Outlet />
       </div>
     </div>

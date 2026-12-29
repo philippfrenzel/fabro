@@ -57,7 +57,7 @@ function DemoWorkspace({
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-panel/40 px-4 sm:px-6 backdrop-blur-sm">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-base font-semibold text-fg">Runs</h1>
+          <h1 className="text-base font-semibold text-fg">Tasks</h1>
           <span className="text-sm text-fg-3 max-sm:hidden">fabro-web · main</span>
         </div>
         <button
@@ -95,7 +95,7 @@ function DemoWorkspace({
           </div>
 
           <h2 className="mt-10 mb-3 text-sm font-medium text-fg-3">
-            Recent runs
+            Recent tasks
           </h2>
           <ul
             className="overflow-hidden rounded-lg bg-panel/40 ring-1 ring-line"
@@ -142,7 +142,7 @@ function StatCard({
   return (
     <div className="rounded-lg bg-panel/40 p-4 ring-1 ring-line">
       <div
-        className={`flex items-center gap-2 text-xs font-medium uppercase tracking-wider ${accent}`}
+        className={`flex items-center gap-2 text-xs font-medium ${accent}`}
       >
         <Icon className="size-3.5" />
         {label}

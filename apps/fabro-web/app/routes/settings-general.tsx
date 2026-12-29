@@ -26,7 +26,7 @@ export function meta() {
 
 const DESCRIPTION = (
   <>
-    Server URLs, listen address, and scheduler limits. Edit via{" "}
+    Its addresses, and how many tasks run at once. Edit in{" "}
     <code className="font-mono text-fg-2">settings.toml</code>; changes take
     effect on the next server restart.
   </>
@@ -80,7 +80,7 @@ function ServerPanel({ settings }: { settings: ServerSettings }) {
       <Row title="Listen" help="Address the API server is bound to.">
         <ListenValue listen={listen} />
       </Row>
-      <Row title="Max concurrent runs" help="Scheduler ceiling on simultaneous runs.">
+      <Row title="Tasks at once" help="How many tasks Fabro works on at the same time.">
         <NumberValue value={scheduler.max_concurrent_runs} />
       </Row>
     </Panel>

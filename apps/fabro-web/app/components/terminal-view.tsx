@@ -29,7 +29,7 @@ import {
 } from "../hooks/use-terminal-session";
 
 const ICON_BUTTON_CLASS =
-  "inline-flex size-9 items-center justify-center rounded-lg text-fg-2 outline-1 -outline-offset-1 outline-white/10 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500";
+  "inline-flex size-9 items-center justify-center rounded-lg text-fg-2 outline-1 -outline-offset-1 outline-line-strong transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500";
 
 function terminalAccessCommandCopiedMessage(provider: string | null): string {
   return provider === "docker" ? "Docker exec command copied." : "SSH command copied.";
@@ -77,7 +77,7 @@ function StatusPill({
   return (
     <output
       aria-live="polite"
-      className="inline-flex items-center gap-2 rounded-full bg-overlay py-1 pr-3 pl-2 text-xs font-medium text-fg-2 outline-1 -outline-offset-1 outline-white/10"
+      className="inline-flex items-center gap-2 rounded-full bg-overlay py-1 pr-3 pl-2 text-xs font-medium text-fg-2 outline-1 -outline-offset-1 outline-line-strong"
     >
       <span
         className={`size-1.5 rounded-full ${statusDotClasses(status)}`}

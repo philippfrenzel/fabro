@@ -83,7 +83,7 @@ function CreateVariableForm() {
       <Panel title="Variable">
         <Row
           title={<Label required>Name</Label>}
-          help="Env-style variable name (letters, digits, underscores). Referenced in run config as {{ vars.NAME }}."
+          help="Env-style variable name (letters, digits, underscores). Workflows read it as {{ vars.NAME }}."
         >
           <input
             type="text"

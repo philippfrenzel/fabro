@@ -3,7 +3,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
 import {
   ArrowDownTrayIcon,
@@ -15,8 +14,6 @@ import {
   FileTree,
   useFileTree,
 } from "@pierre/trees/react";
-import { themeToTreeStyles } from "@pierre/trees";
-import pierreDark from "@pierre/theme/pierre-dark";
 import {
   File,
   Virtualizer,
@@ -29,7 +26,10 @@ import { useSandboxFile, useSandboxFiles } from "../../lib/queries";
 import { ApiError } from "../../lib/api-client";
 import { EmptyState, ErrorState, LoadingState } from "../../components/state";
 import { SECONDARY_BUTTON_CLASS, Tooltip } from "../../components/ui";
+import { useResolvedTheme } from "../../hooks/use-appearance";
 import { workerFactory } from "../../lib/pierre-diffs-worker";
+import { PIERRE_THEMES } from "../../lib/pierre-theme";
+import { treeStyleFor } from "../../lib/pierre-tree-theme";
 import { stringHash } from "../run-files/cache-keys";
 import { useResetFileTreePaths } from "../../hooks/use-file-tree-model";
 
@@ -41,10 +41,8 @@ export const DEFAULT_DIR = "/";
 export const TEXT_PREVIEW_BYTE_LIMIT = 256 * 1024;
 const BINARY_SAMPLE_BYTES = 8 * 1024;
 const pierrePoolOptions = { workerFactory };
-const pierreHighlighterOptions = { theme: "pierre-dark" };
+const pierreHighlighterOptions = { theme: PIERRE_THEMES };
 const EMPTY_SANDBOX_FILE_ENTRIES: SandboxFileEntry[] = [];
-
-type TreeThemeStyle = CSSProperties & Record<`--${string}`, string | number>;
 
 interface FilesystemPanelProps {
   runId:          string;
@@ -227,7 +225,7 @@ export default function FilesystemPanel({
           <Tooltip label="Up one level">
             <button
               type="button"
-              className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 outline-1 -outline-offset-1 outline-white/10 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 outline-1 -outline-offset-1 outline-line-strong transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => navigate(parentPath(currentDir))}
               aria-label="Up one level"
               disabled={currentDir === "/"}
@@ -238,7 +236,7 @@ export default function FilesystemPanel({
           <Tooltip label="Refresh">
             <button
               type="button"
-              className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 outline-1 -outline-offset-1 outline-white/10 transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500"
+              className="inline-flex size-9 items-center justify-center rounded-lg text-fg-2 outline-1 -outline-offset-1 outline-line-strong transition-colors hover:bg-overlay hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500"
               onClick={() => void filesQuery.mutate()}
               aria-label="Refresh directory listing"
             >
@@ -373,15 +371,7 @@ function DirectoryPane({
 
   useResetFileTreePaths(model, treeInputs.paths);
 
-  const themeStyles = useMemo<TreeThemeStyle>(
-    () => ({
-      ...(themeToTreeStyles(pierreDark) as TreeThemeStyle),
-      backgroundColor:                   "transparent",
-      "--trees-bg-override":             "transparent",
-      "--trees-padding-inline-override": "0px",
-    }),
-    [],
-  );
+  const themeStyles = treeStyleFor(useResolvedTheme());
 
   return (
     <div
@@ -597,7 +587,7 @@ function PreviewBody({
       >
         <File
           file={file}
-          options={{ theme: "pierre-dark", disableFileHeader: true }}
+          options={{ theme: PIERRE_THEMES, disableFileHeader: true }}
         />
       </Virtualizer>
     </WorkerPoolContextProvider>

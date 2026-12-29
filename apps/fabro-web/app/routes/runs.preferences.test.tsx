@@ -128,6 +128,8 @@ mock.module("../lib/queries", () => ({
       mutate:       () => Promise.resolve(pageRuns),
     };
   },
+  useRunStages: () => ({ data: undefined }),
+  useWorkflowStages: () => ({ data: undefined }),
   useAuthConfig: () => ({ data: { methods: ["github"] } }),
   useSystemInfo: () => ({ data: { server_url: "http://127.0.0.1:32276" } }),
 }));
@@ -138,6 +140,7 @@ mock.module("../lib/board-events", () => ({
 }));
 
 mock.module("swr", () => ({
+  default: () => ({ data: undefined }),
   useSWRConfig: () => ({ mutate: () => Promise.resolve(undefined) }),
 }));
 
@@ -326,14 +329,14 @@ describe("Runs workspace preference restoration", () => {
     await flushEffects();
 
     expect(router.state.location.search).toBe("?view=columns");
-    expect(buttonByLabel(renderer, "Columns view").props["aria-pressed"]).toBe(true);
+    expect(buttonByLabel(renderer, "Board view").props["aria-pressed"]).toBe(true);
   });
 
   test("switching from list to columns stores columns while removing view from the URL", async () => {
     const { renderer, router } = await renderRuns("/runs?view=list");
 
     await act(async () => {
-      buttonByLabel(renderer, "Columns view").props.onClick();
+      buttonByLabel(renderer, "Board view").props.onClick();
     });
 
     expect(router.state.location.search).toBe("");
@@ -366,12 +369,12 @@ describe("Runs workspace preference restoration", () => {
     const { renderer } = await renderRuns("/runs?view=list");
 
     await act(async () => {
-      renderer.root.findByProps({ "aria-label": "Search runs" }).props.onChange({
+      renderer.root.findByProps({ "aria-label": "Find a task" }).props.onChange({
         target: { value: "release fix" },
       });
     });
     await act(async () => {
-      compositeByName(renderer, "FilterButton", (props) => props.label === "Repo").props.onChange("qlty/docs");
+      compositeByName(renderer, "FilterButton", (props) => props.label === "Project").props.onChange("qlty/docs");
     });
     await act(async () => {
       compositeByName(renderer, "FilterButton", (props) => props.label === "Workflow").props.onChange("docs");
@@ -383,7 +386,7 @@ describe("Runs workspace preference restoration", () => {
       compositeByName(renderer, "StatusFilterButton").props.onChange(new Set(["running", "blocked"]));
     });
     await act(async () => {
-      renderer.root.findByProps({ title: "Show archived runs" }).props.onClick();
+      renderer.root.findByProps({ title: "Show archived tasks" }).props.onClick();
     });
     await act(async () => {
       compositeByName(renderer, "ColumnPickerButton").props.onChange(new Set(["repo", "workflow"]));

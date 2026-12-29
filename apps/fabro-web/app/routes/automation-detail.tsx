@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { scheduleText } from "../lib/schedule-text";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useSWRConfig } from "swr";
 import { ChevronRightIcon } from "@heroicons/react/20/solid";
@@ -52,6 +53,8 @@ import {
   type ToggleableColumn,
 } from "../components/runs-list/toggleable-column";
 import { EmptyState, ErrorState, LoadingState } from "../components/state";
+import { BackLink, PageHeadSlot } from "../components/page-head";
+import { TechnicalNote } from "../components/technical-line";
 import { useDocumentTitle } from "../hooks/effects";
 import { useToast } from "../components/toast";
 import {
@@ -113,7 +116,7 @@ function AutomationHeader({ automation }: { automation: Automation }) {
           key[1] === "runs" &&
           key[2] === automation.id,
       );
-      toast.push({ message: `Started run for “${automation.name}”.` });
+      toast.push({ message: `Started a task for “${automation.name}”.` });
       navigate(`/runs/${run.id}`);
     } catch (cause) {
       toast.push({
@@ -121,33 +124,24 @@ function AutomationHeader({ automation }: { automation: Automation }) {
         message:
           cause instanceof ApiError && cause.message
             ? cause.message
-            : "Couldn't start a run. Please try again.",
+            : "Couldn't start the task. Please try again.",
       });
       setRunning(false);
     }
   }
 
   return (
-    <>
-      <nav className="mb-4 flex items-center gap-1 text-sm text-fg-muted">
-        <Link to="/automations" className="text-fg-3 hover:text-fg">
-          Automations
-        </Link>
-        <ChevronRightIcon className="size-3" aria-hidden="true" />
-        <span>{automation.name}</span>
-      </nav>
-
-      <div className="mb-6 flex flex-wrap items-start gap-4">
+    <PageHeadSlot>
+      <BackLink to="/automations">All automations</BackLink>
+      <div className="flex flex-wrap items-start gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3">
-            <h2 className="text-xl font-semibold text-fg">{automation.name}</h2>
-            <span className="font-mono text-xs text-fg-muted">{automation.id}</span>
-          </div>
+          <h1 className="text-[1.6875rem]/8 font-semibold tracking-tight text-fg sm:text-[2rem]/9">{automation.name}</h1>
+          <TechnicalNote>{automation.id}</TechnicalNote>
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <Chip icon={FolderIcon}>
-              Run target · {target?.repo ?? UNSUPPORTED_TARGET_LABEL}
+              {target?.repo ?? UNSUPPORTED_TARGET_LABEL}
               {target ? (
-                <span className="text-fg-muted/70">
+                <span className="">
                   {" · "}{target.branch}
                   {target.tag ? ` · ${target.tag}` : ""}
                   {target.sha ? ` · ${target.sha.slice(0, 8)}` : ""}
@@ -165,18 +159,18 @@ function AutomationHeader({ automation }: { automation: Automation }) {
             {schedules.map((schedule) => (
               <Chip key={schedule.id} icon={ClockIcon}>
                 {schedules.length > 1 ? `${schedule.id} · ` : ""}
-                {schedule.expression}{schedule.enabled ? "" : " · Paused"}
+                <span title={schedule.expression}>{scheduleText(schedule.expression)}</span>{schedule.enabled ? "" : " · Paused"}
               </Chip>
             ))}
           </div>
           {automation.description ? (
-            <p className="mt-3 max-w-prose text-sm leading-relaxed text-fg-3">
+            <p className="mt-3 max-w-prose text-sm leading-relaxed text-tint-sky-ink">
               {automation.description}
             </p>
           ) : null}
           {automation.last_error ? (
-            <p className="mt-3 max-w-prose rounded-md border border-coral/20 bg-coral/5 px-3 py-2 text-sm leading-relaxed text-coral">
-              Last scheduled run failed: {automation.last_error}
+            <p className="mt-3 max-w-prose rounded-lg bg-tint-rose px-3.5 py-2.5 text-sm leading-relaxed text-tint-rose-ink">
+              The last scheduled start failed: {automation.last_error}
             </p>
           ) : null}
         </div>
@@ -197,16 +191,16 @@ function AutomationHeader({ automation }: { automation: Automation }) {
                 ? undefined
                 : automation.environment_id === null
                   ? "Select an environment before running this automation"
-                  : "Enable the API trigger to run it"
+                  : "Switch on “Manual / API” in this automation to start it from here"
             }
             className={PRIMARY_BUTTON_CLASS}
           >
             <PlayIcon className="size-4" aria-hidden="true" />
-            {running ? "Starting…" : "Run"}
+            {running ? "Starting…" : "Start now"}
           </button>
         </div>
       </div>
-    </>
+    </PageHeadSlot>
   );
 }
 
@@ -218,7 +212,7 @@ function Chip({
   children: React.ReactNode;
 }) {
   return (
-    <span className="flex items-center gap-1.5 font-mono text-xs text-fg-muted">
+    <span className="flex items-center gap-1.5 text-sm text-tint-sky-ink">
       <Icon className="size-3.5" aria-hidden="true" />
       {children}
     </span>
@@ -339,7 +333,7 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
   if (apiError && !runsQuery.data) {
     return (
       <ErrorState
-        title="Couldn't load runs"
+        title="Couldn't load the tasks"
         description={`Server returned ${apiError.status}.`}
         onRetry={handleRefresh}
       />
@@ -356,8 +350,8 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
           <input
             type="text"
             name="search"
-            aria-label="Search runs"
-            placeholder="Search runs…"
+            aria-label="Find a task"
+            placeholder="Find a task…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="w-full rounded-md border border-line bg-panel/80 py-1.5 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500 focus:ring-0"
@@ -373,7 +367,7 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
           onChange={setCreatedFilter}
         />
         <FilterButton
-          label="Repo"
+          label="Project"
           value={repoFilter}
           allValue="all"
           options={[
@@ -385,7 +379,7 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
 
         <div className="ml-auto flex items-center gap-3">
           {updatedAt != null ? (
-            <span className="font-mono text-xs text-fg-muted">
+            <span className="text-sm text-tint-sky-ink">
               Updated {formatRelativeTime(new Date(updatedAt).toISOString(), now)}
             </span>
           ) : null}
@@ -393,7 +387,7 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
             type="button"
             onClick={handleRefresh}
             disabled={runsQuery.isValidating}
-            aria-label={runsQuery.isValidating ? "Refreshing runs" : "Refresh runs"}
+            aria-label={runsQuery.isValidating ? "Refreshing tasks" : "Refresh tasks"}
             title="Refresh"
             className="inline-flex size-9 items-center justify-center rounded-md border border-line bg-panel/80 text-fg-3 transition-colors hover:bg-panel hover:text-fg disabled:cursor-default disabled:opacity-60 disabled:hover:bg-panel/80 disabled:hover:text-fg-3"
           >
@@ -411,8 +405,8 @@ function AutomationRunsList({ automationId }: { automationId: string }) {
         isLoading={runsQuery.data == null && runsQuery.isLoading}
         emptyState={
           <EmptyState
-            title="No runs yet"
-            description="When this automation runs, the runs will appear here."
+            title="No tasks yet"
+            description="Tasks this automation starts will appear here."
           />
         }
         sort={sort}

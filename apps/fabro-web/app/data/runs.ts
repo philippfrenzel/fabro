@@ -1,6 +1,8 @@
 import { formatDurationMs } from "../lib/format";
 import {
   BoardColumn,
+  type FailureReason,
+  type InterviewQuestionRecord,
   type Principal,
   type Run,
   type RunControlAction,
@@ -47,6 +49,12 @@ export interface RunItem {
   lastEventAt?: string;
   size?: RunSize;
   totalUsdMicros?: number;
+  /** Why a failed run stopped. */
+  failureReason?: FailureReason;
+  /** The question a blocked run waits on, with its possible answers. */
+  currentQuestion?: InterviewQuestionRecord;
+  /** Name the server knows the workflow by, for looking up its steps. */
+  workflowSlug?: string;
 }
 
 /**
@@ -66,19 +74,23 @@ export const columnStatuses = [
 ] as const satisfies readonly BoardColumn[];
 
 /**
+ * What a run's state is called and how it is coloured. The words are for
+ * people who don't know Fabro. The server's own names (`lifecycleStatus`) show
+ * where technical details are switched on.
+ *
  * Amber means "waiting for you" and is reserved for blocked runs, so the
  * states that need nobody (queued, starting) stay out of it.
  */
 export const columnStatusDisplay: Record<BoardColumn, { label: string; dot: string; text: string }> = {
-  pending:      { label: "Pending",      dot: "bg-fg-muted",  text: "text-fg-muted" },
-  runnable:     { label: "Runnable",     dot: "bg-fg-3",      text: "text-fg-3" },
-  initializing: { label: "Initializing", dot: "bg-teal-300",  text: "text-teal-300" },
-  running:      { label: "Running",      dot: "bg-teal-500",  text: "text-teal-500" },
-  blocked:      { label: "Blocked",      dot: "bg-amber",     text: "text-amber" },
-  succeeded:    { label: "Succeeded",    dot: "bg-mint",      text: "text-mint" },
-  failed:       { label: "Failed",       dot: "bg-coral",     text: "text-coral" },
-  archived:     { label: "Archived",     dot: "bg-fg-muted",  text: "text-fg-muted" },
-  removing:     { label: "Removing",     dot: "bg-fg-muted",  text: "text-fg-muted" },
+  pending:      { label: "Queued",          dot: "bg-fg-muted",  text: "text-fg-muted" },
+  runnable:     { label: "Up next",         dot: "bg-fg-3",      text: "text-fg-3" },
+  initializing: { label: "Getting ready",   dot: "bg-teal-300",  text: "text-teal-300" },
+  running:      { label: "In progress",     dot: "bg-teal-500",  text: "text-teal-500" },
+  blocked:      { label: "Waiting for you", dot: "bg-amber",     text: "text-amber" },
+  succeeded:    { label: "Done",            dot: "bg-mint",      text: "text-mint" },
+  failed:       { label: "Needs a look",    dot: "bg-coral",     text: "text-coral" },
+  archived:     { label: "Archived",        dot: "bg-fg-muted",  text: "text-fg-muted" },
+  removing:     { label: "Being deleted",   dot: "bg-fg-muted",  text: "text-fg-muted" },
 };
 
 export interface RunWithStatus extends RunItem {
@@ -87,7 +99,7 @@ export interface RunWithStatus extends RunItem {
 }
 
 function displayRunTitle(title: string | null | undefined): string {
-  return title?.trim() ? title : "Untitled run";
+  return title?.trim() ? title : "Untitled task";
 }
 
 function displayRepoName(name: string): string {
@@ -129,6 +141,9 @@ export function mapRunListItem(item: Run): RunItem {
     deletions: item.diff?.deletions,
     size: item.size,
     totalUsdMicros: item.usage.cost?.usd_micros,
+    failureReason: item.lifecycle.status.kind === "failed" ? item.lifecycle.status.reason : undefined,
+    currentQuestion: item.current_question ?? undefined,
+    workflowSlug: item.workflow.slug ?? undefined,
   };
 }
 
@@ -200,18 +215,18 @@ export type RunStatus =
   | "archived";
 
 export const runStatusDisplay: Record<RunStatus, { label: string; dot: string; text: string }> = {
-  submitted: { label: "Submitted", dot: "bg-fg-muted", text: "text-fg-muted" },
-  pending: { label: "Pending", dot: "bg-fg-muted", text: "text-fg-muted" },
-  runnable: { label: "Runnable", dot: "bg-cyan-500", text: "text-cyan-500" },
-  starting: { label: "Starting", dot: "bg-amber", text: "text-amber" },
-  running: { label: "Running", dot: "bg-teal-500", text: "text-teal-500" },
-  blocked: { label: "Blocked", dot: "bg-amber", text: "text-amber" },
-  paused: { label: "Paused", dot: "bg-amber", text: "text-amber" },
-  removing: { label: "Removing", dot: "bg-fg-muted", text: "text-fg-muted" },
-  succeeded: { label: "Succeeded", dot: "bg-mint", text: "text-mint" },
-  failed: { label: "Failed", dot: "bg-coral", text: "text-coral" },
-  dead: { label: "Dead", dot: "bg-coral", text: "text-coral" },
-  archived: { label: "Archived", dot: "bg-fg-muted", text: "text-fg-muted" },
+  submitted: columnStatusDisplay.pending,
+  pending:   columnStatusDisplay.pending,
+  runnable:  columnStatusDisplay.runnable,
+  starting:  columnStatusDisplay.initializing,
+  running:   columnStatusDisplay.running,
+  blocked:   columnStatusDisplay.blocked,
+  paused:    { label: "Paused", dot: "bg-fg-3", text: "text-fg-3" },
+  removing:  columnStatusDisplay.removing,
+  succeeded: columnStatusDisplay.succeeded,
+  failed:    columnStatusDisplay.failed,
+  dead:      columnStatusDisplay.failed,
+  archived:  columnStatusDisplay.archived,
 };
 
 const knownRunStatuses = new Set<string>(Object.keys(runStatusDisplay));

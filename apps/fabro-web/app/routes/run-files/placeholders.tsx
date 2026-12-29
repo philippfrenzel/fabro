@@ -119,9 +119,9 @@ export function bannerCopyForReason(
     case "sandbox_gone":
       return null;
     case "provider_unsupported":
-      return "Live diff isn't supported for this sandbox provider. Showing the patch captured at the last checkpoint.";
+      return "Live changes aren't available here. These are the changes saved last.";
     case "sandbox_unreachable":
     default:
-      return "Couldn't reach this run's sandbox. Showing the patch captured at the last checkpoint — refresh to try again.";
+      return "Couldn't reach this task's workspace. These are the changes saved last. Refresh to try again.";
   }
 }

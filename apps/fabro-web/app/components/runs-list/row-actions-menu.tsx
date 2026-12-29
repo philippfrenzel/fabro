@@ -107,7 +107,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
     setPendingAction("delete");
     try {
       await deleteRun(run.id);
-      push({ message: "Deleted run." });
+      push({ message: "Task deleted." });
     } catch (error) {
       push({ message: deleteErrorMessage(error), tone: "error" });
     } finally {
@@ -145,7 +145,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
                 }}
                 className={MENU_ITEM_CLASS}
               >
-                {idCopied ? "Copied!" : "Copy run ID"}
+                {idCopied ? "Copied!" : "Copy task ID"}
               </button>
             )}
           </MenuItem>
@@ -157,12 +157,12 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
               <button
                 type="button"
                 onClick={() =>
-                  void runAction("approve", () => approveRun(run.id), "Approved run.")
+                  void runAction("approve", () => approveRun(run.id), "Fabro starts on this task.")
                 }
                 disabled={pending}
                 className={MENU_ITEM_CLASS}
               >
-                Approve
+                Let it start
               </button>
             </MenuItem>
           )}
@@ -174,7 +174,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
                 disabled={pending}
                 className={MENU_ITEM_CLASS}
               >
-                Retry
+                Try again
               </button>
             </MenuItem>
           )}
@@ -183,7 +183,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
               <button
                 type="button"
                 onClick={() =>
-                  void runAction("archive", () => archiveRun(run.id), "Archived run.")
+                  void runAction("archive", () => archiveRun(run.id), "Task archived.")
                 }
                 disabled={pending}
                 className={MENU_ITEM_CLASS}
@@ -197,7 +197,7 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
               <button
                 type="button"
                 onClick={() =>
-                  void runAction("unarchive", () => unarchiveRun(run.id), "Unarchived run.")
+                  void runAction("unarchive", () => unarchiveRun(run.id), "Task restored.")
                 }
                 disabled={pending}
                 className={MENU_ITEM_CLASS}
@@ -214,12 +214,12 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
               <button
                 type="button"
                 onClick={() =>
-                  void runAction("deny", () => denyRun(run.id), "Denied run.")
+                  void runAction("deny", () => denyRun(run.id), "This task won't start.")
                 }
                 disabled={pending}
                 className={MENU_ITEM_DANGER_CLASS}
               >
-                Deny
+                Don’t start
               </button>
             </MenuItem>
           )}
@@ -264,14 +264,14 @@ export function RowActionsMenu({ run }: { run: RunWithStatus }) {
       />
       <ConfirmDialog
         open={deleteDialogOpen}
-        title="Delete this run?"
+        title="Delete this task?"
         description={
           <>
             This permanently removes this archived run and its durable state. This action
             cannot be undone.
           </>
         }
-        confirmLabel="Delete run"
+        confirmLabel="Delete task"
         pendingLabel="Deleting…"
         pending={pending}
         onConfirm={() => void handleDeleteConfirm()}

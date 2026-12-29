@@ -65,7 +65,7 @@ export function DebugEventRow({
       }`}
     >
       <span
-        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${debugCategoryTone(category)}`}
+        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium ${debugCategoryTone(category)}`}
       >
         {debugCategoryLabel(category)}
       </span>
@@ -377,7 +377,7 @@ export function DebugDnaStrip({
           if (isSelected) {
             height = BAR_SELECTED_HEIGHT;
             opacity = 1;
-            boxShadow = "0 0 0 1px rgba(255,255,255,0.55)";
+            boxShadow = "0 0 0 1px var(--color-fg-3)";
           } else if (isHovered) {
             height = BAR_HOVER_HEIGHT;
             opacity = 1;
@@ -452,7 +452,7 @@ const THREAD_CATEGORY_COLOR: Record<ThreadCategory, string> = {
   system: "var(--color-amber)",
   agent: "var(--color-teal-500)",
   tool: "var(--color-mint)",
-  user: "var(--color-ice-300)",
+  user: "var(--color-fg-3)",
   interrupt: "var(--color-coral)",
 };
 
@@ -588,7 +588,7 @@ export function ThreadDnaStrip({
                 background: baseColor,
                 opacity: 1,
                 boxShadow: isSelected
-                  ? "0 0 0 1px rgba(255,255,255,0.55)"
+                  ? "0 0 0 1px var(--color-fg-3)"
                   : "none",
               }
             : {
@@ -599,7 +599,7 @@ export function ThreadDnaStrip({
                 background: baseColor,
                 opacity: isSelected || isHovered ? 1 : 0.9,
                 boxShadow: isSelected
-                  ? "0 0 0 1px rgba(255,255,255,0.55)"
+                  ? "0 0 0 1px var(--color-fg-3)"
                   : "none",
               };
 

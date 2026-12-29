@@ -94,9 +94,9 @@ describe("RunUsage", () => {
     );
 
     const text = textFromNode(renderer.toJSON());
-    expect(text).toContain("No model usage");
-    expect(text).toContain("This run didn't call any AI models.");
-    expect(text).not.toContain("No stages yet");
+    expect(text).toContain("No AI usage");
+    expect(text).toContain("This task didn't use any AI models.");
+    expect(text).not.toContain("No steps yet");
     expect(text).not.toContain("By model");
     expect(text).not.toContain("start");
     expect(text).not.toContain("command");
@@ -214,7 +214,7 @@ describe("RunUsage", () => {
     expect(text).toContain("1.2k");
     expect(text).toContain("$0.90");
     expect(text).toContain("reported");
-    expect(text).not.toContain("No model usage");
+    expect(text).not.toContain("No AI usage");
     expect(text).not.toContain("By model");
     // The row and the total both carry the cost.
     expect(text.split("$0.90").length - 1).toBe(2);
@@ -289,8 +289,8 @@ describe("RunUsage", () => {
     const renderer = renderUsage(runUsage());
 
     const text = textFromNode(renderer.toJSON());
-    expect(text).toContain("No stages yet");
-    expect(text).toContain("Stages will appear as soon as the run starts executing.");
+    expect(text).toContain("No steps yet");
+    expect(text).toContain("Steps appear as soon as Fabro begins.");
   });
 
   test("renders an in-flight row with live usage and includes its elapsed time in the footer", () => {
@@ -338,7 +338,7 @@ describe("RunUsage", () => {
       const text = textFromNode(renderer.toJSON());
       // Empty-state must NOT show — the table should appear as soon as the
       // first stage starts.
-      expect(text).not.toContain("No stages yet");
+      expect(text).not.toContain("No steps yet");
       expect(text).toContain("in-flight");
       expect(text).toContain("anthropic:claude-opus-4-6 · fast");
       expect(text).toContain("1.2k");

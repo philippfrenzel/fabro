@@ -411,6 +411,6 @@ describe("RunFiles rendering", () => {
     });
     await flushAsyncUpdates();
 
-    expect(treeText(renderer.toJSON())).toContain("No changes in this run.");
+    expect(treeText(renderer.toJSON())).toContain("No changes in this task.");
   });
 });

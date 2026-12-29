@@ -101,8 +101,8 @@ describe("bannerCopyForReason", () => {
     const b = bannerCopyForReason("provider_unsupported");
     const c = bannerCopyForReason("sandbox_unreachable");
     expect(b).not.toBe(c);
-    expect(b).toContain("provider");
-    expect(c).toContain("refresh");
+    expect(b).toContain("aren't available");
+    expect(c).toContain("Refresh");
   });
 
   test("unknown / undefined reason falls back to sandbox_unreachable copy", () => {
@@ -154,6 +154,6 @@ describe("placeholder rendering", () => {
   test("DegradedBanner picks copy based on reason", () => {
     expect(
       renderedText(<DegradedBanner reason="provider_unsupported" />),
-    ).toContain("provider");
+    ).toContain("aren't available");
   });
 });

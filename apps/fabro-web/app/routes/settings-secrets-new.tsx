@@ -16,7 +16,7 @@ import {
 import { useToast } from "../components/toast";
 
 export function meta() {
-  return [{ title: "New secret — Fabro" }];
+  return [{ title: "Add a key or password — Fabro" }];
 }
 
 // The create form only offers Token and File. OAuth secrets are written by
@@ -40,10 +40,10 @@ function PageHeader() {
   return (
     <nav className="flex items-center gap-1 text-sm text-fg-muted">
       <Link to="/settings/secrets" className="text-fg-3 hover:text-fg">
-        Secrets
+        Keys and passwords
       </Link>
       <ChevronRightIcon className="size-3" aria-hidden="true" />
-      <span>New secret</span>
+      <span>Add a key or password</span>
     </nav>
   );
 }
@@ -65,8 +65,8 @@ function CreateSecretForm() {
   const isFile = type === SecretType.FILE;
   const nameLabel = isFile ? "Destination path" : "Name";
   const nameHelp = isFile
-    ? "Absolute path where the file is written inside the run sandbox."
-    : "Environment variable name exposed to runs (letters, digits, underscores).";
+    ? "Absolute path where the file is written inside the task's workspace."
+    : "Environment variable name that tasks can read (letters, digits, underscores).";
   const namePlaceholder = isFile ? "/home/fabro/.netrc" : "OPENAI_API_KEY";
   const canSubmit = name.trim() !== "" && value !== "" && !submitting;
 
@@ -92,7 +92,7 @@ function CreateSecretForm() {
       setError(
         cause instanceof ApiError && cause.message
           ? cause.message
-          : "Couldn't save the secret. Please try again.",
+          : "Couldn't save it. Please try again.",
       );
       setSubmitting(false);
     }
@@ -100,7 +100,7 @@ function CreateSecretForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-6">
-      <Panel title="Secret">
+      <Panel title="Key or password">
         <Row title={<Label required>Type</Label>} help="Tokens are exposed as environment variables; files are written to a path inside the sandbox.">
           <SelectInput
             name="type"
@@ -143,7 +143,7 @@ function CreateSecretForm() {
             className={`${INPUT_CLASS} resize-y font-mono`}
           />
         </Row>
-        <Row title={<Label optional>Description</Label>} help="Helps operators recognize what this secret is for.">
+        <Row title={<Label optional>Description</Label>} help="Helps others recognise what this is for.">
           <input
             type="text"
             name="description"
@@ -244,7 +244,7 @@ function FormFooter({
         Cancel
       </button>
       <button type="submit" disabled={!canSubmit} className={PRIMARY_BUTTON_CLASS}>
-        {submitting ? "Saving…" : "Save secret"}
+        {submitting ? "Saving…" : "Save"}
       </button>
     </div>
   );

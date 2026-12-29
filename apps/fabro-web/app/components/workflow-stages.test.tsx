@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import TestRenderer, { act } from "react-test-renderer";
 
+import { saveTechnicalDetails } from "../lib/appearance";
 import { setupReactTestEnv } from "../lib/test-utils";
 import { StageList } from "./workflow-stages";
 
@@ -66,14 +67,20 @@ describe("StageList", () => {
     const text = textContent(renderer.toJSON());
     for (const expected of [
       "Install skills",
-      "command",
-      "claude-agent-acp",
-      "prompts/build.md",
-      "persona",
-      "code-reviewer",
-      "gate",
+      "Command",
+      "Specialist",
+      "Asks you",
     ]) {
       expect(text).toContain(expected);
+    }
+    // File names and agents are for people who asked for technical details.
+    expect(text).not.toContain("claude-agent-acp");
+    expect(text).not.toContain("prompts/build.md");
+    act(() => saveTechnicalDetails(true));
+    const technical = textContent(renderer.toJSON());
+    act(() => saveTechnicalDetails(false));
+    for (const expected of ["claude-agent-acp", "prompts/build.md", "code-reviewer"]) {
+      expect(technical).toContain(expected);
     }
     // Stages with a prompt or script expand to it; the gate has nothing to show.
     expect(renderer.root.findAllByType("details")).toHaveLength(3);
@@ -81,6 +88,6 @@ describe("StageList", () => {
 
   test("says so when the graph has no stages", () => {
     const renderer = render(<StageList stages={[]} />);
-    expect(textContent(renderer.toJSON())).toContain("No stages");
+    expect(textContent(renderer.toJSON())).toContain("No steps");
   });
 });

@@ -275,7 +275,7 @@ function Picker<T extends { id: string; name: string }>({
           <ChevronUpDownIcon className="size-3.5 text-fg-muted" />
         </ListboxButton>
 
-        <ListboxOptions anchor="top start" className="z-20 w-56 rounded-lg bg-panel border border-line-strong py-1 shadow-xl shadow-black/30 focus:outline-none [--anchor-gap:4px]">
+        <ListboxOptions anchor="top start" className="z-20 w-56 rounded-lg bg-panel border border-line-strong py-1 shadow-xl shadow-shade/30 focus:outline-none [--anchor-gap:4px]">
           {options.map((option) => (
             <ListboxOption
               key={option.id}

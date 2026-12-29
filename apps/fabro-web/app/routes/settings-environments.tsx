@@ -37,7 +37,7 @@ export function meta() {
 }
 
 const DESCRIPTION =
-  "Environments are server-managed runtime definitions — provider, image, resources, network, and lifecycle — that workflow runs select by id. They are operator policy stored on this Fabro server.";
+  "What a task gets to work with: programs, computing power and network access. Workflows choose one by its name.";
 
 export default function SettingsEnvironments() {
   const query = useEnvironments();
@@ -75,7 +75,7 @@ function NewEnvironmentMenu() {
       <button
         type="button"
         disabled
-        title={data ? "Enable a sandbox provider to create environments" : "Loading providers…"}
+        title={data ? "Switch on a sandbox provider to create environments" : "Loading providers…"}
         className={NEW_BUTTON_CLASS}
       >
         <PlusIcon className="size-3.5" aria-hidden="true" />
@@ -261,7 +261,7 @@ function resourcesSummary(environment: Environment): string {
 
 function StatusTag({ children }: { children: string }) {
   return (
-    <span className="rounded-sm bg-overlay px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-fg-muted">
+    <span className="rounded-sm bg-overlay px-1.5 py-0.5 text-xs font-medium text-fg-muted">
       {children}
     </span>
   );

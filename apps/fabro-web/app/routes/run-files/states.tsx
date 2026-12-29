@@ -29,16 +29,16 @@ export function EmptyState({ kind }: { kind: EmptyKind }) {
 export function emptyStateCopy(kind: EmptyKind): string {
   switch (kind) {
     case "starting":
-      return "Run is still starting. Files will appear once it begins.";
+      return "Fabro is getting ready. Changes appear once it begins.";
     case "no_changes":
-      return "This run didn't change any files.";
+      return "This task didn't change any files.";
     case "failed_before_checkpoint":
-      return "This run failed before capturing any changes.";
+      return "This task stopped before it changed anything.";
     case "diff_lost":
-      return "The diff for this run is no longer available. If you expect files here, please report it.";
+      return "The list of changes is no longer available. If you expect files here, please report it.";
     case "unknown":
     default:
-      return "The diff for this run is not available right now.";
+      return "The list of changes is not available right now.";
   }
 }
 
@@ -167,7 +167,7 @@ export function renderStatusError(args: {
       <output
         className="rounded-md border border-dashed border-line bg-panel/40 px-6 py-10 text-center text-sm text-fg-muted"
       >
-        You don't have access to this run's files.
+        You don't have access to this task's files.
       </output>
     );
   }
@@ -215,7 +215,7 @@ export function RunFilesErrorBoundary() {
     <output
       className="rounded-md border border-dashed border-line bg-panel/40 px-6 py-10 text-center text-sm text-fg-muted"
     >
-      Something went wrong loading this run's files.
+      Something went wrong loading this task's files.
     </output>
   );
 }

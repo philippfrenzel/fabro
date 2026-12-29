@@ -50,12 +50,12 @@ export function ConditionalDecision({
       <section className="rounded-lg bg-panel p-6 outline-1 -outline-offset-1 outline-line">
         <div className="flex items-center gap-2 text-xs text-fg-muted">
           <ArrowsRightLeftIcon className="size-4" aria-hidden="true" />
-          <span className="font-medium uppercase tracking-wider">Decision</span>
+          <span className="font-medium">Decision</span>
         </div>
 
         <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <div className="rounded-md bg-overlay-strong px-3 py-2 text-center">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-fg-muted">
+            <div className="text-xs font-medium text-fg-muted">
               From
             </div>
             <div className="mt-0.5 truncate font-mono text-sm text-fg-2">
@@ -72,7 +72,7 @@ export function ConditionalDecision({
                 to={stagePath(runId, targetStage.id)}
                 className="group rounded-md bg-teal-500/10 px-3 py-2 text-center transition-colors hover:bg-teal-500/20 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-500"
               >
-                <div className="text-[10px] font-medium uppercase tracking-wider text-teal-500">
+                <div className="text-xs font-medium text-teal-500">
                   To
                 </div>
                 <div className="mt-0.5 truncate font-mono text-sm text-fg group-hover:text-fg">
@@ -81,7 +81,7 @@ export function ConditionalDecision({
               </Link>
             ) : (
               <div className="rounded-md bg-teal-500/10 px-3 py-2 text-center">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-teal-500">
+                <div className="text-xs font-medium text-teal-500">
                   To
                 </div>
                 <div className="mt-0.5 truncate font-mono text-sm text-fg">
@@ -91,7 +91,7 @@ export function ConditionalDecision({
             )
           ) : (
             <div className="rounded-md bg-overlay-strong px-3 py-2 text-center">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-fg-muted">
+              <div className="text-xs font-medium text-fg-muted">
                 To
               </div>
               <div className="mt-0.5 text-sm text-fg-muted">No target</div>

@@ -14,6 +14,7 @@ import {
 import { AgentSessionActivity } from "@qltysh/fabro-api-client";
 
 import { type SteerBarHandle } from "../components/steer-bar";
+import { WaitingTask } from "../components/waiting-task";
 import { RetryRunDialog } from "../components/retry-run-dialog";
 import { ErrorState } from "../components/state";
 import { useToast } from "../components/toast";
@@ -68,7 +69,8 @@ import { buildRunDetailRun } from "./run-detail/model";
 import {
   buildRunDetailTabs,
   childRouteLayoutFlags,
-  RunDetailTabsAndOutlet,
+  RunDetailOutlet,
+  RunDetailTabs,
   runHasSandbox,
 } from "./run-detail/tabs-shell";
 
@@ -100,7 +102,7 @@ export function resolveDockClearance(
  * stands out among background tabs.
  */
 export function runDocumentTitle(runTitle: string | undefined, needsAnswer: boolean): string {
-  if (!runTitle) return "Run — Fabro";
+  if (!runTitle) return "Task — Fabro";
   return needsAnswer ? `Needs answer: ${runTitle} — Fabro` : `${runTitle} — Fabro`;
 }
 
@@ -157,7 +159,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
     summary != null && summary.timestamps.completed_at == null,
     RUN_TIMING_REFRESH_INTERVAL_MS,
   );
-  const { fullHeight, hideSteerBar } = childRouteLayoutFlags(matches);
+  const { fullHeight, hideSteerBar, answersInHead } = childRouteLayoutFlags(matches);
 
   useDocumentTitle(runDocumentTitle(run?.title, isBlocked && pendingQuestions.length > 0));
   useRunEvents(params.id);
@@ -212,9 +214,9 @@ export default function RunDetail({ params }: { params: { id: string } }) {
     return (
       <div className="py-12">
         <ErrorState
-          title="Run not found"
-          description="The run you're looking for doesn't exist or was deleted."
-          action={<Link to="/runs" className={SECONDARY_BUTTON_CLASS}>Back to runs</Link>}
+          title="Task not found"
+          description="The task you're looking for doesn't exist or was deleted."
+          action={<Link to="/runs" className={SECONDARY_BUTTON_CLASS}>All tasks</Link>}
         />
       </div>
     );
@@ -254,7 +256,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
     try {
       await deleteRun(params.id);
       mutateRunListCaches(mutate);
-      push({ message: "Run deleted." });
+      push({ message: "Task deleted." });
       navigate("/runs");
     } catch (error) {
       push({ message: deleteErrorMessage(error), tone: "error" });
@@ -268,12 +270,12 @@ export default function RunDetail({ params }: { params: { id: string } }) {
   const automationAction = automationId
     ? {
       key:      "view-automation",
-      label:    "View automation",
+      label:    "Open its automation",
       onSelect: () => navigate(`/automations/${encodeURIComponent(automationId)}`),
     }
     : {
       key:      "create-automation",
-      label:    "Create automation from run",
+      label:    "Repeat automatically…",
       onSelect: () => navigate(`/automations/new?from_run=${encodeURIComponent(params.id)}`),
     };
   const actionGroups: ActionGroups = {
@@ -290,15 +292,15 @@ export default function RunDetail({ params }: { params: { id: string } }) {
       automationAction,
       {
         key:          "interrupt",
-        label:        "Send interrupt",
-        pendingLabel: "Interrupting…",
+        label:        "Pause the current step",
+        pendingLabel: "Pausing…",
         pending:      interruptMutation.isMutating,
         disabled:     statusKind !== "running" || waitingForSteer,
         onSelect:     () => void interruptMutation.trigger(),
       },
       {
         key:      "steer",
-        label:    "Send steering…",
+        label:    "Tell Fabro something…",
         disabled: statusKind !== "running" || hasPendingQuestions,
         onSelect: () => {
           focusSteerAfterMenuClose(() => steerBarRef.current?.focus());
@@ -309,7 +311,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
       ...(visibility.showRetry
         ? [{
           key:      "retry",
-          label:    "Retry",
+          label:    "Try again",
           onSelect: () => setRetryDialogOpen(true),
         }]
         : []),
@@ -336,8 +338,8 @@ export default function RunDetail({ params }: { params: { id: string } }) {
       ...(approvalActionVisible
         ? [{
           key:          "deny",
-          label:        "Deny",
-          pendingLabel: "Denying…",
+          label:        "Don't start",
+          pendingLabel: "Declining…",
           pending:      denyPending,
           onSelect:     () => void triggerLifecycleAction("deny", denyMutation.trigger),
         }]
@@ -345,8 +347,8 @@ export default function RunDetail({ params }: { params: { id: string } }) {
       ...(visibility.showPrimaryCancel
         ? [{
           key:          "cancel",
-          label:        "Cancel",
-          pendingLabel: "Cancelling…",
+          label:        "Stop task",
+          pendingLabel: "Stopping…",
           pending:      cancelPending,
           onSelect:     () => setCancelDialogOpen(true),
         }]
@@ -354,7 +356,7 @@ export default function RunDetail({ params }: { params: { id: string } }) {
       ...(visibility.showDelete
         ? [{
           key:          "delete",
-          label:        "Delete",
+          label:        "Delete task",
           pendingLabel: "Deleting…",
           pending:      deletePending,
           onSelect:     () => setDeleteDialogOpen(true),
@@ -367,9 +369,10 @@ export default function RunDetail({ params }: { params: { id: string } }) {
   // a tall question panel cover the content it is asking about.
   // Only a run that is executing has an agent to steer or interrupt.
   const canSteer = statusKind === "running" || waitingForSteer;
-  const dockIdentity = hasPendingQuestions
+  const questionDocked = hasPendingQuestions && !answersInHead;
+  const dockIdentity = questionDocked
     ? `${params.id}:interview`
-    : hideSteerBar || !canSteer
+    : hasPendingQuestions || hideSteerBar || !canSteer
       ? null
       : `${params.id}:steer`;
   const dockClearance = resolveDockClearance(
@@ -392,11 +395,10 @@ export default function RunDetail({ params }: { params: { id: string } }) {
             runId={params.id}
             run={run}
             summary={summary}
-            fullHeight={fullHeight}
             now={now}
             actions={{
               approval: {
-                visible: approvalActionVisible,
+                visible: approvalActionVisible && !answersInHead,
                 pending: approvePending,
                 onApprove: () => void triggerLifecycleAction("approve", approveMutation.trigger),
               },
@@ -407,7 +409,18 @@ export default function RunDetail({ params }: { params: { id: string } }) {
               },
               askTrigger,
             }}
-          />
+          >
+            {answersInHead && (hasPendingQuestions || approvalActionVisible) && (
+              <div className="mt-6">
+                <WaitingTask
+                  key={pendingQuestions[0]?.id ?? "approval"}
+                  run={{ ...run, currentQuestion: pendingQuestions[0] }}
+                  moreCount={pendingQuestions.length - 1}
+                />
+              </div>
+            )}
+            <RunDetailTabs tabs={tabs} basePath={basePath} pathname={pathname} />
+          </RunDetailHeader>
 
           {failure ? <RunFailureBanner failure={failure} /> : null}
 
@@ -430,34 +443,27 @@ export default function RunDetail({ params }: { params: { id: string } }) {
           />
           <ConfirmDialog
             open={deleteDialogOpen}
-            title="Delete this run?"
+            title="Delete this task?"
             description={
               <>
-                This permanently removes <span className="font-mono text-fg-2">{run.title}</span> and its
-                durable state. This action cannot be undone.
+                This permanently removes <span className="font-medium text-fg">{run.title}</span> and
+                everything recorded about it. It can't be undone.
               </>
             }
-            confirmLabel="Delete run"
+            confirmLabel="Delete task"
             pendingLabel="Deleting…"
             pending={deletePending}
             onConfirm={() => void handleConfirmDelete()}
             onCancel={() => setDeleteDialogOpen(false)}
           />
 
-          <RunDetailTabsAndOutlet
-            tabs={tabs}
-            basePath={basePath}
-            pathname={pathname}
-            fullHeight={fullHeight}
-            hideSteerBar={hideSteerBar || !canSteer}
-            hasPendingQuestions={hasPendingQuestions}
-          />
+          <RunDetailOutlet fullHeight={fullHeight} docked={dockIdentity !== null} />
 
           <RunDetailDockedControls
             key={dockIdentity ?? "hidden"}
             runId={params.id}
             dockIdentity={dockIdentity}
-            hasPendingQuestions={hasPendingQuestions}
+            hasPendingQuestions={questionDocked}
             pendingQuestions={pendingQuestions}
             sidebarWidth={sidebarWidth}
             isResizing={isResizing}

@@ -353,7 +353,7 @@ describe("RunSandbox route", () => {
       (node) =>
         node.type === "p" &&
         Array.isArray(node.children) &&
-        node.children.includes("No sandbox"),
+        node.children.includes("No workspace"),
     );
     expect(titles).toHaveLength(2);
   });

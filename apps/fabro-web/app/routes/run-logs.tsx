@@ -52,7 +52,7 @@ function RunLogsBody({
   if (logsQuery.error) {
     return (
       <ErrorState
-        title="Couldn't load run log"
+        title="Couldn't load the log"
         description={errorMessage(logsQuery.error)}
         onRetry={() => void logsQuery.mutate()}
       />
@@ -64,8 +64,8 @@ function RunLogsBody({
   if (logsQuery.data === null) {
     return (
       <EmptyState
-        title="No run log yet"
-        description="The worker hasn't written any tracing output for this run."
+        title="No log yet"
+        description="This task hasn't written anything to its log."
       />
     );
   }
@@ -177,7 +177,7 @@ function LogPanel({ text }: { text: string }) {
               ? `${filteredLines.length.toLocaleString()} of ${lines.length.toLocaleString()} lines`
               : formatWholeBytes(byteCount)}
           </span>
-          <CopyButton value={text} label="Copy run log" />
+          <CopyButton value={text} label="Copy log" />
         </div>
       </div>
       <pre className="max-h-[70vh] overflow-auto whitespace-pre p-4 font-mono text-xs leading-5 text-fg-2">

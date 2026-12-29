@@ -2,16 +2,15 @@ import { Fragment, type ReactNode } from "react";
 import {
   ArrowPathIcon,
   CheckIcon,
-  ChevronRightIcon,
   ClockIcon,
   FolderIcon,
   RectangleStackIcon,
   SignalIcon,
 } from "@heroicons/react/20/solid";
-import { Link } from "react-router";
 
 import { EditableRunTitle } from "../../components/editable-run-title";
 import { GitPullRequestIcon } from "../../components/icons";
+import { BackLink, PageHeadSlot } from "../../components/page-head";
 import { SizeChip } from "../../components/size-chip";
 import {
   HoverCard,
@@ -35,7 +34,8 @@ import {
   formatDurationMs,
   formatRelativeTime,
 } from "../../lib/format";
-import { classNames } from "../../lib/class-names";
+import { useTechnicalDetails } from "../../hooks/use-appearance";
+import { taskSentence } from "../../lib/task-sentence";
 import { useRunPullRequest } from "../../lib/queries";
 import { sandboxRuntime } from "../../lib/run-sandbox-lifecycle";
 import { ActionsMenu, type ActionsMenuProps } from "./actions";
@@ -51,177 +51,136 @@ export interface RunDetailHeaderActions {
   askTrigger: ReactNode;
 }
 
+/** The task's name, where it stands and what can be done with it, in the band. */
 export function RunDetailHeader({
   runId,
   run,
   summary,
-  fullHeight,
   now,
   actions,
+  children,
 }: {
   runId: string;
   run: RunDetailRun;
   summary: Run;
-  fullHeight: boolean;
   now: number;
   actions: RunDetailHeaderActions;
+  /** What follows inside the band: the question waiting for an answer, the tabs. */
+  children?: ReactNode;
 }) {
-  const showStatusPopover =
-    summary.lifecycle.status.kind === "failed" ||
-    summary.lifecycle.archived ||
-    summary.lifecycle.error != null;
-  const showWorkflowPopover =
-    summary.workflow.node_count > 0 ||
-    summary.workflow.edge_count > 0 ||
-    Object.keys(summary.labels).length > 0;
-  const statusBadge = (
-    <span className="flex items-center gap-1.5">
-      <span className={`size-2 rounded-full ${run.statusDot}`} />
-      <span className={`font-medium ${run.statusText}`}>{run.statusLabel}</span>
-    </span>
-  );
-  const repoChip = (
-    <span className="flex items-center gap-1.5 font-mono text-xs text-fg-muted">
-      <FolderIcon className="size-3.5" aria-hidden="true" />
-      {run.repo}
-    </span>
-  );
-  const workflowChip = (
-    <span className="flex items-center gap-1.5 font-mono text-xs text-fg-muted">
-      <RectangleStackIcon className="size-3.5" aria-hidden="true" />
-      {run.workflow}
-    </span>
-  );
-  const sizeChip = (
-    <SizeChip size={summary.size} totalUsdMicros={summary.usage.cost?.usd_micros} />
-  );
+  const technical = useTechnicalDetails();
 
   return (
-    <>
-      <nav
-        aria-label="Breadcrumb"
-        className={classNames(
-          "mb-2 flex min-w-0 items-center gap-1 text-sm text-fg-muted sm:mb-4",
-          fullHeight && "shrink-0",
-        )}
-      >
-        <Link to="/runs" className="-my-2 py-2 text-fg-3 hover:text-fg">Runs</Link>
-        <ChevronRightIcon className="size-3" />
-        <Link
-          to={`/runs?workflow=${encodeURIComponent(run.workflow)}`}
-          className="-my-2 min-w-0 truncate py-2 text-fg-3 hover:text-fg"
-        >
-          {run.workflow}
-        </Link>
-        <ChevronRightIcon className="hidden size-3 shrink-0 sm:block" />
-        <span className="hidden min-w-0 truncate sm:block" aria-current="page">{run.title}</span>
-      </nav>
-
-      <div
-        className={classNames(
-          "mb-4 flex flex-wrap items-start gap-x-4 gap-y-3 sm:mb-6",
-          fullHeight && "shrink-0",
-        )}
-      >
+    <PageHeadSlot>
+      <BackLink to="/runs">All tasks</BackLink>
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <EditableRunTitle runId={runId} title={run.title} />
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-            {showStatusPopover ? (
-              <HoverCard content={<StatusPopover lifecycle={summary.lifecycle} />}>
-                {statusBadge}
-              </HoverCard>
-            ) : (
-              statusBadge
-            )}
-            {summary.repository ? (
-              <HoverCard
-                content={
-                  <RepositoryPopover
-                    repository={summary.repository}
-                    cloneBranch={sandboxRuntime(summary.sandbox)?.clone_branch}
-                  />
-                }
-              >
-                {repoChip}
-              </HoverCard>
-            ) : (
-              repoChip
-            )}
-            {showWorkflowPopover ? (
-              <HoverCard
-                content={
-                  <WorkflowPopover workflow={summary.workflow} labels={summary.labels} />
-                }
-              >
-                {workflowChip}
-              </HoverCard>
-            ) : (
-              workflowChip
-            )}
-            {run.elapsed && summary.timing && (
-              <HoverCard
-                content={
-                  <DurationPopover
-                    timing={summary.timing}
-                    createdAt={summary.timestamps.created_at}
-                    completedAt={summary.timestamps.completed_at}
-                    now={now}
-                  />
-                }
-              >
-                <span className="flex items-center gap-1.5 font-mono text-xs text-fg-muted">
-                  <ClockIcon className="size-3.5" aria-hidden="true" />
-                  {run.elapsed}
-                </span>
-              </HoverCard>
-            )}
-            {run.lastEventAt && (
-              <Tooltip label={`Last event ${formatAbsoluteTs(run.lastEventAt)}`}>
-                <span className="flex items-center gap-1.5 font-mono text-xs text-fg-muted">
-                  <SignalIcon className="size-3.5" aria-hidden="true" />
-                  {formatRelativeTime(run.lastEventAt, now)}
-                </span>
-              </Tooltip>
-            )}
-            {sizeChip}
-          </div>
+          <p role="status" className="mt-1 text-base/6 text-tint-sky-ink">{taskSentence(run, now)}</p>
+          {technical && <TechnicalChips run={run} summary={summary} now={now} />}
         </div>
 
-        {run.pullRequestUrl && run.number != null && (
-          <HoverCard content={<PullRequestPopover runId={runId} />}>
-            <a
-              href={run.pullRequestUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={SECONDARY_BUTTON_CLASS}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {actions.approval.visible && (
+            <button
+              type="button"
+              onClick={actions.approval.onApprove}
+              disabled={actions.approval.pending}
+              className={PRIMARY_BUTTON_CLASS}
             >
-              <GitPullRequestIcon className="size-4 text-mint" />
-              <span className="font-mono">#{run.number}</span>
-            </a>
-          </HoverCard>
-        )}
-
-        {actions.approval.visible && (
-          <button
-            type="button"
-            onClick={actions.approval.onApprove}
-            disabled={actions.approval.pending}
-            className={PRIMARY_BUTTON_CLASS}
-          >
-            {actions.approval.pending ? (
-              <ArrowPathIcon className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <CheckIcon className="size-4" aria-hidden="true" />
-            )}
-            {actions.approval.pending ? "Approving…" : "Approve"}
-          </button>
-        )}
-
-        <ActionsMenu {...actions.menu} />
-
-        {actions.askTrigger}
+              {actions.approval.pending ? (
+                <ArrowPathIcon className="size-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <CheckIcon className="size-5" aria-hidden="true" />
+              )}
+              {actions.approval.pending ? "Starting…" : "Let it start"}
+            </button>
+          )}
+          {run.pullRequestUrl && run.number != null && (
+            <HoverCard content={<PullRequestPopover runId={runId} />}>
+              <a
+                href={run.pullRequestUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={SECONDARY_BUTTON_CLASS}
+              >
+                <GitPullRequestIcon className="size-5 text-mint" />
+                Pull request #{run.number}
+              </a>
+            </HoverCard>
+          )}
+          {actions.askTrigger}
+          <ActionsMenu {...actions.menu} />
+        </div>
       </div>
-    </>
+      {children}
+    </PageHeadSlot>
+  );
+}
+
+/** Repository, workflow, timings and size, for people who asked for them. */
+function TechnicalChips({
+  run,
+  summary,
+  now,
+}: {
+  run: RunDetailRun;
+  summary: Run;
+  now: number;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-tint-sky-ink">
+      <HoverCard content={<StatusPopover lifecycle={summary.lifecycle} />}>
+        <span className="font-mono text-xs">{summary.id.slice(0, 8)} {summary.lifecycle.status.kind}</span>
+      </HoverCard>
+      {summary.repository && (
+        <HoverCard
+          content={
+            <RepositoryPopover
+              repository={summary.repository}
+              cloneBranch={sandboxRuntime(summary.sandbox)?.clone_branch}
+            />
+          }
+        >
+          <span className="flex items-center gap-1.5 font-mono text-xs">
+            <FolderIcon className="size-3.5" aria-hidden="true" />
+            {run.repo}
+          </span>
+        </HoverCard>
+      )}
+      <HoverCard content={<WorkflowPopover workflow={summary.workflow} labels={summary.labels} />}>
+        <span className="flex items-center gap-1.5 font-mono text-xs">
+          <RectangleStackIcon className="size-3.5" aria-hidden="true" />
+          {run.workflow}
+        </span>
+      </HoverCard>
+      {run.elapsed && summary.timing && (
+        <HoverCard
+          content={
+            <DurationPopover
+              timing={summary.timing}
+              createdAt={summary.timestamps.created_at}
+              completedAt={summary.timestamps.completed_at}
+              now={now}
+            />
+          }
+        >
+          <span className="flex items-center gap-1.5 font-mono text-xs">
+            <ClockIcon className="size-3.5" aria-hidden="true" />
+            {run.elapsed}
+          </span>
+        </HoverCard>
+      )}
+      {run.lastEventAt && (
+        <Tooltip label={`Last event ${formatAbsoluteTs(run.lastEventAt)}`}>
+          <span className="flex items-center gap-1.5 font-mono text-xs">
+            <SignalIcon className="size-3.5" aria-hidden="true" />
+            {formatRelativeTime(run.lastEventAt, now)}
+          </span>
+        </Tooltip>
+      )}
+      <SizeChip size={summary.size} totalUsdMicros={summary.usage.cost?.usd_micros} />
+    </div>
   );
 }
 
@@ -230,13 +189,13 @@ function humanizeFailureReason(reason: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-/** Shown only when the run failed or is archived — see `showStatusPopover`. */
 function StatusPopover({ lifecycle }: { lifecycle: RunLifecycle }) {
   const status = lifecycle.status;
   return (
     <>
-      <PopoverHeader>Run status</PopoverHeader>
+      <PopoverHeader>Status</PopoverHeader>
       <PopoverRows>
+        <PopoverRow label="Recorded as">{status.kind}</PopoverRow>
         {status.kind === "failed" && (
           <PopoverRow label="Reason">{humanizeFailureReason(status.reason)}</PopoverRow>
         )}
@@ -380,7 +339,7 @@ function PullRequestPopover({ runId }: { runId: string }) {
         <div className="break-words text-fg">{details.title}</div>
         <div className="flex items-center gap-2">
           <span
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${badge.className}`}
+            className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${badge.className}`}
           >
             {badge.label}
           </span>

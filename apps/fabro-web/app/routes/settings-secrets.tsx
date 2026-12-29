@@ -19,11 +19,11 @@ import { useToast } from "../components/toast";
 import { formatAbsoluteTs, formatRelativeTime } from "../lib/format";
 
 export function meta() {
-  return [{ title: "Secrets — Fabro" }];
+  return [{ title: "Keys and passwords — Fabro" }];
 }
 
 const DESCRIPTION =
-  "Secrets are values stored on this Fabro server and made available to workflow runs. Values are write-only — they can be replaced or deleted, but never read back through the UI.";
+  "Fabro uses these for its work. Once saved, nobody can read them here. You can replace or delete them.";
 
 export default function SettingsSecrets() {
   const query = useSecrets();
@@ -38,7 +38,7 @@ export default function SettingsSecrets() {
             className="inline-flex items-center gap-1.5 rounded-md border border-line bg-panel/80 px-2.5 py-1 text-sm font-medium text-fg-3 transition-colors hover:border-line-strong hover:bg-panel hover:text-fg"
           >
             <PlusIcon className="size-3.5" aria-hidden="true" />
-            New secret
+            Add
           </Link>
         }
       />
@@ -46,8 +46,8 @@ export default function SettingsSecrets() {
         <SecretsPanel secrets={query.data.data} />
       ) : query.error ? (
         <SettingsLoadError
-          title="Stored secrets"
-          what="secrets"
+          title="Saved keys and passwords"
+          what="keys and passwords"
           onRetry={() => void query.mutate()}
         />
       ) : (
@@ -78,7 +78,7 @@ function SecretsPanel({ secrets }: { secrets: SecretMetadata[] }) {
         message:
           cause instanceof ApiError && cause.message
             ? cause.message
-            : "Couldn't delete the secret. Please try again.",
+            : "Couldn't delete the entry. Please try again.",
       });
     } finally {
       setDeleting(false);
@@ -87,10 +87,10 @@ function SecretsPanel({ secrets }: { secrets: SecretMetadata[] }) {
 
   return (
     <>
-      <Panel title="Stored secrets">
+      <Panel title="Saved keys and passwords">
         {secrets.length === 0 ? (
           <div className="px-4 py-6 text-sm text-fg-muted">
-            No secrets stored yet.
+            Nothing saved yet.
           </div>
         ) : (
           secrets.map((secret) => (
@@ -105,7 +105,7 @@ function SecretsPanel({ secrets }: { secrets: SecretMetadata[] }) {
       </Panel>
       <ConfirmDialog
         open={pendingDeleteName !== null}
-        title="Delete secret"
+        title="Delete this entry"
         description={
           <>
             Delete{" "}
@@ -154,7 +154,7 @@ function SecretRow({
         type="button"
         onClick={onDelete}
         disabled={disabled}
-        aria-label={`Delete secret ${secret.name}`}
+        aria-label={`Delete this entry ${secret.name}`}
         className={COMPACT_SECONDARY_BUTTON_CLASS}
       >
         Delete

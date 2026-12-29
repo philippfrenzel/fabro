@@ -23,6 +23,7 @@ import {
   SECONDARY_BUTTON_CLASS,
 } from "../components/ui";
 import { useToast } from "../components/toast";
+import { PageHead } from "../components/page-head";
 
 export function meta() {
   return [{ title: "New automation — Fabro" }];
@@ -181,20 +182,11 @@ function AutomationCreateForm({
 
 function PageHeader() {
   return (
-    <div>
-      <nav className="mb-4 flex items-center gap-1 text-sm text-fg-muted">
-        <Link to="/automations" className="text-fg-3 hover:text-fg">
-          Automations
-        </Link>
-        <ChevronRightIcon className="size-3" aria-hidden="true" />
-        <span>New automation</span>
-      </nav>
-      <h1 className="text-xl font-semibold text-fg">New automation</h1>
-      <p className="mt-2 max-w-prose text-sm leading-relaxed text-fg-3">
-        Define a workflow that Fabro can run on demand, on a schedule, or via the API.
-        You can refine the graph and per-stage prompts after it's created.
-      </p>
-    </div>
+    <PageHead
+      title="New automation"
+      description="Choose what Fabro should do and when it starts. You can change all of it later."
+      back={{ to: "/automations", label: "All automations" }}
+    />
   );
 }
 

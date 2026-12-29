@@ -48,7 +48,7 @@ export function isSteerDockCollapsed(
 }
 
 export function steerStatusLabel(waitingForSteer: boolean): string {
-  return waitingForSteer ? "Interrupted — waiting for steering" : "Steering";
+  return waitingForSteer ? "Paused. Fabro waits to hear from you" : "Tell Fabro something";
 }
 
 export function SteerBar({
@@ -105,10 +105,10 @@ export function SteerBar({
 
   return (
     <RunDockShell
-      label="Steer running agent"
+      label="Message to Fabro"
       tone={waitingForSteer ? "alert" : "idle"}
       status={steerStatusLabel(waitingForSteer)}
-      peek="Send a message to the running agent"
+      peek="It reads this while it works"
       collapsed={collapsed}
       onCollapsedChange={setCollapsePreferred}
       headerActions={
@@ -124,19 +124,19 @@ export function SteerBar({
           )}
         >
           <StopIcon className="size-3" aria-hidden="true" />
-          {interrupt.isMutating ? "Interrupting…" : "Interrupt"}
+          {interrupt.isMutating ? "Pausing…" : "Pause this step"}
         </button>
       }
       actions={
         <>
           <DockComposer
             onSubmit={sendSteering}
-            placeholder="Steer the agent…"
+            placeholder="Tell Fabro something about this task"
             submitLabel="Send"
             pendingLabel="Sending…"
             submitting={steer.isMutating}
             disabled={pending}
-            ariaLabel="Steering message"
+            ariaLabel="Message to Fabro"
             maxLength={STEER_MAX_LENGTH}
             textareaRef={textareaRef}
           />
@@ -151,17 +151,17 @@ function formatSteerError(err: unknown): string {
   if (err instanceof ApiError) {
     const body = err.body as { code?: string; detail?: string } | null;
     if (body?.code === "use_answer_endpoint") {
-      return "Run is blocked on a question; answer the question first.";
+      return "Fabro is waiting for an answer. Answer its question first.";
     }
-    return body?.detail ?? err.message ?? "Steer failed.";
+    return body?.detail ?? err.message ?? "The message wasn't sent.";
   }
-  return "Steer failed; try again.";
+  return "The message wasn't sent. Try again.";
 }
 
 function formatInterruptError(err: unknown): string {
   if (err instanceof ApiError) {
     const body = err.body as { detail?: string } | null;
-    return body?.detail ?? err.message ?? "Interrupt failed.";
+    return body?.detail ?? err.message ?? "The step wasn't paused.";
   }
-  return "Interrupt failed; try again.";
+  return "The step wasn't paused. Try again.";
 }

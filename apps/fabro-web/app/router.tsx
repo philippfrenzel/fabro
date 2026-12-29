@@ -149,6 +149,7 @@ export const routes: RouteObject[] = [
           lazyRoute("settings", () => import("./routes/settings"), {
             children: [
               lazyIndexRoute(() => import("./routes/settings-index")),
+              lazyRoute("appearance", () => import("./routes/settings-appearance")),
               lazyRoute("models", () => import("./routes/settings-models")),
               lazyRoute("integrations", () => import("./routes/settings-integrations")),
               lazyRoute("sandboxes", () => import("./routes/settings-sandboxes")),

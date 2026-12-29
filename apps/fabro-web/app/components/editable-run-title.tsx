@@ -77,7 +77,7 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
       return;
     }
     if (trimmed.length === 0) {
-      push({ message: "Run title can't be blank.", tone: "error" });
+      push({ message: "Task name can't be blank.", tone: "error" });
       inputRef.current?.focus();
       return;
     }
@@ -85,12 +85,12 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
     try {
       await updateMutation.trigger({ title: trimmed });
       exitEdit();
-      push({ message: "Run title updated." });
+      push({ message: "Task renamed." });
     } catch (error) {
       dispatchEdit({ type: "allow_retry" });
       const message = error instanceof ApiError && error.message
         ? error.message
-        : "Could not update run title.";
+        : "Could not rename this task.";
       push({ message, tone: "error" });
       focusInputNextFrame(() => inputRef.current?.focus());
     }
@@ -104,7 +104,7 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
         <input
           ref={inputRef}
           name="run-title"
-          aria-label="Run title"
+          aria-label="Task name"
           type="text"
           value={draft}
           maxLength={TITLE_MAX_LENGTH}
@@ -120,7 +120,7 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
               exitEdit();
             }
           }}
-          className="-mx-2 block w-full rounded-md bg-panel-alt px-2 py-0.5 text-xl font-semibold text-fg outline-1 -outline-offset-1 outline-line-strong focus:outline-2 focus:-outline-offset-1 focus:outline-teal-500 disabled:opacity-60"
+          className="-mx-2 block w-full rounded-md bg-card px-2 py-0.5 text-2xl font-semibold text-fg outline-1 -outline-offset-1 outline-line-strong focus:outline-2 focus:-outline-offset-1 focus:outline-teal-500 disabled:opacity-60"
         />
         <p className="mt-1.5 flex items-center gap-2 text-xs text-fg-muted">
           <span>
@@ -137,19 +137,19 @@ export function EditableRunTitle({ runId, title }: { runId: string; title: strin
   }
 
   return (
-    <h1 className="text-xl font-semibold text-fg">
+    <h1 className="text-[1.6875rem]/8 font-semibold tracking-tight text-fg sm:text-[2rem]/9">
       <button
         type="button"
         onClick={enterEdit}
-        title="Edit run title"
-        className="group/title -mx-2 flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-left text-fg transition-colors hover:bg-overlay focus-visible:bg-overlay focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500"
+        title="Rename this task"
+        className="group/title -mx-2 flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-left text-fg transition-colors hover:bg-card/50 focus-visible:bg-card/50 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500"
       >
-        <span className="line-clamp-2 min-w-0 sm:line-clamp-1">
+        <span className="line-clamp-3 min-w-0 text-balance sm:line-clamp-2">
           <InlineMarkdown content={title} />
         </span>
         <PencilIcon
           aria-hidden="true"
-          className="size-3.5 shrink-0 text-fg-muted opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
+          className="size-5 shrink-0 text-fg-muted opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
         />
       </button>
     </h1>

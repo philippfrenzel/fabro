@@ -30,13 +30,13 @@ function instanceText(instance: TestRenderer.ReactTestInstance): string {
 function findEditButton(
   tree: TestRenderer.ReactTestRenderer,
 ): TestRenderer.ReactTestInstance {
-  return tree.root.findByProps({ title: "Edit run title" });
+  return tree.root.findByProps({ title: "Rename this task" });
 }
 
 function findInput(
   tree: TestRenderer.ReactTestRenderer,
 ): TestRenderer.ReactTestInstance {
-  return tree.root.findByProps({ "aria-label": "Run title" });
+  return tree.root.findByProps({ "aria-label": "Task name" });
 }
 
 describe("EditableRunTitle", () => {

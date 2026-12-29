@@ -57,7 +57,7 @@ function ResolutionBlock({
       <div className="rounded-lg bg-teal-500/5 p-4 outline-1 -outline-offset-1 outline-teal-500/20">
         <div className="mb-2 flex items-center gap-2 text-xs">
           <CheckCircleIcon className="size-3.5 text-teal-500" aria-hidden="true" />
-          <span className="font-medium uppercase tracking-wider text-teal-500">
+          <span className="font-medium text-teal-500">
             Answered
           </span>
           {resolution.actor && (
@@ -89,7 +89,7 @@ function ResolutionBlock({
       <div className="rounded-lg bg-amber/5 p-4 outline-1 -outline-offset-1 outline-amber/20">
         <div className="flex items-center gap-2 text-xs">
           <ExclamationTriangleIcon className="size-3.5 text-amber" aria-hidden="true" />
-          <span className="font-medium uppercase tracking-wider text-amber">Timed out</span>
+          <span className="font-medium text-amber">Timed out</span>
           <span className="ml-auto inline-flex items-center gap-1 font-mono tabular-nums text-fg-muted">
             <ClockIcon className="size-3" aria-hidden="true" />
             {formatDurationMs(resolution.durationMs)}
@@ -103,7 +103,7 @@ function ResolutionBlock({
     <div className="rounded-lg bg-coral/5 p-4 outline-1 -outline-offset-1 outline-coral/20">
       <div className="flex items-center gap-2 text-xs">
         <NoSymbolIcon className="size-3.5 text-coral" aria-hidden="true" />
-        <span className="font-medium uppercase tracking-wider text-coral">Interrupted</span>
+        <span className="font-medium text-coral">Interrupted</span>
         {resolution.actor && (
           <span className="text-fg-muted">
             by <span className="font-mono text-fg-3">{resolution.actor}</span>
@@ -133,7 +133,7 @@ function PendingBlock({ stageActive }: { stageActive: boolean }) {
         ) : (
           <ClockIcon className="size-3.5 text-fg-muted" aria-hidden="true" />
         )}
-        <span className="font-medium uppercase tracking-wider text-fg-muted">
+        <span className="font-medium text-fg-muted">
           {stageActive ? "Awaiting answer…" : "Unanswered"}
         </span>
       </div>
@@ -153,7 +153,7 @@ function QuestionBlock({
   return (
     <article className="space-y-3">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-overlay-strong px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-overlay-strong px-2 py-0.5 text-xs font-medium text-fg-2">
           <ChatBubbleLeftEllipsisIcon className="size-3" aria-hidden="true" />
           {questionTypeLabel(question.questionType)}
         </span>
@@ -163,7 +163,7 @@ function QuestionBlock({
           </span>
         )}
         <Tooltip label={formatAbsoluteTs(question.ts)}>
-          <span className="ml-auto font-mono text-[11px] tabular-nums text-fg-muted">
+          <span className="ml-auto font-mono text-xs tabular-nums text-fg-muted">
             {new Date(question.ts).toLocaleTimeString()}
           </span>
         </Tooltip>
@@ -190,7 +190,7 @@ function QuestionBlock({
                 key={option.key}
                 className="flex items-baseline gap-3 rounded-md bg-overlay px-3 py-1.5"
               >
-                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-overlay-strong font-mono text-[11px] text-fg-2">
+                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-overlay-strong font-mono text-xs text-fg-2">
                   {option.key}
                 </span>
                 <span className="min-w-0 text-sm text-fg-3">
@@ -201,7 +201,7 @@ function QuestionBlock({
                     </span>
                   )}
                   {option.preview && (
-                    <span className="mt-1 block whitespace-pre-wrap rounded bg-overlay-strong px-2 py-1 font-mono text-[11px]/4 text-fg-3">
+                    <span className="mt-1 block whitespace-pre-wrap rounded bg-overlay-strong px-2 py-1 font-mono text-xs/4 text-fg-3">
                       {option.preview}
                     </span>
                   )}
@@ -242,7 +242,7 @@ export function HumanQA({
           <span className="font-mono tabular-nums">{pairs.length}</span>
           {pairs.length === 1 ? "question" : "questions"}
           {pendingCount > 0 && (
-            <span className="ml-2 inline-flex items-center rounded-full bg-amber/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber">
+            <span className="ml-2 inline-flex items-center rounded-full bg-amber/15 px-1.5 py-0.5 text-xs font-medium text-amber">
               {pendingCount} pending
             </span>
           )}

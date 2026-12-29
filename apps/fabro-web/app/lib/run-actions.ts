@@ -190,43 +190,43 @@ export function isCancellationPendingState(
 
 export function cancellationSuccessMessage(run: Pick<Run, "lifecycle">): string {
   return isTerminalCancelledRun(run)
-    ? "Run cancelled."
-    : "Cancellation requested.";
+    ? "Task stopped."
+    : "Stopping the task…";
 }
 
 export function cancellationActionLabel(pending: boolean): string {
-  return pending ? "Cancelling…" : "Cancel";
+  return pending ? "Stopping…" : "Stop task";
 }
 
 export function deleteErrorMessage(error: unknown): string {
   if (isLifecycleActionError(error)) {
     if (error.status === 409) {
-      return "Active runs can't be deleted.";
+      return "A task Fabro is working on can't be deleted. Stop it first.";
     }
     const detail = error.errors[0]?.detail?.trim();
     if (detail) return detail;
   }
-  return "Couldn't delete the run right now. Try again.";
+  return "Couldn't delete the task right now. Try again.";
 }
 
 export function mapError(error: unknown, action: LifecycleAction | "retry"): string {
   if (isLifecycleActionError(error)) {
     if (error.status === 404) {
-      return "This run no longer exists.";
+      return "This task no longer exists.";
     }
     if (error.status === 409) {
       switch (action) {
         case "retry":
-          return "Only terminal, non-archived runs can be retried.";
+          return "Only a finished task can be tried again.";
         case "cancel":
-          return "This run can no longer be cancelled.";
+          return "This task can no longer be stopped.";
         case "approve":
         case "deny":
-          return "This run is no longer pending approval.";
+          return "This task no longer waits for approval.";
         case "archive":
-          return "Only terminal runs can be archived.";
+          return "Only a finished task can be archived.";
         case "unarchive":
-          return "Active runs can't be unarchived.";
+          return "This task isn't archived.";
       }
     }
 
@@ -238,17 +238,17 @@ export function mapError(error: unknown, action: LifecycleAction | "retry"): str
 
   switch (action) {
     case "retry":
-      return "Couldn't retry the run right now. Try again.";
+      return "Couldn't try the task again right now. Try again.";
     case "cancel":
-      return "Couldn't cancel the run right now. Try again.";
+      return "Couldn't stop the task right now. Try again.";
     case "approve":
-      return "Couldn't approve the run right now. Try again.";
+      return "Couldn't start the task right now. Try again.";
     case "deny":
-      return "Couldn't deny the run right now. Try again.";
+      return "Couldn't decline the task right now. Try again.";
     case "archive":
-      return "Couldn't archive the run right now. Try again.";
+      return "Couldn't archive the task right now. Try again.";
     case "unarchive":
-      return "Couldn't unarchive the run right now. Try again.";
+      return "Couldn't unarchive the task right now. Try again.";
   }
 }
 

@@ -61,6 +61,8 @@ mock.module("../lib/queries", () => ({
     data: loading ? undefined : { data: available },
     isLoading: loading,
   }),
+  useRunQuestions: () => ({ data: undefined }),
+  useWorkflowStages: () => ({ data: undefined }),
   useRunState: () => ({ data: projection }),
   useRunStream: () => ({ data: stream }),
   useRunStageContextWindow: () => ({ data: undefined }),
@@ -91,6 +93,7 @@ mock.module("../hooks/use-annotated-run-graph-svg", () => ({
 }));
 const { default: RunOverview } = await import("./run-overview");
 const { default: RunStages } = await import("./run-stages");
+const { RunGraphPanel } = await import("../components/run-graph-panel");
 let renderer: TestRenderer.ReactTestRenderer;
 let teardown: () => void;
 beforeEach(() => {
@@ -197,15 +200,15 @@ describe("stage occurrence navigation", () => {
     "an explicit unavailable ID %s never selects another stage",
     (segment) => {
       render(`/runs/run-1/stages/${segment}`);
-      expect(textContent(renderer.root)).toContain("Stage not found");
+      expect(textContent(renderer.root)).toContain("Step not found");
       expect(logRequests).toEqual([]);
     },
   );
   test("an explicit ID waits for the stage list then selects it", async () => {
     loading = true;
     const router = render(`/runs/run-1/stages/${encodeURIComponent(ids[1])}`);
-    expect(textContent(renderer.root)).toContain("Loading stages");
-    expect(textContent(renderer.root)).not.toContain("Stage not found");
+    expect(textContent(renderer.root)).toContain("Loading steps");
+    expect(textContent(renderer.root)).not.toContain("Step not found");
     loading = false;
     await act(async () => {
       await router.navigate(router.state.location.pathname, { replace: true });
@@ -321,7 +324,7 @@ describe("other stage navigation surfaces", () => {
     expectSelected(ids[1]);
   });
   test("the graph stage-click handler navigates to the offered occurrence", async () => {
-    const router = render("/runs/run-1");
+    const router = render("/runs/run-1", <RunGraphPanel runId="run-1" />);
     await act(async () => graphClick(ids[1]));
     expect(router.state.location.pathname).toBe(
       `/runs/run-1/stages/${encodeURIComponent(ids[1])}`,

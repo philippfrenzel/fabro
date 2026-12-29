@@ -1,8 +1,9 @@
-import { CheckIcon, PlusCircleIcon } from "@heroicons/react/24/outline";
+import { CheckIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
 import type { BoardColumn } from "@qltysh/fabro-api-client";
 
 import { columnStatusDisplay } from "../../data/runs";
+import { FILTER_BUTTON_CLASS, FILTER_MENU_CLASS, FILTER_OPTION_CLASS } from "./filter-button";
 import { STATUS_FILTER_OPTIONS } from "./preferences";
 
 export function StatusFilterButton({
@@ -35,18 +36,14 @@ export function StatusFilterButton({
       multiple
     >
       <ListboxButton
-        className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
-          active
-            ? "border-line-strong bg-panel text-fg-2"
-            : "border-line bg-panel/80 text-fg-muted hover:text-fg-3"
-        }`}
+        className={`${FILTER_BUTTON_CLASS} ${active ? "outline-teal-500 text-fg" : "outline-line-strong text-fg-2"}`}
       >
-        <PlusCircleIcon className="size-4" aria-hidden="true" />
         <span>{buttonLabel}</span>
+        <ChevronDownIcon className="size-4" aria-hidden="true" />
       </ListboxButton>
       <ListboxOptions
         anchor="bottom start"
-        className="z-20 mt-1 min-w-[12rem] rounded-md border border-line bg-panel py-1 text-xs shadow-lg focus:outline-none"
+        className={FILTER_MENU_CLASS}
       >
         {STATUS_FILTER_OPTIONS.map((status) => {
           const display = columnStatusDisplay[status];
@@ -55,7 +52,7 @@ export function StatusFilterButton({
               key={status}
               value={status}
               className={({ focus }) =>
-                `flex cursor-pointer items-center justify-between gap-3 px-3 py-1.5 text-fg-2 ${focus ? "bg-overlay" : ""}`
+                `${FILTER_OPTION_CLASS} text-fg-2 ${focus ? "bg-overlay" : ""}`
               }
             >
               {({ selected }) => (

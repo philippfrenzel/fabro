@@ -71,7 +71,7 @@ export function BulkActionToolbar({
     if (pending) return;
     if (eligible.length === 0) {
       push({
-        message: `No selected ${plural(count, "run", "runs")} can be ${label.toLowerCase()}d.`,
+        message: `No selected ${plural(count, "task", "tasks")} can be ${label.toLowerCase()}d.`,
         tone:    "error",
       });
       return;
@@ -101,7 +101,7 @@ export function BulkActionToolbar({
     if (pending) return;
     if (deletable.length === 0) {
       push({
-        message: `No selected ${plural(count, "run", "runs")} can be deleted.`,
+        message: `No selected ${plural(count, "task", "tasks")} can be deleted.`,
         tone:    "error",
       });
       return;
@@ -122,9 +122,9 @@ export function BulkActionToolbar({
         aria-label="Bulk actions"
         className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4"
       >
-        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line-strong bg-panel py-2 pl-4 pr-2 text-sm text-fg-2 shadow-lg shadow-black/40">
+        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line-strong bg-panel py-2 pl-4 pr-2 text-sm text-fg-2 shadow-lg shadow-shade/40">
           <span className="font-medium">
-            {count} {plural(count, "run", "runs")} selected
+            {count} {plural(count, "task", "tasks")} selected
           </span>
           <span className="h-5 w-px bg-line" aria-hidden="true" />
           <BulkActionButton
@@ -152,7 +152,7 @@ export function BulkActionToolbar({
             </MenuButton>
             <MenuItems
               anchor={{ to: "top end", gap: 4 }}
-              className="z-30 min-w-44 origin-bottom-right rounded-md border border-line-strong bg-panel py-1 text-sm shadow-lg shadow-black/40 focus:outline-none"
+              className="z-30 min-w-44 origin-bottom-right rounded-md border border-line-strong bg-panel py-1 text-sm shadow-lg shadow-shade/40 focus:outline-none"
             >
               <MenuItem>
                 <button
@@ -190,14 +190,14 @@ export function BulkActionToolbar({
       </section>
       <ConfirmDialog
         open={deleteDialogOpen}
-        title={`Delete ${deletableCount} ${plural(deletableCount, "run", "runs")}?`}
+        title={`Delete ${deletableCount} ${plural(deletableCount, "task", "tasks")}?`}
         description={
           <>
-            This permanently removes {deletableCount} archived {plural(deletableCount, "run", "runs")}{" "}
+            This permanently removes {deletableCount} archived {plural(deletableCount, "task", "tasks")}{" "}
             and their durable state. This action cannot be undone.
           </>
         }
-        confirmLabel={`Delete ${plural(deletableCount, "run", "runs")}`}
+        confirmLabel={`Delete ${plural(deletableCount, "task", "tasks")}`}
         pendingLabel="Deleting…"
         pending={pending}
         onConfirm={() => void onConfirmDelete()}

@@ -141,7 +141,7 @@ export default function SettingsLiveEvents() {
             <div className="px-2 py-12">
               <EmptyState
                 title="Waiting for events"
-                description="This page only shows events that arrive after it's opened. Trigger or wait for activity on any run, and events will stream in here."
+                description="This page only shows events that arrive after it's opened. Trigger or wait for activity on any task, and events will stream in here."
               />
             </div>
           ) : filtered.length === 0 ? (
@@ -205,7 +205,7 @@ function LiveEventRow({
       }`}
     >
       <span
-        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${debugCategoryTone(category)}`}
+        className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs font-medium ${debugCategoryTone(category)}`}
       >
         {debugCategoryLabel(category)}
       </span>

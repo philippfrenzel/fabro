@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { graphTheme } from "../lib/graph-theme";
+import { graphStateColors, type GraphStateColors } from "../lib/graph-theme";
 import {
   ACTIVE_STAGE_STATES,
   SUCCEEDED_STAGE_STATES,
@@ -13,6 +13,20 @@ const HOVER_OPEN_DELAY_MS = 200;
 export interface RunGraphNodeHover {
   stage: Stage;
   rect: DOMRect;
+}
+
+const NODE_SHAPES = "ellipse, polygon, path";
+
+/** Paints one drawn node, its outline and its label in the colours of a state. */
+function paintNode(group: Element, colors: GraphStateColors): void {
+  for (const shape of group.querySelectorAll(NODE_SHAPES)) {
+    shape.setAttribute("fill", colors.fill);
+    shape.setAttribute("stroke", colors.line);
+  }
+  for (const text of group.querySelectorAll("text")) {
+    // A style, because `.graph-svg text` in app.css beats a `fill` attribute.
+    text.setAttribute("style", `fill: ${colors.text}`);
+  }
 }
 
 /**
@@ -45,11 +59,13 @@ export function useAnnotatedRunGraphSvg({
     const svg = inner.querySelector("svg");
     if (!svg) return;
     svgRef.current = svg;
+    // Graphviz output follows the device's colour scheme; here the app's
+    // theme decides, and it can differ.
+    for (const style of svg.querySelectorAll("style")) style.remove();
 
     const stageById = new Map<string, Stage>();
     for (const stage of stages) stageById.set(stage.id, stage);
 
-    const gt = graphTheme;
     const aggregated = aggregateGraphNodeStatus(stages);
     const runningDotIds = new Set<string>();
     const failedDotIds = new Set<string>();
@@ -106,69 +122,22 @@ export function useAnnotatedRunGraphSvg({
       }
 
       if (nodeId === "exit" && terminalOutcome) {
-        const isSuccess = terminalOutcome === "succeeded";
-        const fill = isSuccess ? gt.completedFill : gt.failedFill;
-        const border = isSuccess ? gt.completedBorder : gt.failedBorder;
-        const text = isSuccess ? gt.completedText : gt.failedText;
-        for (const shape of group.querySelectorAll("ellipse, polygon, path")) {
-          shape.setAttribute("fill", fill);
-          shape.setAttribute("stroke", border);
-        }
-        for (const t of group.querySelectorAll("text")) {
-          t.setAttribute("fill", text);
-        }
+        paintNode(group, graphStateColors[terminalOutcome === "succeeded" ? "done" : "failed"]);
       } else if (runningDotIds.has(nodeId)) {
-        for (const shape of group.querySelectorAll("ellipse, polygon, path")) {
-          shape.setAttribute("fill", gt.runningFill);
-          shape.setAttribute("stroke", gt.runningBorder);
+        paintNode(group, graphStateColors.running);
+        for (const shape of group.querySelectorAll(NODE_SHAPES)) {
           shape.setAttribute("stroke-width", "2");
-
-          const animFill = document.createElementNS(ns, "animate");
-          animFill.setAttribute("attributeName", "fill");
-          animFill.setAttribute(
-            "values",
-            `${gt.runningFill};${gt.runningPulseFill};${gt.runningFill}`,
-          );
-          animFill.setAttribute("dur", "1.5s");
-          animFill.setAttribute("repeatCount", "indefinite");
-          shape.appendChild(animFill);
-
-          const animStroke = document.createElementNS(ns, "animate");
-          animStroke.setAttribute("attributeName", "stroke");
-          animStroke.setAttribute(
-            "values",
-            `${gt.runningBorder};${gt.runningPulseStroke};${gt.runningBorder}`,
-          );
-          animStroke.setAttribute("dur", "1.5s");
-          animStroke.setAttribute("repeatCount", "indefinite");
-          shape.appendChild(animStroke);
-
-          const animWidth = document.createElementNS(ns, "animate");
-          animWidth.setAttribute("attributeName", "stroke-width");
-          animWidth.setAttribute("values", "2;3.5;2");
-          animWidth.setAttribute("dur", "1.5s");
-          animWidth.setAttribute("repeatCount", "indefinite");
-          shape.appendChild(animWidth);
-        }
-        for (const text of group.querySelectorAll("text")) {
-          text.setAttribute("fill", gt.runningText);
+          const pulse = document.createElementNS(ns, "animate");
+          pulse.setAttribute("attributeName", "stroke-width");
+          pulse.setAttribute("values", "2;4.5;2");
+          pulse.setAttribute("dur", "1.5s");
+          pulse.setAttribute("repeatCount", "indefinite");
+          shape.appendChild(pulse);
         }
       } else if (failedDotIds.has(nodeId)) {
-        for (const shape of group.querySelectorAll("ellipse, polygon, path")) {
-          shape.setAttribute("fill", gt.failedFill);
-          shape.setAttribute("stroke", gt.failedBorder);
-        }
-        for (const text of group.querySelectorAll("text")) {
-          text.setAttribute("fill", gt.failedText);
-        }
+        paintNode(group, graphStateColors.failed);
       } else if (completedDotIds.has(nodeId)) {
-        for (const shape of group.querySelectorAll("ellipse, polygon, path")) {
-          shape.setAttribute("fill", gt.completedFill);
-          shape.setAttribute("stroke", gt.completedBorder);
-        }
-        for (const text of group.querySelectorAll("text")) {
-          text.setAttribute("fill", gt.completedText);
-        }
+        paintNode(group, graphStateColors.done);
       }
     }
 

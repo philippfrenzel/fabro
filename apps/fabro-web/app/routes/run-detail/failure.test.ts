@@ -47,7 +47,7 @@ describe("buildRunFailureView", () => {
       provider: "anthropic",
       message: CREDIT,
     });
-    expect(failure?.nextStep).toBe("Add credit or raise the spend limit with Anthropic, then choose Retry from Actions.");
+    expect(failure?.nextStep).toBe("Add credit or raise the spend limit with Anthropic, then choose Try again under More.");
   });
 
   test("reads a spent quota as billing, though the provider answered 429", () => {
@@ -86,7 +86,7 @@ describe("buildRunFailureView", () => {
     const failure = (message: string) => view(failedRun({ message }));
     expect(failure("model request failed (configuration): provider anthropic is disabled in the catalog")).toMatchObject({
       headline: "Fabro couldn't send the request to Anthropic",
-      nextStep: "Check Anthropic and the step's model under Settings → Models, then choose Retry from Actions.",
+      nextStep: "Check Anthropic and the step's model under Settings → Models, then choose Try again under More.",
     });
     expect(failure("model request failed (model_selection): provider anthropic has no default model")?.headline)
       .toBe("Fabro couldn't send the request to Anthropic");
@@ -132,7 +132,7 @@ describe("buildRunFailureView", () => {
       }),
     );
     expect(failure?.stage).toBeNull();
-    expect(failure?.headline).toBe("The steps finished, but publishing the result failed");
+    expect(failure?.headline).toBe("The work is finished, but handing it over failed");
   });
 
   test("labels a looped step with its visit, as the Stages sidebar does", () => {
@@ -156,12 +156,12 @@ describe("buildRunFailureView", () => {
 
   test("shows nothing for a cancelled run, and says what happened for other endings", () => {
     expect(view(failedRun({ message: "Run cancelled before worker launch completed" }, { reason: "cancelled" }))).toBeNull();
-    expect(view(failedRun({ message: "denied at review" }, { reason: "approval_denied" }))?.headline).toBe("Approval was denied");
-    expect(view(failedRun({ message: "budget of $5 reached" }, { reason: "budget_exhausted" }))?.headline).toBe("The run used up its budget");
-    expect(view(failedRun({ message: "sandbox image not found" }, { reason: "sandbox_init_failed" }))?.headline).toBe("The run couldn't start");
+    expect(view(failedRun({ message: "denied at review" }, { reason: "approval_denied" }))?.headline).toBe("The start wasn't approved");
+    expect(view(failedRun({ message: "budget of $5 reached" }, { reason: "budget_exhausted" }))?.headline).toBe("The task used up its budget");
+    expect(view(failedRun({ message: "sandbox image not found" }, { reason: "sandbox_init_failed" }))?.headline).toBe("The task couldn't start");
     expect(view(failedRun({ message: "sandbox connection reset" }, { reason: "transient_infra" }))).toMatchObject({
       headline: "The step hit a temporary infrastructure error",
-      nextStep: "Choose Retry from Actions in a few minutes.",
+      nextStep: "Choose Try again under More in a few minutes.",
     });
   });
 
@@ -176,7 +176,7 @@ describe("buildRunFailureView", () => {
       headline: "Worker exited unexpectedly",
       message: "worker exited unexpectedly",
     });
-    expect(buildRunFailureView(dead)?.headline).toBe("The run's worker stopped before the run finished");
+    expect(buildRunFailureView(dead)?.headline).toBe("Fabro stopped before the task was finished");
   });
 
   test("shows the end of a command's output, from whichever stream has it", () => {

@@ -108,7 +108,7 @@ function TokenBreakdown({ usage }: { usage: Usage }) {
         {buckets.map((bucket) => (
           <Fragment key={bucket.label}>
             <dt className="text-fg-3">{bucket.label}</dt>
-            <dd className="text-fg text-right font-mono tabular-nums">
+            <dd className="text-fg text-right tabular-nums">
               {formatTokens(bucket.value)}
             </dd>
           </Fragment>
@@ -156,7 +156,7 @@ function CostCell({ usage }: { usage: Usage | null | undefined }) {
     <>
       {formatted}
       {tag ? (
-        <span className="text-fg-muted ml-1.5 font-sans text-[10px] uppercase tracking-wide">
+        <span className="text-fg-muted ml-1.5 font-sans text-xs">
           {tag}
         </span>
       ) : null}
@@ -222,11 +222,11 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
     return (
       <div className="py-12">
         <EmptyState
-          title={rows.length ? "No model usage" : "No stages yet"}
+          title={rows.length ? "No AI usage" : "No steps yet"}
           description={
             rows.length
-              ? "This run didn't call any AI models."
-              : "Stages will appear as soon as the run starts executing."
+              ? "This task didn't use any AI models."
+              : "Steps appear as soon as Fabro begins."
           }
         />
       </div>
@@ -237,17 +237,17 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
     <div className="mx-auto max-w-5xl space-y-6">
       <div
         role="region"
-        aria-label="Usage by stage"
+        aria-label="Costs by step"
         tabIndex={0}
         className="overflow-x-auto rounded-md border border-line"
       >
         <table className="w-full text-sm whitespace-nowrap">
           <thead>
             <tr className="border-b border-line bg-panel/60 text-left text-xs font-medium text-fg-3">
-              <th className="px-4 py-2.5 font-medium">Stage</th>
+              <th className="px-4 py-2.5 font-medium">Step</th>
               <th className="px-4 py-2.5 font-medium">Model</th>
               <th className="px-4 py-2.5 font-medium text-right">Tokens</th>
-              <th className="px-4 py-2.5 font-medium text-right">Run time</th>
+              <th className="px-4 py-2.5 font-medium text-right">Time</th>
               <th className="px-4 py-2.5 font-medium text-right">Cost</th>
             </tr>
           </thead>
@@ -255,16 +255,16 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
             {visibleRows.map((row) => (
               <tr key={row.stage} className="border-b border-line last:border-b-0">
                 <td className="px-4 py-3 text-fg-2">{row.stage}</td>
-                <td className="px-4 py-3 font-mono text-xs text-fg-3">
+                <td className="px-4 py-3 text-xs text-fg-3">
                   {row.model ?? EMPTY_VALUE}
                 </td>
-                <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-fg-3">
+                <td className="px-4 py-3 text-right text-sm tabular-nums text-fg-3">
                   <TokensCell usage={row.tokens} />
                 </td>
-                <td className="px-4 py-3 text-right font-mono text-xs text-fg-3">
+                <td className="px-4 py-3 text-right text-xs text-fg-3">
                   {formatDurationMs(row.wallTimeMs)}
                 </td>
-                <td className="px-4 py-3 text-right font-mono text-xs text-fg-3">
+                <td className="px-4 py-3 text-right text-xs text-fg-3">
                   <CostCell usage={row.usage} />
                 </td>
               </tr>
@@ -274,7 +274,7 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
             <tr className="border-t border-line-strong bg-overlay">
               <td className="px-4 py-3 font-medium text-fg">Total</td>
               <td className="px-4 py-3 text-xs text-fg-muted">All models</td>
-              <td className="px-4 py-3 text-right font-mono text-xs tabular-nums font-medium text-fg">
+              <td className="px-4 py-3 text-right text-sm tabular-nums font-medium text-fg">
                 <TokensCell usage={totalTokenUsage} />
               </td>
               <td className="px-4 py-3 text-right font-mono text-xs font-medium text-fg">
@@ -301,7 +301,7 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
               <thead>
                 <tr className="border-b border-line bg-panel/60 text-left text-xs font-medium text-fg-3">
                   <th className="px-4 py-2.5 font-medium">Model</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Stages</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Steps</th>
                   <th className="px-4 py-2.5 font-medium text-right">Tokens</th>
                   <th className="px-4 py-2.5 font-medium text-right">Cost</th>
                 </tr>
@@ -309,14 +309,14 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
               <tbody>
                 {modelBreakdown.map((row) => (
                   <tr key={row.model} className="border-b border-line last:border-b-0">
-                    <td className="px-4 py-3 font-mono text-xs text-fg-2">{row.model}</td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-fg-3">
+                    <td className="px-4 py-3 text-xs text-fg-2">{row.model}</td>
+                    <td className="px-4 py-3 text-right text-sm tabular-nums text-fg-3">
                       {row.stages}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-fg-3">
+                    <td className="px-4 py-3 text-right text-sm tabular-nums text-fg-3">
                       <TokensCell usage={row.usage} />
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs text-fg-3">
+                    <td className="px-4 py-3 text-right text-xs text-fg-3">
                       <CostCell usage={row.usage} />
                     </td>
                   </tr>
@@ -325,10 +325,10 @@ export default function RunUsageRoute({ params }: { params: { id: string } }) {
               <tfoot>
                 <tr className="border-t border-line-strong bg-overlay">
                   <td className="px-4 py-3 font-medium text-fg">Total</td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums font-medium text-fg">
+                  <td className="px-4 py-3 text-right text-sm tabular-nums font-medium text-fg">
                     {modelStageCount}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums font-medium text-fg">
+                  <td className="px-4 py-3 text-right text-sm tabular-nums font-medium text-fg">
                     <TokensCell usage={totalUsage} />
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-xs font-medium text-fg">

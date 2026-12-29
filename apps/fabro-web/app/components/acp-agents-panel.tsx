@@ -20,7 +20,7 @@ import { SECONDARY_BUTTON_CLASS } from "./ui";
 const PANEL_TITLE = "Subscription CLI agents (ACP)";
 
 const CODE_CLASS =
-  "rounded-sm bg-overlay-strong px-1.5 py-0.5 font-mono text-[11px] text-fg-2 break-words select-all";
+  "rounded-sm bg-overlay-strong px-1.5 py-0.5 font-mono text-xs text-fg-2 break-words select-all";
 
 /**
  * Fetch and render the panel. Demo mode shows an explanation instead of

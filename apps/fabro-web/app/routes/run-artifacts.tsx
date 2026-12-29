@@ -58,7 +58,7 @@ function RunArtifactsBody({
   if (error) {
     return (
       <ErrorState
-        title="Couldn't load artifacts"
+        title="Couldn't load the saved files"
         description={errorMessage(error)}
         onRetry={() => {
           if (artifactsQuery.error) void artifactsQuery.mutate();
@@ -68,7 +68,7 @@ function RunArtifactsBody({
     );
   }
   if (artifactsQuery.data === undefined || stagesQuery.data === undefined) {
-    return <LoadingState label="Loading artifacts…" />;
+    return <LoadingState label="Loading saved files…" />;
   }
   return (
     <ArtifactFiles
@@ -94,8 +94,8 @@ function ArtifactFiles({
     return (
       <EmptyState
         icon={PaperClipIcon}
-        title="No artifacts captured"
-        description="No files were captured. Check the run’s Events for capture notices."
+        title="No saved files"
+        description="This task saved no files. Its events say more."
       />
     );
   }
@@ -138,7 +138,7 @@ function ArtifactList({ runId, files }: { runId: string; files: readonly Artifac
           </span>
           <a
             href={runArtifactsDownloadUrl(runId)}
-            aria-label={`Download all ${files.length} ${plural(files.length, "artifact", "artifacts")} as a ZIP file`}
+            aria-label={`Download all ${files.length} ${plural(files.length, "saved file", "saved files")} as a ZIP file`}
             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-overlay px-2.5 py-1 text-xs font-medium text-fg-2 outline-1 -outline-offset-1 outline-line-strong hover:bg-overlay-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 sm:min-h-8"
           >
             <ArrowDownTrayIcon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -184,13 +184,13 @@ function ArtifactFileRow({ runId, file }: { runId: string; file: ArtifactFile })
                 <span className="text-fg-muted">{file.dir}</span>
                 <span className="text-fg-2">{file.name}</span>
               </span>
-              <span className="mt-0.5 block truncate text-[11px] text-fg-3 md:hidden">
+              <span className="mt-0.5 block truncate text-xs text-fg-3 md:hidden">
                 <VersionLabel version={latest} />
               </span>
             </span>
 
             {hasEarlier && (
-              <span className="hidden shrink-0 rounded-full bg-overlay-strong px-2 py-0.5 text-[11px] text-fg-3 lg:inline">
+              <span className="hidden shrink-0 rounded-full bg-overlay-strong px-2 py-0.5 text-xs text-fg-3 lg:inline">
                 {file.versions.length}{" "}
                 {plural(file.versions.length, "version", "versions")}
               </span>
@@ -208,7 +208,7 @@ function ArtifactFileRow({ runId, file }: { runId: string; file: ArtifactFile })
           {hasEarlier && (
             <DisclosurePanel
               as="ul"
-              className="border-t border-line bg-black/15 py-1"
+              className="border-t border-line bg-overlay py-1"
             >
               <EarlierVersions runId={runId} file={file} />
             </DisclosurePanel>
@@ -259,12 +259,12 @@ function attemptLabel(version: ArtifactVersion): string | null {
 
 function SizeDelta({ delta }: { delta: number | null }) {
   if (delta === null) {
-    return <span className="shrink-0 text-[11px] text-fg-muted tabular-nums">first</span>;
+    return <span className="shrink-0 text-xs text-fg-muted tabular-nums">first</span>;
   }
   const tone = delta < 0 ? "text-amber" : "text-mint";
   const sign = delta < 0 ? "−" : "+";
   return (
-    <span className={`shrink-0 text-[11px] ${tone} tabular-nums`}>
+    <span className={`shrink-0 text-xs ${tone} tabular-nums`}>
       {sign}
       {formatBytes(Math.abs(delta))}
     </span>

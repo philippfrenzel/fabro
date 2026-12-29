@@ -120,7 +120,7 @@ export default function RunChildren() {
     return (
       <>
         {searchHydration}
-        <LoadingState label="Loading child runs…" />
+        <LoadingState label="Loading subtasks…" />
       </>
     );
   }
@@ -132,7 +132,7 @@ export default function RunChildren() {
       <>
         {searchHydration}
         <ErrorState
-          title="Couldn't load child runs"
+          title="Couldn't load the subtasks"
           description={`Server returned ${apiError.status}.`}
           onRetry={handleRefresh}
         />
@@ -152,8 +152,8 @@ export default function RunChildren() {
             <input
               type="text"
               name="search"
-              aria-label="Search child runs"
-              placeholder="Search child runs…"
+              aria-label="Find a subtask"
+              placeholder="Find a subtask"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="w-full rounded-md border border-line bg-panel/80 py-2 pl-9 pr-3 text-sm text-fg-2 placeholder-fg-muted outline-none transition-colors focus:border-teal-500 focus:ring-0"
@@ -162,7 +162,7 @@ export default function RunChildren() {
 
           <div className="ml-auto flex items-center gap-3 max-sm:w-full max-sm:justify-between">
             {updatedAt != null ? (
-              <span className="font-mono text-xs text-fg-muted">
+              <span className="text-xs text-fg-muted">
                 Updated{" "}
                 {formatRelativeTime(new Date(updatedAt).toISOString(), now)}
               </span>
@@ -173,8 +173,8 @@ export default function RunChildren() {
               disabled={childRunsQuery.isValidating}
               aria-label={
                 childRunsQuery.isValidating
-                  ? "Refreshing child runs"
-                  : "Refresh child runs"
+                  ? "Refreshing subtasks"
+                  : "Refresh subtasks"
               }
               title="Refresh"
               className="inline-flex size-9 items-center justify-center rounded-md border border-line bg-panel/80 text-fg-3 transition-colors hover:bg-panel hover:text-fg disabled:cursor-default disabled:opacity-60 disabled:hover:bg-panel/80 disabled:hover:text-fg-3"
@@ -195,8 +195,8 @@ export default function RunChildren() {
           isLoading={childRunsQuery.data == null && childRunsQuery.isLoading}
           emptyState={
             <EmptyState
-              title="No child runs"
-              description="When you launch another run with this run as its parent, it will appear here."
+              title="No subtasks"
+              description="When this task starts further tasks, they appear here."
               action={
                 <a
                   href="https://docs.fabro.sh/execution/child-runs"
@@ -204,7 +204,7 @@ export default function RunChildren() {
                   rel="noopener noreferrer"
                   className={SECONDARY_BUTTON_CLASS}
                 >
-                  Learn about child runs
+                  Learn about subtasks
                 </a>
               }
             />

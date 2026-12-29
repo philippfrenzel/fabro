@@ -77,10 +77,10 @@ export function buildRunFailureView(
 
 /** A run whose worker went away before the run concluded. */
 function deadRunView(state: FailureState, lifecycleError: string | null): RunFailureView {
-  const message = lifecycleError?.trim() || "The run ended without recording a reason.";
+  const message = lifecycleError?.trim() || "The task ended without recording a reason.";
   return {
     stage: stageLabel(stoppedAt(state.stages)),
-    headline: lifecycleError?.trim() ? firstSentence(message) : "The run's worker stopped before the run finished",
+    headline: lifecycleError?.trim() ? firstSentence(message) : "Fabro stopped before the task was finished",
     nextStep: `Open the failed step's logs for details. To run it again, ${RETRY}.`,
     message,
     provider: null,
@@ -90,22 +90,22 @@ function deadRunView(state: FailureState, lifecycleError: string | null): RunFai
 
 type Advice = Pick<RunFailureView, "headline" | "nextStep">;
 
-const RETRY = "choose Retry from Actions";
+const RETRY = "choose Try again under More";
 
 function reasonAdvice(reason: FailureReason, category: FailureCategory): Advice | null {
   if (reason === FailureReason.APPROVAL_DENIED) {
-    return { headline: "Approval was denied", nextStep: `The run stops where it was denied. To run it again, ${RETRY}.` };
+    return { headline: "The start wasn't approved", nextStep: `The task wasn't started. To run it again, ${RETRY}.` };
   }
   if (reason === FailureReason.BUDGET_EXHAUSTED || category === FailureCategory.BUDGET_EXHAUSTED) {
-    return { headline: "The run used up its budget", nextStep: `Raise the run's budget, then ${RETRY}.` };
+    return { headline: "The task used up its budget", nextStep: `Raise its budget, then ${RETRY}.` };
   }
   if (reason === FailureReason.TERMINATED) {
-    return { headline: "The run was terminated", nextStep: `To run it again, ${RETRY}.` };
+    return { headline: "The task was ended early", nextStep: `To run it again, ${RETRY}.` };
   }
   if (reason === FailureReason.PUBLISH_FAILED) {
     return {
-      headline: "The steps finished, but publishing the result failed",
-      nextStep: "The work is on the run branch. The message under Details says why publishing failed.",
+      headline: "The work is finished, but handing it over failed",
+      nextStep: "The changes are safe on the task's own branch. The message under Details says what went wrong.",
     };
   }
   if (
@@ -113,7 +113,7 @@ function reasonAdvice(reason: FailureReason, category: FailureCategory): Advice 
     reason === FailureReason.BOOTSTRAP_FAILED ||
     reason === FailureReason.SANDBOX_INIT_FAILED
   ) {
-    return { headline: "The run couldn't start", nextStep: "The message under Details says why." };
+    return { headline: "The task couldn't start", nextStep: "The message under Details says why." };
   }
   return null;
 }
@@ -155,7 +155,7 @@ function requestAdvice({ kind, status, code }: ModelRequest, message: string, wh
   if (kind === "network") {
     return {
       headline: `The request never reached ${who}`,
-      nextStep: "Check that the Fabro server can reach the provider, then choose Retry from Actions.",
+      nextStep: "Check that the Fabro server can reach the provider, then choose Try again under More.",
     };
   }
   if (kind === "middleware" || kind === "resource_limit") {
@@ -172,7 +172,7 @@ function requestAdvice({ kind, status, code }: ModelRequest, message: string, wh
     };
   }
   if (kind === "authentication" || status === 401) {
-    return { headline: `${who} rejected the API key`, nextStep: `Check the key under Settings → Secrets, then ${RETRY}.` };
+    return { headline: `${who} rejected the API key`, nextStep: `Check the key under Settings → Keys and passwords, then ${RETRY}.` };
   }
   if (kind === "access_denied" || status === 403) {
     return {
@@ -181,13 +181,13 @@ function requestAdvice({ kind, status, code }: ModelRequest, message: string, wh
     };
   }
   if (kind === "rate_limit" || status === 429) {
-    return { headline: `${who} rate-limited the request`, nextStep: "This is usually temporary. Choose Retry from Actions in a few minutes." };
+    return { headline: `${who} rate-limited the request`, nextStep: "This is usually temporary. Choose Try again under More in a few minutes." };
   }
   if (kind === "timeout" || /timed out/i.test(message)) {
-    return { headline: `The request to ${who} timed out`, nextStep: "This is usually temporary. Choose Retry from Actions in a few minutes." };
+    return { headline: `The request to ${who} timed out`, nextStep: "This is usually temporary. Choose Try again under More in a few minutes." };
   }
   if ((status !== null && status >= 500) || /overloaded/i.test(message)) {
-    return { headline: `${who} was unavailable`, nextStep: "This is usually temporary. Choose Retry from Actions in a few minutes." };
+    return { headline: `${who} was unavailable`, nextStep: "This is usually temporary. Choose Try again under More in a few minutes." };
   }
   const what = [status, code?.replace(/_/g, " ")].filter(Boolean).join(" ");
   return {
@@ -212,7 +212,7 @@ function stepAdvice(
     };
   }
   if (reason === FailureReason.TRANSIENT_INFRA || category === FailureCategory.TRANSIENT_INFRA) {
-    return { headline: "The step hit a temporary infrastructure error", nextStep: "Choose Retry from Actions in a few minutes." };
+    return { headline: "The step hit a temporary infrastructure error", nextStep: "Choose Try again under More in a few minutes." };
   }
   return { headline: firstSentence(message), nextStep: "Open the failed step's logs for details." };
 }

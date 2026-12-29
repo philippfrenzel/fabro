@@ -5,9 +5,9 @@ export type SettingsView = "settings" | "json";
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-md border border-line bg-panel/40">
-      <header className="border-b border-line bg-overlay px-4 py-2.5">
-        <h2 className="text-xs font-medium uppercase tracking-wider text-fg-muted">
+    <section className="overflow-hidden rounded-xl border border-line bg-panel/40">
+      <header className="border-b border-line px-4 py-3">
+        <h2 className="text-base/6 font-semibold text-fg">
           {title}
         </h2>
       </header>
@@ -18,7 +18,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 
 export function PanelSkeleton() {
   return (
-    <div className="overflow-hidden rounded-md border border-line bg-panel/40">
+    <div className="overflow-hidden rounded-xl border border-line bg-panel/40">
       <div className="h-10 border-b border-line bg-overlay" />
       <div className="space-y-4 px-4 py-6">
         <div className="h-3 w-40 rounded bg-overlay-strong" />
@@ -41,9 +41,9 @@ export function Row({
   return (
     <div className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:gap-y-1 px-4 py-3.5">
       <div className="min-w-0">
-        <div className="text-sm text-fg-2">{title}</div>
+        <div className="text-sm font-medium text-fg">{title}</div>
         {help ? (
-          <div className="mt-0.5 text-xs/5 text-fg-3 text-pretty">{help}</div>
+          <div className="mt-0.5 text-sm/5 text-fg-3 text-pretty">{help}</div>
         ) : null}
       </div>
       <div className="min-w-0 self-center text-sm text-fg">{children}</div>
@@ -151,7 +151,7 @@ export function Muted({ children }: { children: ReactNode }) {
 
 export function Badge({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-sm bg-overlay-strong px-1.5 py-0.5 font-mono text-[11px] text-fg-2">
+    <span className="inline-flex items-center rounded-sm bg-overlay-strong px-1.5 py-0.5 font-mono text-xs text-fg-2">
       {children}
     </span>
   );
@@ -164,7 +164,7 @@ export function NumberValue({ value }: { value: number }) {
 export function Dot({ on }: { on: boolean }) {
   return (
     <span
-      className={`size-1.5 rounded-full ${on ? "bg-emerald-400" : "bg-fg-muted"}`}
+      className={`size-1.5 rounded-full ${on ? "bg-mint" : "bg-fg-muted"}`}
       aria-hidden="true"
     />
   );

@@ -1,0 +1,238 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { stagePath } from "../lib/stage-routes";
+import { ApiError } from "../lib/api-client";
+import { useRun, useRunGraph, useRunGraphSource, useRunStages } from "../lib/queries";
+import { FloatingTooltip } from "./floating-tooltip";
+import { StagePopover } from "./stage-popover";
+import { clampZoom, wheelZoomFactor, zoomAtPoint } from "../lib/graph-viewport";
+import { useElementEvent } from "../hooks/effects";
+import { useRememberedGraphView } from "../hooks/use-remembered-graph-view";
+import { GraphToolbar, type OverviewMode } from "./graph-toolbar";
+import { MetroMap, MetroTrainCaption } from "./metro-map";
+import { findTrain, layoutMetro, parseGraphvizSvg } from "../lib/metro-map";
+import { EmptyState, ErrorState } from "./state";
+import {
+  loadOverviewMode,
+  parseSourceDirection,
+  saveOverviewMode,
+  type Direction,
+} from "../lib/overview-mode";
+import {
+  mapRunStagesToSidebarStages,
+} from "../lib/stage-sidebar";
+import {
+  useAnnotatedRunGraphSvg,
+  type RunGraphNodeHover,
+} from "../hooks/use-annotated-run-graph-svg";
+
+// Non-passive so the wheel handler can call preventDefault on the browser's own ⌘-zoom.
+// Kept at module scope for a stable identity, since the effect resubscribes when its
+// options object changes.
+const WHEEL_LISTENER_OPTS: AddEventListenerOptions = { passive: false };
+
+/** The workflow a task runs through, drawn as a graph or as a metro map, with each step's state. */
+export function RunGraphPanel({ runId: id }: { runId: string }) {
+  const [direction, setDirection] = useState<Direction | undefined>(undefined);
+  const sourceQuery = useRunGraphSource(id, direction === undefined);
+  const activeDirection = direction ?? parseSourceDirection(sourceQuery.data ?? undefined) ?? "TB";
+  const stagesQuery = useRunStages(id);
+  const graphQuery = useRunGraph(id, direction);
+  const runQuery = useRun(id);
+  const stages = useMemo(
+    () => mapRunStagesToSidebarStages(stagesQuery.data),
+    [stagesQuery.data],
+  );
+  const graphSvg = graphQuery.data;
+  const graphErrorDescription =
+    graphQuery.error instanceof ApiError
+      ? graphQuery.error.message
+      : graphQuery.error
+        ? "The request for the drawing failed."
+        : undefined;
+  const apiStatus = runQuery.data?.lifecycle.status;
+  const terminalOutcome: "succeeded" | "failed" | "dead" | null =
+    apiStatus?.kind === "succeeded" ||
+    apiStatus?.kind === "failed" ||
+    apiStatus?.kind === "dead"
+      ? apiStatus.kind
+      : null;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const navigate = useNavigate();
+  const [viewTB, setViewTB] = useRememberedGraphView(`${id}-TB`);
+  const [viewLR, setViewLR] = useRememberedGraphView(`${id}-LR`);
+  const [viewMetro, setViewMetro] = useRememberedGraphView(`${id}-metro`);
+  const [mode, setModeState] = useState<OverviewMode>(loadOverviewMode);
+  const setMode = useCallback((next: OverviewMode) => {
+    setModeState(next);
+    saveOverviewMode(next);
+  }, []);
+  const isMetro = mode === "metro";
+  // The metro map is always drawn left to right, so it zooms within the LR limits.
+  const zoomDirection = isMetro ? "LR" : activeDirection;
+  const view = isMetro ? viewMetro : activeDirection === "LR" ? viewLR : viewTB;
+  const setView = isMetro ? setViewMetro : activeDirection === "LR" ? setViewLR : setViewTB;
+  const metroSvgRef = useRef<SVGSVGElement | null>(null);
+  const metroGraph = useMemo(() => (graphSvg ? parseGraphvizSvg(graphSvg) : null), [graphSvg]);
+  const metroLayout = useMemo(
+    () => (metroGraph ? layoutMetro(metroGraph, activeDirection) : null),
+    [metroGraph, activeDirection],
+  );
+  const train = useMemo(
+    () => (metroGraph && !terminalOutcome ? findTrain(metroGraph.edges, stages) : null),
+    [metroGraph, stages, terminalOutcome],
+  );
+  const dragState = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number } | null>(null);
+  const [hoveredNode, setHoveredNode] = useState<RunGraphNodeHover | null>(null);
+
+  const openStage = useCallback(
+    (stageId: string) => {
+      navigate(stagePath(id, stageId));
+    },
+    [id, navigate],
+  );
+  useAnnotatedRunGraphSvg({
+    graphSvg,
+    innerRef,
+    onHoverChange: setHoveredNode,
+    onStageClick:  openStage,
+    stages,
+    svgRef,
+    terminalOutcome,
+  });
+
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    if (e.target instanceof Element && e.target.closest("button, .node, .metro-station")) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragState.current = { startX: e.clientX, startY: e.clientY, startPanX: view.pan.x, startPanY: view.pan.y };
+  }, [view.pan]);
+
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    const drag = dragState.current;
+    if (!drag) return;
+    setView((v) => ({
+      ...v,
+      pan: {
+        x: drag.startPanX + e.clientX - drag.startX,
+        y: drag.startPanY + e.clientY - drag.startY,
+      },
+    }));
+  }, [setView]);
+
+  const onPointerUp = useCallback(() => {
+    dragState.current = null;
+  }, []);
+
+  // Two-finger scroll pans; ⌘/Ctrl + scroll (and trackpad pinch, which arrives as
+  // ctrl+wheel) zooms anchored at the cursor. Native listener so preventDefault sticks.
+  const onWheel = useCallback((e: WheelEvent) => {
+    const el = containerRef.current;
+    if (!el) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const r = el.getBoundingClientRect();
+      const cursor = { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) };
+      setView((v) => zoomAtPoint(v, wheelZoomFactor(e.deltaY), cursor, zoomDirection));
+    } else {
+      setView((v) => ({ ...v, pan: { x: v.pan.x - e.deltaX, y: v.pan.y - e.deltaY } }));
+    }
+  }, [zoomDirection, setView]);
+  // The container only exists once the graph has loaded, so gate the listener on
+  // graphSvg. The effect then re-runs and binds once the container is on the page.
+  useElementEvent(containerRef, "wheel", onWheel, WHEEL_LISTENER_OPTS, Boolean(graphSvg));
+
+  const fitToWindow = useCallback(() => {
+    const svg = isMetro ? metroSvgRef.current : svgRef.current;
+    const container = containerRef.current;
+    if (!svg || !container) return;
+
+    const svgW = svg.viewBox.baseVal.width || svg.getBoundingClientRect().width;
+    const svgH = svg.viewBox.baseVal.height || svg.getBoundingClientRect().height;
+    const padPx = 48;
+    const containerW = container.clientWidth - padPx;
+    const containerH = container.clientHeight - padPx;
+
+    const fitPct = Math.min(containerW / svgW, containerH / svgH) * 100;
+    setView({ zoom: clampZoom(fitPct, zoomDirection), pan: { x: 0, y: 0 } });
+  }, [isMetro, zoomDirection, setView]);
+
+  return (
+    <>
+        {graphSvg === undefined && graphQuery.isLoading ? (
+          <div className="h-120" />
+        ) : graphSvg ? (
+          <div className="graph-svg relative flex h-120 max-h-[70dvh] flex-col overflow-hidden rounded-xl border border-line bg-panel-alt">
+            {isMetro && metroLayout && <MetroTrainCaption train={train} layout={metroLayout} />}
+            <GraphToolbar
+              mode={mode}
+              onModeChange={setMode}
+              direction={activeDirection}
+              setDirection={setDirection}
+              fitToWindow={fitToWindow}
+              zoom={view.zoom}
+              onZoomBy={(factor) => setView((v) => zoomAtPoint(v, factor, undefined, zoomDirection))}
+            />
+
+            <div
+              ref={containerRef}
+              className="min-h-0 flex-1 touch-none overflow-hidden overscroll-contain p-6"
+              style={{ cursor: dragState.current ? "grabbing" : "grab" }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
+            >
+              {/* The Graphviz graph stays mounted while the metro map shows, so its annotations survive a switch back. */}
+              <div
+                ref={innerRef}
+                className={`${isMetro ? "hidden" : "flex"} h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block`}
+                style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom / 100})`, transformOrigin: "center center" }}
+              />
+              {isMetro && metroLayout && (
+                <div
+                  className="flex h-full items-center justify-center [&_svg]:mx-auto [&_svg]:block"
+                  style={{ transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom / 100})`, transformOrigin: "center center" }}
+                >
+                  <MetroMap
+                    layout={metroLayout}
+                    stages={stages}
+                    train={train}
+                    terminalOutcome={terminalOutcome}
+                    onStageClick={openStage}
+                    onHoverChange={setHoveredNode}
+                    svgRef={metroSvgRef}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        ) : graphQuery.error ? (
+          <ErrorState
+            title="Couldn't draw the workflow"
+            description={graphErrorDescription}
+            onRetry={() => void graphQuery.mutate()}
+          />
+        ) : (
+          <EmptyState
+            title="No drawing yet"
+            description="The workflow is drawn once the task has started."
+          />
+        )}
+      {hoveredNode && (
+        <FloatingTooltip
+          rect={hoveredNode.rect}
+          placement="top"
+          className="max-w-[18rem] rounded-lg bg-panel p-3 text-xs text-fg-2 shadow-xl outline-1 -outline-offset-1 outline-line-strong"
+        >
+          <StagePopover
+            runId={id}
+            stage={hoveredNode.stage}
+            duration={hoveredNode.stage.duration}
+          />
+        </FloatingTooltip>
+      )}
+    </>
+  );
+}

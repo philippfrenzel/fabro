@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { CostInsightGroup, CostInsights } from "@qltysh/fabro-api-client";
 
-import { costShare, forecastFor, groupByWorkflow, poolGroups } from "./cost-insights";
+import {
+  costShare,
+  forecastFor,
+  groupByWorkflow,
+  poolGroups,
+  spendingByWorkflow,
+  spendingSentence,
+} from "./cost-insights";
 
 const TOKENS = { input: 100, output: 10, reasoning: 0, cache_read: 0, cache_write: 0 };
 
@@ -91,5 +98,31 @@ describe("costShare", () => {
     expect(costShare(250, 1_000)).toBe(0.25);
     expect(costShare(undefined, 1_000)).toBeNull();
     expect(costShare(250, 0)).toBeNull();
+  });
+});
+
+describe("spendingByWorkflow", () => {
+  const cost = (count: number, mean: number) => ({ count, mean, median: mean, p80: mean });
+  const workflows = groupByWorkflow({
+    runs_considered: 5,
+    groups:          [
+      group("S", cost(2, 1_000_000), "small"),
+      group("S", cost(1, 3_000_000), "large"),
+      group("L", cost(1, 5_000_000), "large"),
+      group("M", null, "free"),
+    ],
+  });
+
+  test("adds sizes up, largest first, without workflows that cost nothing", () => {
+    expect(spendingByWorkflow(workflows).map(({ key, usdMicros, tasks }) => [key, usdMicros, tasks])).toEqual([
+      ["large", 8_000_000, 2],
+      ["small", 2_000_000, 2],
+    ]);
+  });
+
+  test("names the workflow that took more than half", () => {
+    const spending = spendingByWorkflow(workflows);
+    expect(spendingSentence(spending)).toBe("For 4 finished tasks. More than half of it went into “large”.");
+    expect(spendingSentence(spending.slice(1))).toBe("For 2 finished tasks.");
   });
 });

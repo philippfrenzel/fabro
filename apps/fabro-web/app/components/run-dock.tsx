@@ -39,10 +39,10 @@ export const DOCK_HEADER_BUTTON =
   "touch-target inline-flex shrink-0 items-center gap-1.5 rounded-md bg-overlay px-2 py-1 text-xs font-medium text-fg-2 outline-1 -outline-offset-1 outline-line-strong transition-colors hover:bg-overlay-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-overlay disabled:hover:text-fg-2";
 
 export const DOCK_CHOICE_BUTTON =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-overlay px-3.5 py-2 text-left text-sm font-medium text-fg-2 outline-1 -outline-offset-1 outline-line-strong transition-colors hover:bg-overlay-strong hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 min-h-11 rounded-lg bg-card px-4 py-2 text-left text-sm font-medium text-fg outline-1 -outline-offset-1 outline-line-strong transition-colors hover:outline-teal-500 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-60";
 
 export const DOCK_CHOICE_BUTTON_SELECTED =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-500/15 px-3.5 py-2 text-left text-sm font-medium text-fg outline-1 -outline-offset-1 outline-teal-500/60 transition-colors hover:bg-teal-500/20 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500";
+  "inline-flex items-center justify-center gap-1.5 min-h-11 rounded-lg bg-tint-sky px-4 py-2 text-left text-sm font-medium text-tint-sky-ink outline-1 -outline-offset-1 outline-teal-500/60 transition-colors hover:bg-teal-500/20 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-teal-500";
 
 /**
  * How the dock signals its state.
@@ -302,15 +302,15 @@ export function DockComposer({
         aria-hidden="true"
         className="pointer-events-none hidden shrink-0 items-center gap-1 pb-2.5 text-xs whitespace-nowrap text-fg-muted opacity-0 transition-opacity group-focus-within:opacity-100 md:flex"
       >
-        <kbd className="rounded bg-overlay px-1 font-mono text-[0.6875rem]">
+        <kbd className="rounded bg-overlay px-1 font-mono text-xs">
           Enter
         </kbd>
         send
-        <kbd className="rounded bg-overlay px-1 font-mono text-[0.6875rem]">
+        <kbd className="rounded bg-overlay px-1 font-mono text-xs">
           Shift
         </kbd>
         +
-        <kbd className="rounded bg-overlay px-1 font-mono text-[0.6875rem]">
+        <kbd className="rounded bg-overlay px-1 font-mono text-xs">
           Enter
         </kbd>
         newline
