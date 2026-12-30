@@ -16470,10 +16470,25 @@ components:
 
     ServerSchedulerSettings:
       type: object
-      required: [max_concurrent_runs]
+      required: [max_concurrent_runs, max_cpu_percent, max_memory_percent, max_disk_percent]
       properties:
         max_concurrent_runs:
           type: integer
+        max_cpu_percent:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 100
+          description: No run starts while average CPU usage is at or above this percentage. Null when no limit is set.
+        max_memory_percent:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 100
+          description: No run starts while memory usage is at or above this percentage. Null when no limit is set.
+        max_disk_percent:
+          type: ["integer", "null"]
+          minimum: 1
+          maximum: 100
+          description: No run starts while the storage filesystem is filled to or above this percentage. Null when no limit is set.
 
     ServerLoggingSettings:
       type: object
@@ -17280,6 +17295,32 @@ components:
         sandbox_provider:
           type: string
           description: Effective sandbox provider for launched runs.
+        resource_holds:
+          type: array
+          description: Resource limits that currently keep new runs from starting. Empty when runs may start.
+          items:
+            $ref: "#/components/schemas/SystemResourceHold"
+
+    SystemResourceHold:
+      description: A `server.scheduler` resource limit that is reached, so no new run starts.
+      type: object
+      required: [resource, used_percent, limit_percent]
+      properties:
+        resource:
+          $ref: "#/components/schemas/SystemResourceKind"
+        used_percent:
+          type: number
+          format: double
+          description: Measured usage. For CPU this is the average over the last seconds.
+        limit_percent:
+          type: integer
+          format: int64
+          description: Configured limit.
+
+    SystemResourceKind:
+      description: Server resource that can be limited.
+      type: string
+      enum: [cpu, memory, disk]
 
     SystemRunCounts:
       description: Counts of known runs in the active server process.
@@ -17474,7 +17515,7 @@ components:
         used_bytes:
           type: ["integer", "null"]
           format: int64
-          description: Used memory for the reported scope.
+          description: Used memory for the reported scope. Reclaimable file cache is not counted.
         available_bytes:
           type: ["integer", "null"]
           format: int64
@@ -17708,6 +17749,10 @@ components:
           type: integer
           format: int64
           description: Number of runs deleted when dry-run is false.
+        failed_count:
+          type: integer
+          format: int64
+          description: Number of matching runs that could not be deleted. They stay and can be pruned again.
         freed_bytes:
           type: integer
           format: int64

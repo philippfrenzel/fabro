@@ -42,6 +42,10 @@ export interface PruneRunsResponse {
      */
     'deleted_count'?: number;
     /**
+     * Number of matching runs that could not be deleted. They stay and can be pruned again.
+     */
+    'failed_count'?: number;
+    /**
      * Estimated freed bytes when deletion occurs.
      */
     'freed_bytes'?: number;

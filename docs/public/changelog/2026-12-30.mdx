@@ -1,0 +1,33 @@
+---
+title: "Resource limits and clean-up for the server"
+date: "2026-12-30"
+---
+
+## New runs wait while the server is short of resources
+
+The scheduler could only limit how many runs execute at once, not what they cost the machine. You can now also set limits for CPU, memory, and disk. While one is reached, new runs wait in the queue and start in order once usage drops. Runs that already execute continue.
+
+```toml title="settings.toml"
+[server.scheduler]
+max_cpu_percent = 85
+max_memory_percent = 80
+max_disk_percent = 90
+```
+
+No limit is set by default. Settings → Monitoring shows usage beside each limit, and the board says when and why new tasks wait. See [Server configuration](/administration/server-configuration#server-scheduler-section).
+
+## Remove old tasks in the web UI
+
+Settings → Monitoring now has a **Clean up** panel. Choose an age, check how many finished tasks can go and how much space they take, then remove them with their history, saved files, logs, and workspaces. Until now this needed `fabro system prune`.
+
+## More
+
+<Accordion title="API">
+- `GET /api/v1/system/info` returns `resource_holds`, the limits that keep new runs from starting
+- `POST /api/v1/system/prune/runs` returns `failed_count`
+</Accordion>
+
+<Accordion title="Fixes">
+- Pruning no longer stops at the first run that cannot be deleted
+- Memory usage is measured for the whole host when Fabro runs in a container without a memory limit, and no longer counts reclaimable file cache in one with a limit
+</Accordion>

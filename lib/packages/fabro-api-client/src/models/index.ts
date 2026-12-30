@@ -541,6 +541,8 @@ export * from './system-memory-resource-scope';
 export * from './system-memory-resources';
 export * from './system-repair-run-issue';
 export * from './system-repair-runs-response';
+export * from './system-resource-hold';
+export * from './system-resource-kind';
 export * from './system-resources-response';
 export * from './system-run-counts';
 export * from './timeline-entry-response';

@@ -121,7 +121,7 @@ The server returns immediately with a run ID. After a start request, a backgroun
 1. **Submit** — `POST /api/v1/runs` creates the run with status `submitted`.
 2. **Start request** — `POST /api/v1/runs/{id}/start` makes normal runs `runnable`; parent-generated [child runs](/execution/child-runs) may become `pending` with `approval_required`.
 3. **Approve if needed** — Approving a pending child run makes it `runnable`; denying it fails with `approval_denied`.
-4. **Schedule** — The scheduler picks up `runnable` runs up to `max_concurrent_runs`.
+4. **Schedule** — The scheduler picks up `runnable` runs up to `max_concurrent_runs`, as long as no [resource limit](/administration/server-configuration#server-scheduler-section) is reached.
 5. **Execute** — The engine walks the graph, streaming events to all subscribers.
 6. **Complete** — The run transitions to `succeeded`, `failed`, or `dead`.
 
@@ -132,7 +132,7 @@ The web UI connects to the API server and provides:
 - **Tasks** — What waits for your answer, what is up next, in progress, needs a look, or is done, as a board or a list
 - **Task page** — The steps of a task and what came out of them, with logs, events, and costs one click away
 - **Changes** — Browse changed files with a searchable tree, per-file status, aggregate diff stats, and split or stacked diffs
-- **Settings** — Choose the look of the web UI, and inspect server configuration, enabled integrations, storage, auth, and capacity settings
+- **Settings** — Choose the look of the web UI, inspect server configuration, enabled integrations, storage, auth, and capacity settings, and under Monitoring watch CPU, memory, and disk and remove old tasks
 - **Start new run** — Submit workflows from the browser
 - **Human-in-the-loop** — Answer agent questions through the web interface
 - **Automations** — Start recurring work on a schedule

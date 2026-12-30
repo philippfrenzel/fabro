@@ -21,7 +21,8 @@ use crate::user::default_storage_dir;
 use crate::{
     IntegrationWebhooksLayer, ObjectStoreLocalLayer, ObjectStoreS3Layer, ServerApiLayer,
     ServerArtifactsLayer, ServerAuthLayer, ServerIntegrationsLayer, ServerLayer, ServerListenLayer,
-    ServerSandboxLayer, ServerSandboxProviderLayer, ServerStorageLayer, ServerWebLayer,
+    ServerSandboxLayer, ServerSandboxProviderLayer, ServerSchedulerLayer, ServerStorageLayer,
+    ServerWebLayer,
 };
 
 pub fn resolve_server(layer: &ServerLayer, errors: &mut Vec<ResolveError>) -> ServerNamespace {
@@ -43,13 +44,7 @@ pub fn resolve_server(layer: &ServerLayer, errors: &mut Vec<ResolveError>) -> Se
         sandbox: resolve_sandbox(layer.sandbox.as_ref(), errors),
         storage: storage.clone(),
         artifacts: resolve_artifacts(layer.artifacts.as_ref(), &storage.root, errors),
-        scheduler: ServerSchedulerSettings {
-            max_concurrent_runs: layer
-                .scheduler
-                .as_ref()
-                .and_then(|scheduler| scheduler.max_concurrent_runs)
-                .expect("defaults.toml should provide server.scheduler.max_concurrent_runs"),
-        },
+        scheduler: resolve_scheduler(layer.scheduler.as_ref(), errors),
         logging: ServerLoggingSettings {
             level:       layer
                 .logging
@@ -63,6 +58,40 @@ pub fn resolve_server(layer: &ServerLayer, errors: &mut Vec<ResolveError>) -> Se
                 .unwrap_or_default(),
         },
         integrations,
+    }
+}
+
+/// Resolves `[server.scheduler]`: the run slots and the optional resource
+/// limits, which stay off until they are configured.
+fn resolve_scheduler(
+    layer: Option<&ServerSchedulerLayer>,
+    errors: &mut Vec<ResolveError>,
+) -> ServerSchedulerSettings {
+    let mut limit = |field: &str, value: Option<u8>| {
+        if value.is_some_and(|percent| !(1..=100).contains(&percent)) {
+            errors.push(ResolveError::Invalid {
+                path:   format!("server.scheduler.{field}"),
+                reason: "must be a percentage from 1 to 100".to_string(),
+            });
+        }
+        value
+    };
+    ServerSchedulerSettings {
+        max_concurrent_runs: layer
+            .and_then(|scheduler| scheduler.max_concurrent_runs)
+            .expect("defaults.toml should provide server.scheduler.max_concurrent_runs"),
+        max_cpu_percent:     limit(
+            "max_cpu_percent",
+            layer.and_then(|scheduler| scheduler.max_cpu_percent),
+        ),
+        max_memory_percent:  limit(
+            "max_memory_percent",
+            layer.and_then(|scheduler| scheduler.max_memory_percent),
+        ),
+        max_disk_percent:    limit(
+            "max_disk_percent",
+            layer.and_then(|scheduler| scheduler.max_disk_percent),
+        ),
     }
 }
 

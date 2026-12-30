@@ -571,6 +571,8 @@ models/system-memory-resource-scope.ts
 models/system-memory-resources.ts
 models/system-repair-run-issue.ts
 models/system-repair-runs-response.ts
+models/system-resource-hold.ts
+models/system-resource-kind.ts
 models/system-resources-response.ts
 models/system-run-counts.ts
 models/timeline-entry-response.ts

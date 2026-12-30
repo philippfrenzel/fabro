@@ -204,6 +204,12 @@ pub struct ObjectStoreS3Layer {
 pub struct ServerSchedulerLayer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_concurrent_runs: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_cpu_percent:     Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_memory_percent:  Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_disk_percent:    Option<u8>,
 }
 
 /// `[server.logging]` — process-owned logging configuration for the server.

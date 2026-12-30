@@ -16,4 +16,16 @@
 
 export interface ServerSchedulerSettings {
     'max_concurrent_runs': number;
+    /**
+     * No run starts while average CPU usage is at or above this percentage. Null when no limit is set.
+     */
+    'max_cpu_percent': number | null;
+    /**
+     * No run starts while memory usage is at or above this percentage. Null when no limit is set.
+     */
+    'max_memory_percent': number | null;
+    /**
+     * No run starts while the storage filesystem is filled to or above this percentage. Null when no limit is set.
+     */
+    'max_disk_percent': number | null;
 }

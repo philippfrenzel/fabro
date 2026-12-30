@@ -5,6 +5,7 @@ import { Navigate } from "react-router";
 import { BoardView } from "../components/board/board-view";
 import { WaitingList } from "../components/board/waiting-list";
 import { PageHead } from "../components/page-head";
+import { ResourceHoldNotice } from "../components/resource-hold-notice";
 import { createdCutoffMsFor } from "../components/runs-list/preferences";
 import { RunsListView } from "../components/runs-list/runs-list-view";
 import { RunsLandingEmpty } from "../components/runs-landing";
@@ -99,7 +100,7 @@ export default function Runs() {
     </button>
   );
   const authConfig = useAuthConfig();
-  const systemInfo = useSystemInfo();
+  const systemInfo = useSystemInfo(15_000);
   const isLandingReady =
     boardRuns.data !== undefined &&
     authConfig.data !== undefined &&
@@ -167,6 +168,11 @@ export default function Runs() {
             onHiddenColumnsChange={setHiddenColumns}
           />
         </div>
+        {systemInfo.data?.resource_holds?.length ? (
+          <div className="mt-5">
+            <ResourceHoldNotice holds={systemInfo.data.resource_holds} />
+          </div>
+        ) : null}
         {loadedBoard && totalCount > 0 && (visibleCount > 0 || board.waiting.length === 0) && (
           <WaitingList runs={visible.waiting} />
         )}
