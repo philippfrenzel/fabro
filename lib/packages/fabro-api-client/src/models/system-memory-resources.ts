@@ -35,7 +35,7 @@ export interface SystemMemoryResources {
      */
     'total_bytes': number | null;
     /**
-     * Used memory for the reported scope.
+     * Used memory for the reported scope. Reclaimable file cache is not counted.
      */
     'used_bytes': number | null;
     /**

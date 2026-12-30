@@ -67,6 +67,9 @@ fn resolves_server_defaults_from_empty_settings() {
     assert!(settings.web.enabled);
     assert_eq!(settings.web.url, "http://localhost:3000");
     assert_eq!(settings.scheduler.max_concurrent_runs, 5);
+    assert_eq!(settings.scheduler.max_cpu_percent, None);
+    assert_eq!(settings.scheduler.max_memory_percent, None);
+    assert_eq!(settings.scheduler.max_disk_percent, None);
     assert_eq!(settings.logging.destination, LogDestination::File);
 
     match settings.listen {
@@ -702,4 +705,47 @@ methods = ["dev-token", "github"]
     assert!(!dev_token_auth_enabled(&github_only));
     assert!(dev_token_auth_enabled(&both));
     assert!(!dev_token_auth_enabled(&SettingsLayer::default()));
+}
+
+#[test]
+fn scheduler_resource_limits_are_read_from_settings() {
+    let settings = resolve_server(&parse(
+        r"
+_version = 1
+
+[server.scheduler]
+max_cpu_percent = 85
+max_disk_percent = 100
+",
+    ));
+
+    assert_eq!(settings.scheduler.max_concurrent_runs, 5);
+    assert_eq!(settings.scheduler.max_cpu_percent, Some(85));
+    assert_eq!(settings.scheduler.max_memory_percent, None);
+    assert_eq!(settings.scheduler.max_disk_percent, Some(100));
+}
+
+#[test]
+fn scheduler_resource_limits_reject_values_that_are_no_percentage() {
+    let file = parse(
+        r"
+_version = 1
+
+[server.scheduler]
+max_cpu_percent = 0
+max_memory_percent = 101
+",
+    );
+
+    let error = ServerSettingsBuilder::from_layer(&file).expect_err("limits should be rejected");
+
+    let rendered = render_resolve_error_lines(error);
+    assert!(
+        rendered.contains("server.scheduler.max_cpu_percent"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("server.scheduler.max_memory_percent"),
+        "{rendered}"
+    );
 }

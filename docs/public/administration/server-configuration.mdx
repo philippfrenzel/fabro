@@ -78,6 +78,9 @@ region = "us-east-1"
 
 [server.scheduler]
 max_concurrent_runs = 8
+max_cpu_percent = 85
+max_memory_percent = 80
+max_disk_percent = 90
 
 [server.logging]
 level = "info"
@@ -147,6 +150,25 @@ When `enabled = false`, the server still exposes the machine API and `/health`, 
 `server.web.url` is not a secondary web host. Fabro supports a single public origin for API and web traffic. In local development that can be plain HTTP such as `http://localhost:3000` or `http://127.0.0.1:3000`. In production, operators are responsible for terminating HTTPS upstream.
 
 When the external origin is assigned at deployment time, set `FABRO_WEB_URL` in the server process environment. It overrides `server.web.url` for the canonical browser/API origin and is the recommended control for Tailscale Services deployments.
+
+### `[server.scheduler]` section
+
+Limits how much work the server takes on.
+
+| Key | Description | Default |
+|---|---|---|
+| `max_concurrent_runs` | Runs that execute at the same time. Changes need a server restart. | `5` |
+| `max_cpu_percent` | No new run starts while CPU usage, averaged over about 15 seconds, is at or above this percentage | no limit |
+| `max_memory_percent` | No new run starts while memory usage is at or above this percentage | no limit |
+| `max_disk_percent` | No new run starts while the filesystem that holds `server.storage.root` is filled to or above this percentage | no limit |
+
+The percentages are whole numbers from 1 to 100. The server applies changes to them without a restart.
+
+While a limit is reached, new runs stay `runnable` and start in order once usage drops. Settings → Monitoring and the board in the web UI say which limit holds them back. As soon as one of the percentages is set, the server also starts at most one run every 15 seconds, so that the load of each run shows before the next one starts.
+
+The limits only decide whether a new run may start. Runs that already execute continue, and can still push usage above the limit. To cap the server and its local runs for good, limit the process from outside, for example under systemd with `systemctl set-property <your-fabro-unit> CPUQuota=300% MemoryHigh=12G`. Docker sandboxes run beside the server, so set `cpu` and `memory` under `[environments.<id>.resources]` for them instead.
+
+If Fabro runs in a container with a memory limit of its own, memory usage is measured against that limit. Otherwise it is measured for the whole host.
 
 ### `[server.auth]` section
 

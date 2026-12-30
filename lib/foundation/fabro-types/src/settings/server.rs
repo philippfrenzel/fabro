@@ -266,6 +266,16 @@ impl Default for ObjectStoreSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerSchedulerSettings {
     pub max_concurrent_runs: usize,
+    /// No run starts while average CPU usage is at or above this percentage.
+    #[serde(default)]
+    pub max_cpu_percent:     Option<u8>,
+    /// No run starts while memory usage is at or above this percentage.
+    #[serde(default)]
+    pub max_memory_percent:  Option<u8>,
+    /// No run starts while the storage filesystem is filled to or above this
+    /// percentage.
+    #[serde(default)]
+    pub max_disk_percent:    Option<u8>,
 }
 
 #[derive(

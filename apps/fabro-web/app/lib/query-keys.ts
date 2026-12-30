@@ -34,6 +34,8 @@ export const queryKeys = {
     info: () => ["system", "info"] as const,
     integrations: () => ["system", "integrations"] as const,
     resources: () => ["system", "resources"] as const,
+    prunePreview: () => ["system", "prune", "preview"] as const,
+    prune: () => ["system", "prune"] as const,
     attachUrl: () => "/api/v1/attach",
   },
   runs: {

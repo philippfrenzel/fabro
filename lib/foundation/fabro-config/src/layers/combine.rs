@@ -60,6 +60,7 @@ impl_combine_or_option!(
     u16,
     u32,
     u64,
+    u8,
     usize,
     i32,
     i64,

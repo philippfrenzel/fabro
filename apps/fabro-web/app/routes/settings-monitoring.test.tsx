@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type {
+  PruneRunsRequest,
   ServerSettings,
   SystemCpuResources,
   SystemDiskResources,
@@ -19,6 +20,26 @@ mock.module("../lib/queries", () => ({
   useServerSettings: () => ({ data: serverSettings }),
   useSystemInfo: () => ({ data: systemInfo }),
   useSystemResources: () => ({ data: systemResources }),
+}));
+
+const pruneRuns = mock(async (request: PruneRunsRequest) => ({
+  data: request.dry_run
+    ? { dry_run: true, total_count: 3, total_size_bytes: 2 * 1024 * 1024 * 1024, runs: [] }
+    : { dry_run: false, deleted_count: 2, failed_count: 1, freed_bytes: 1024 * 1024 * 1024 },
+}));
+
+mock.module("../lib/api-client", () => ({
+  apiData:   async (call: () => Promise<{ data: unknown }>) => (await call()).data,
+  systemApi: { pruneRuns },
+}));
+
+// The dialog renders into a portal, which the test renderer has no document for.
+mock.module("../components/ui", () => ({
+  ConfirmDialog: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
+    open ? <button type="button" onClick={onConfirm}>Confirm removal</button> : null,
+  ErrorMessage:           ({ message }: { message: string }) => <p>{message}</p>,
+  INPUT_CLASS:            "",
+  SECONDARY_BUTTON_CLASS: "",
 }));
 
 const { default: SettingsMonitoring } = await import("./settings-monitoring");
@@ -95,10 +116,10 @@ function sampleResources(overrides: ResourceOverrides = {}): SystemResourcesResp
   };
 }
 
-function sampleServerSettings(maxConcurrentRuns = 8): ServerSettings {
+function sampleServerSettings(maxConcurrentRuns = 8, limits = {}): ServerSettings {
   return {
     server: {
-      scheduler: { max_concurrent_runs: maxConcurrentRuns },
+      scheduler: { max_concurrent_runs: maxConcurrentRuns, ...limits },
     },
   } as unknown as ServerSettings;
 }
@@ -198,5 +219,50 @@ describe("SettingsMonitoring route", () => {
     expect(textContent(renderer.toJSON())).toContain(
       "Memory is scoped to the current container.",
     );
+  });
+
+  test("shows the limits and why new tasks wait", () => {
+    systemResources = sampleResources();
+    serverSettings = sampleServerSettings(8, { max_memory_percent: 35 });
+    systemInfo = {
+      resource_holds: [{ resource: "memory", used_percent: 37.5, limit_percent: 35 }],
+    };
+
+    const text = textContent(renderSettingsMonitoring().toJSON());
+
+    expect(text).toContain("New tasks wait from 35%");
+    expect(text).toContain("Memory is at 38%, the limit is 35%.");
+  });
+
+  test("says nothing about waiting while no limit is reached", () => {
+    systemResources = sampleResources();
+    systemInfo = { resource_holds: [] };
+
+    const text = textContent(renderSettingsMonitoring().toJSON());
+
+    expect(text).not.toContain("New tasks wait until");
+  });
+
+  test("removes old tasks only after a check and a confirmation", async () => {
+    systemResources = sampleResources();
+    const renderer = renderSettingsMonitoring();
+    const click = async (label: string) => {
+      const button = renderer.root
+        .findAllByType("button")
+        .find((node) => node.children.join("").startsWith(label));
+      await act(async () => button!.props.onClick());
+    };
+
+    await click("Check what can go");
+    expect(textContent(renderer.toJSON())).toContain("3 tasks can go, which frees about 2 GiB.");
+    await click("Remove 3 tasks");
+    expect(pruneRuns.mock.calls.map(([request]) => request.dry_run)).toEqual([true]);
+
+    await click("Confirm removal");
+
+    expect(pruneRuns.mock.calls.at(-1)?.[0]).toEqual({ dry_run: false, older_than: "30d" });
+    const text = textContent(renderer.toJSON());
+    expect(text).toContain("Removed 2 tasks, about 1 GiB freed.");
+    expect(text).toContain("1 task couldn’t be removed");
   });
 });

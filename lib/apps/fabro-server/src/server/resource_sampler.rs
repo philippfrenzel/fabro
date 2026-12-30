@@ -39,21 +39,21 @@ struct FabroStorageUsage {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CgroupMemory {
-    total_bytes:     u64,
-    available_bytes: u64,
+    total_bytes: u64,
+    used_bytes:  u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct MemorySelection {
-    scope:            SystemMemoryResourceScope,
-    total_bytes:      u64,
-    used_bytes:       u64,
-    available_bytes:  u64,
-    host_total_bytes: u64,
+pub(super) struct MemorySelection {
+    scope:                  SystemMemoryResourceScope,
+    pub(super) total_bytes: u64,
+    pub(super) used_bytes:  u64,
+    available_bytes:        u64,
+    host_total_bytes:       u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct DiskCandidate {
+pub(super) struct DiskCandidate {
     mount_point:     PathBuf,
     filesystem:      String,
     total_bytes:     u64,
@@ -109,18 +109,15 @@ impl ResourceSampler {
             }
         };
 
-        let cgroup = state.system.cgroup_limits().map(|limits| CgroupMemory {
-            total_bytes:     limits.total_memory,
-            available_bytes: limits.free_memory,
-        });
-        let memory = memory_response(select_memory(
-            state.system.total_memory(),
-            state.system.used_memory(),
-            state.system.available_memory(),
-            cgroup,
-        ));
+        let memory = memory_response(measure_memory(&state.system));
 
         (cpu, memory)
+    }
+
+    /// Drops the cached storage usage, so the next sample shows what a prune
+    /// freed.
+    pub(in crate::server) async fn forget_storage_usage(&self) {
+        *self.fabro_storage_usage.lock().await = None;
     }
 
     async fn sample_fabro_storage_usage(
@@ -212,15 +209,44 @@ fn memory_response(selection: Option<MemorySelection>) -> SystemMemoryResources 
     }
 }
 
+/// Reads the memory the server can use. The caller refreshes `system` first.
+pub(super) fn measure_memory(system: &System) -> Option<MemorySelection> {
+    // `free_memory` counts the page cache as used, which would report a busy
+    // container as full; `rss` is the part the kernel cannot reclaim.
+    let cgroup = system.cgroup_limits().map(|limits| CgroupMemory {
+        total_bytes: limits.total_memory,
+        used_bytes:  limits.rss,
+    });
+    select_memory(
+        system.total_memory(),
+        system.used_memory(),
+        system.available_memory(),
+        cgroup,
+    )
+}
+
+/// Used percentage of the filesystem that holds `storage_path`.
+pub(super) fn storage_disk_percent(storage_path: &Path) -> Option<f64> {
+    let candidates = refreshed_disk_candidates();
+    let disk = select_storage_disk(storage_path, &candidates)?;
+    let used_bytes = disk.total_bytes.saturating_sub(disk.available_bytes);
+    percent(used_bytes, disk.total_bytes)
+}
+
+/// Picks the memory scope: a cgroup only when it has a limit of its own.
+/// Without one, sysinfo reports the host total beside the usage of this
+/// container alone, which hides every sibling run container.
 fn select_memory(
     host_total_bytes: u64,
     host_used_bytes: u64,
     host_available_bytes: u64,
     cgroup: Option<CgroupMemory>,
 ) -> Option<MemorySelection> {
-    if let Some(cgroup) = cgroup.filter(|cgroup| cgroup.total_bytes > 0) {
-        let available_bytes = cgroup.available_bytes.min(cgroup.total_bytes);
-        let used_bytes = cgroup.total_bytes.saturating_sub(available_bytes);
+    if let Some(cgroup) = cgroup.filter(|cgroup| {
+        cgroup.total_bytes > 0 && (host_total_bytes == 0 || cgroup.total_bytes < host_total_bytes)
+    }) {
+        let used_bytes = cgroup.used_bytes.min(cgroup.total_bytes);
+        let available_bytes = cgroup.total_bytes.saturating_sub(used_bytes);
         return Some(MemorySelection {
             scope: SystemMemoryResourceScope::Cgroup,
             total_bytes: cgroup.total_bytes,
@@ -342,14 +368,14 @@ fn select_storage_disk<'a>(
         .max_by_key(|disk| disk.mount_point.components().count())
 }
 
-fn percent(used: u64, total: u64) -> Option<f64> {
+pub(super) fn percent(used: u64, total: u64) -> Option<f64> {
     if total == 0 {
         return None;
     }
     Some(round_one((used as f64 / total as f64) * 100.0))
 }
 
-fn round_one(value: f64) -> f64 {
+pub(super) fn round_one(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
@@ -388,8 +414,8 @@ mod tests {
             200,
             800,
             Some(CgroupMemory {
-                total_bytes:     500,
-                available_bytes: 125,
+                total_bytes: 500,
+                used_bytes:  375,
             }),
         )
         .expect("cgroup memory should be selected");
@@ -399,6 +425,23 @@ mod tests {
         assert_eq!(selection.used_bytes, 375);
         assert_eq!(selection.available_bytes, 125);
         assert_eq!(selection.host_total_bytes, 1_000);
+    }
+
+    #[test]
+    fn select_memory_ignores_a_cgroup_without_its_own_limit() {
+        let selection = select_memory(
+            1_000,
+            900,
+            100,
+            Some(CgroupMemory {
+                total_bytes: 1_000,
+                used_bytes:  50,
+            }),
+        )
+        .expect("host memory should be selected");
+
+        assert_eq!(selection.scope, SystemMemoryResourceScope::Host);
+        assert_eq!(selection.used_bytes, 900);
     }
 
     #[test]

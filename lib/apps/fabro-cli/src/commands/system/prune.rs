@@ -79,6 +79,13 @@ fn prune_from(
         response.deleted_count.unwrap_or(total_count),
         format_size(as_u64(response.freed_bytes.unwrap_or(total_size_bytes)))
     );
+    let failed_count = response.failed_count.unwrap_or_default();
+    if failed_count > 0 {
+        fabro_util::printerr!(
+            printer,
+            "{failed_count} run(s) could not be deleted and were kept. See the server log."
+        );
+    }
     Ok(())
 }
 

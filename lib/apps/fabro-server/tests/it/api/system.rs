@@ -446,6 +446,35 @@ async fn test_app_state_with_options_respects_max_concurrent_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reached_resource_limit_keeps_new_runs_waiting() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut settings = test_settings();
+    // Any machine that runs this test uses at least 1 % of its memory.
+    settings.server_settings.server.scheduler.max_memory_percent = Some(1);
+    let app = test_app_with_scheduler(test_app_state_with_options(settings, 5));
+
+    let run_id = create_run(
+        &app,
+        minimal_intent_json(&app, HUMAN_GATE_DOT, workspace.path()).await,
+    )
+    .await;
+    start_run(&app, &run_id).await;
+    tokio::time::sleep(POLL_INTERVAL * 5).await;
+
+    let request = Request::builder()
+        .method("GET")
+        .uri(api("/system/info"))
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let body = response_json(response, StatusCode::OK, "GET /api/v1/system/info").await;
+    assert_eq!(body["runs"]["active"], 1);
+    assert_eq!(body["runs"]["scheduler_slots_used"], 0);
+    assert_eq!(body["resource_holds"][0]["resource"], "memory");
+    assert_eq!(body["resource_holds"][0]["limit_percent"], 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn get_system_disk_usage_returns_summary_and_verbose_rows() {
     let workspace = tempfile::tempdir().unwrap();
     let (_temp, settings, storage_dir) = temp_storage_settings();

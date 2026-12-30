@@ -99,6 +99,7 @@ async fn get_system_info(_auth: RequiredUser, State(state): State<Arc<AppState>>
             scheduler_slots_used: Some(to_i64(scheduler_slots_used)),
         }),
         sandbox_provider: Some(system_sandbox_provider(&manifest_run_settings)),
+        resource_holds:   state.resource_gate.holds(),
     };
     (StatusCode::OK, Json(response)).into_response()
 }
@@ -385,16 +386,35 @@ async fn prune_runs(
                 total_count:      Some(to_i64(prune_plan.run_ids.len())),
                 total_size_bytes: Some(to_i64(prune_plan.total_size_bytes)),
                 deleted_count:    Some(0),
+                failed_count:     Some(0),
                 freed_bytes:      Some(0),
             }),
         )
             .into_response();
     }
 
-    for run_id in &prune_plan.run_ids {
-        if let Err(error) = delete_run_internal(state.as_ref(), *run_id, true).await {
-            return error.into_response();
+    // One run that cannot be deleted, for example because its sandbox
+    // provider is unreachable, must not keep all others.
+    let mut deleted_count = 0_usize;
+    let mut freed_bytes = 0_i64;
+    let mut first_error = None;
+    for (run_id, row) in prune_plan.run_ids.iter().zip(&prune_plan.rows) {
+        match delete_run_internal(state.as_ref(), *run_id, true).await {
+            Ok(_) => {
+                deleted_count += 1;
+                freed_bytes += row.size_bytes.unwrap_or_default();
+            }
+            Err(err) => {
+                tracing::warn!(run_id = %run_id, error = ?err, "Pruning a run failed, keeping it");
+                first_error.get_or_insert(err);
+            }
         }
+    }
+    state.resource_sampler.forget_storage_usage().await;
+    if deleted_count == 0
+        && let Some(err) = first_error
+    {
+        return err.into_response();
     }
 
     (
@@ -404,8 +424,9 @@ async fn prune_runs(
             runs:             None,
             total_count:      Some(to_i64(prune_plan.run_ids.len())),
             total_size_bytes: Some(to_i64(prune_plan.total_size_bytes)),
-            deleted_count:    Some(to_i64(prune_plan.run_ids.len())),
-            freed_bytes:      Some(to_i64(prune_plan.total_size_bytes)),
+            deleted_count:    Some(to_i64(deleted_count)),
+            failed_count:     Some(to_i64(prune_plan.run_ids.len() - deleted_count)),
+            freed_bytes:      Some(freed_bytes),
         }),
     )
         .into_response()

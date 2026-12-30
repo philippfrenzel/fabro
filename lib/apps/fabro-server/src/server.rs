@@ -43,9 +43,9 @@ pub use fabro_api::types::{
     StageState, StartRunRequest, SubmitAnswerRequest, SystemCpuResourceScope, SystemCpuResources,
     SystemDiskResourceScope, SystemDiskResources, SystemInfoResponse, SystemIntegrationStatus,
     SystemIntegrationsResponse, SystemMemoryResourceScope, SystemMemoryResources,
-    SystemRepairRunIssue, SystemRepairRunsResponse, SystemResourcesResponse, SystemRunCounts,
-    UpdateVariableRequest, UsageByModel, UsageStageRef, VariableListResponse, VncPreviewResponse,
-    WriteBlobResponse,
+    SystemRepairRunIssue, SystemRepairRunsResponse, SystemResourceHold, SystemResourceKind,
+    SystemResourcesResponse, SystemRunCounts, UpdateVariableRequest, UsageByModel, UsageStageRef,
+    VariableListResponse, VncPreviewResponse, WriteBlobResponse,
 };
 use fabro_auth::SqlVaultCredentialSource;
 use fabro_automation::{self, AutomationStore};
@@ -170,6 +170,7 @@ mod handler;
 pub(crate) mod petri_runs;
 mod pull_request_discovery;
 mod pull_request_supervisor;
+mod resource_gate;
 pub(crate) mod resource_sampler;
 pub(crate) mod run_records;
 mod session_runtime;
@@ -1163,6 +1164,7 @@ pub struct AppState {
     worker_tokens: WorkerTokenKeys,
     started_at: Instant,
     resource_sampler: resource_sampler::ResourceSampler,
+    resource_gate: resource_gate::ResourceGate,
     max_concurrent_runs: usize,
     pub(crate) worker_control_bus: Arc<dyn WorkerControlBus>,
     /// The steers and interrupts awaiting their worker's answer.
@@ -2767,6 +2769,7 @@ pub(crate) fn build_app_state(config: AppStateConfig) -> anyhow::Result<Arc<AppS
         worker_tokens,
         started_at: Instant::now(),
         resource_sampler: resource_sampler::ResourceSampler::new(),
+        resource_gate: resource_gate::ResourceGate::new(),
         max_concurrent_runs,
         worker_control_bus,
         worker_control_acks: Arc::new(WorkerControlAcks::new(WORKER_CONTROL_ACK_WAIT)),
@@ -4597,6 +4600,18 @@ pub fn spawn_scheduler(state: Arc<AppState>) {
             if state.is_shutting_down() {
                 break;
             }
+            let limits = state.server_settings().server.scheduler.clone();
+            let gate_state = Arc::clone(&state);
+            let gate_limits = limits.clone();
+            if let Err(err) = spawn_blocking(move || {
+                gate_state
+                    .resource_gate
+                    .refresh(&gate_limits, &gate_state.server_storage_dir());
+            })
+            .await
+            {
+                error!(error = %err, "Measuring resources for the scheduler failed");
+            }
             let runs_to_start = {
                 let runs = state.runs.lock().expect("runs lock poisoned");
                 let active = runs
@@ -4613,9 +4628,12 @@ pub fn spawn_scheduler(state: Arc<AppState>) {
                         .map(|(id, r)| (*id, r.created_at))
                         .collect();
                     runnable.sort_by_key(|(_, created_at)| *created_at);
+                    let admitted = state
+                        .resource_gate
+                        .admit(&limits, runnable.len().min(available));
                     runnable
                         .into_iter()
-                        .take(available)
+                        .take(admitted)
                         .map(|(id, _)| id)
                         .collect::<Vec<_>>()
                 }
