@@ -10,7 +10,7 @@ The run's working files live in `.superpowers/run/` (git ignores that directory,
 
 Follow the skill **finishing-a-development-branch**, steps 1 and 2 (verify tests, detect environment); the menu itself is the gate that comes after this stage, so do not wait for a choice and do not merge, push, delete or clean up anything.
 
-1. Run the project's full test suite once more. If it fails, report the failures plainly: the human will see them at the gate and can send the branch back to fixing.
+1. Do not run the test suite again: take the results from `.superpowers/run/verify.md`. If code changed after its `Commit:` line, run the tests that cover those files. Report failures plainly: the human will see them at the gate and can send the branch back to fixing.
 2. Run `git status --porcelain -uall` and list any file that is not committed (the `.superpowers/` directory is ignored on purpose and does not count).
 3. Write `.superpowers/run/finish.md` and reply with the same content, in the language the goal is written in:
    - what this branch changes, in two or three sentences

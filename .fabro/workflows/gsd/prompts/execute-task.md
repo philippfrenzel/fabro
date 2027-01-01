@@ -38,7 +38,7 @@ If a check fails, debug one hypothesis at a time: state it, test it, change one 
 
 ## 3. Verify
 
-Run the task's `Verify` command and the checks its `Done when` needs. Leave the full suite and the slice verification to the Complete slice stage, which runs them next. Record each command with its real exit status. Something you could not run is not verified: say so.
+Run the task's `Verify` command and the checks its `Done when` needs. Run only the test files that cover this task. Leave the slice verification to the Complete slice stage and the whole suite to the Validate stage, which runs it once. Record each command with its real exit status. Something you could not run is not verified: say so.
 
 ## 4. Commit and record
 

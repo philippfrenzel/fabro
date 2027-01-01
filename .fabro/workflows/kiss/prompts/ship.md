@@ -25,7 +25,7 @@ Read `.kiss/merge-check.md`, written by a script. Only `MERGE: allowed` lets you
 
 ## 2. Up to date with the base branch
 
-`git fetch origin "$BASE"` and `git merge --no-edit "origin/$BASE"`. If there are conflicts, resolve them keeping both sides' intent (other work lands on the base branch in parallel; never drop it), commit the merge, and run the fast checks from `.kiss/analysis.md` (unit tests, lint, type check) plus the tests of this change. If they fail because of the merge, fix that and commit, without deleting, skipping or loosening a test. If you cannot get them green, stop: do not open or merge anything, and reply `SHIP_RESULT: not merged — <reason>`.
+`git fetch origin "$BASE"` and `git merge --no-edit "origin/$BASE"`. If there are conflicts, resolve them keeping both sides' intent (other work lands on the base branch in parallel; never drop it), commit the merge, and run the type check and the tests that cover the files both sides changed and the files of this change. If the merge brought in nothing new, run nothing; do not run the whole suite again. If they fail because of the merge, fix that and commit, without deleting, skipping or loosening a test. If you cannot get them green, stop: do not open or merge anything, and reply `SHIP_RESULT: not merged — <reason>`.
 
 Check that the diff against `origin/$BASE` contains no `.kiss/`, `.agents/`, `.codex/`, `.superpowers/`, build output or run notes; if it does, remove them with a commit (`git rm -r --cached` for files that exist on the base branch only if the run added them).
 

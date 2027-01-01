@@ -6,11 +6,19 @@ Skills from https://github.com/obra/superpowers are installed in this sandbox at
 
 Do not change any code in this stage.
 
-Run all of these fresh, in the foreground, and wait for each result:
+Run these once, in the foreground, and wait for each result:
 
 1. the proof recorded in `.bugfix/run/debug.md` (the regression test, or the manual check);
 2. the tests of the area the fix touched (`git log --stat` shows what changed);
 3. the project's build, and its linter and type check where it has them (find the commands in the manifest and scripts).
+
+Keep it short:
+
+- Do not run the whole test suite. On a later visit, run the proof, what failed and the tests of the files changed since; take over the other results from the earlier `.bugfix/run/verify.md`.
+- **Browser and other slow suites** (Playwright, Cypress, visual, WebGL, load tests): only when the change affects what they show or do, then once, at most three spec files that cover the change, in one browser project, with `--workers 2`. Never the whole suite. Name what you left out.
+- **Known failures are not run.** If `~/.fabro/known-test-failures/<owner>-<repo>.md` exists on this host, it lists tests that fail here without any change. Leave them out, do not investigate them, and name them in the report as not run; they do not make the result Blocked. Only read that file, never edit it.
+- **A new failure gets one comparison.** Run just that test once on the base commit, in a temporary worktree. If it fails there too, list it in the report as pre-existing. No further reruns, no raised time limits, no experiments to explain it.
+- **30 minutes of command time for the whole stage.** Put `timeout` in front of long commands. A check that did not finish could not be run.
 
 Write `.bugfix/run/verify.md` (overwrite it): every command with its exit code and its result, then whatever did not pass or could not be run. Never report a check you did not run as passed.
 

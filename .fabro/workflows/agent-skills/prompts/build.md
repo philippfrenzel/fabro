@@ -19,7 +19,7 @@ For each task you build yourself, in dependency order:
 4. Run the tests of the area you changed, once.
 5. Commit only the files this task touched plus its status update in `tasks/todo.md` — never `git add -A`. One commit per task.
 
-After the last task run the full fast test suite and the build once, and fix what they show. Do not run the whole suite after every task and do not rerun tests that already passed: the Verify stage runs everything again.
+After the last task run the type check and the linter once, and fix what they show. Do not run the whole test suite, the build or browser tests in this stage, and do not rerun tests that already passed: the Verify stage runs the whole suite, once.
 
 **Tests judge the work, so do not bend them.** A test that existed before this run, or that the Reproduce stage committed, may only change when the spec, plan or goal changes the behaviour it checks; say which one and why in your summary. Never delete, skip or loosen a test, add a sleep or retry until it passes. Solve the real problem, not only the cases the tests cover. If a test looks wrong, leave it and report it.
 

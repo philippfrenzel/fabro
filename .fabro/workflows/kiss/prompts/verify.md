@@ -6,9 +6,25 @@ Do not change production code in this stage. Read `.kiss/analysis.md` (commands,
 
 If the repository has `.claude/skills/verify/SKILL.md`, it is the project's own recipe for starting and checking the software: follow it.
 
-Run the project's checks: the unit and integration tests, the build, the linter and the type check, in full. Run slow suites (browser, end-to-end, visual) scoped to the specs that cover what this run changed and the acceptance criteria, with limited parallelism (for example `--workers 2`), because other agents share this host. Plan for about 30 minutes of command time. Run every command in the foreground and wait for it; never end your turn while a check still runs. A failure listed as pre-existing in the previous report is not run again; to show that a new failure is pre-existing, run only that test on the base commit (`git merge-base HEAD origin/HEAD`, in a temporary worktree).
+## Test budget
 
-Then run the change itself the way a user or caller would (start the app, call the endpoint, run the command) and record what you saw; if that is impossible here, say why.
+The whole suite runs at most once per run, and only here. Earlier stages ran only the tests of what they touched, and a later visit does not repeat it.
+{% if inputs.base -%}
+- **No full pass in this run.** It is one package of an epic, and the epic's final check runs the whole suite once for all packages. Run the tests that cover the files this run changed, the build, the linter and the type check.
+{%- else -%}
+- **First visit: one full pass.** Run the unit and integration tests, the build, the linter and the type check, each once. Split the test suite only if it does not fit into your tool's time limit.
+{%- endif %}
+- **Documentation only:** if the change touches nothing but documentation that no test or build reads, run the linter and formatter and nothing else.
+- **Later visit** (`.kiss/verify.md` exists from this run): no second full pass. Run the checks that failed, the tests that cover the files changed since its `Commit:` line, and the type check. Take over the other results and name the commit they come from. Only a change to dependencies or to the build or test configuration justifies the full pass again.
+- **Browser and other slow suites** (Playwright, Cypress, visual, WebGL, load tests): only when the change affects what they show or do, then once, at most three spec files that cover the change, in one browser project, with `--workers 2`. Never the whole suite. Name what you left out.
+- **Known failures are not run.** If `~/.fabro/known-test-failures/<owner>-<repo>.md` exists on this host, it lists tests that fail here without any change. Leave them out, do not investigate them, and name them under `## Not fixable here`. Only read that file, never edit it.
+- **A new failure gets one comparison.** Run just that test once on the base commit, in a temporary worktree. If it fails there too, list it under `## Not fixable here` as pre-existing. No further reruns, no raised time limits, no experiments to explain it.
+- **30 minutes of command time for the whole stage.** Put `timeout` in front of long commands. When the time is used up, stop and record what is unverified. If the unit tests, the build or the type check did not finish, the first line of the report is `Verdict: Fail`.
+- **Never end your turn while a check is still running.** Run every command in the foreground and wait for its result (raise the tool's timeout if needed). Do not start a check in the background and reply in the meantime: the stage ends with your reply, and a reply without the verdict is lost.
+
+## Beyond the tests
+
+Then run the change itself the way a user or caller would (start the app, call the endpoint, run the command) and record what you saw; if that is impossible here, say why. Skip this for documentation only. Once is enough: on a later visit repeat it only if the fix touched what you saw.
 
 Check the checks: a test, lint rule or CI check that this run deleted, skipped or loosened without a changed requirement behind it is Fixable, even when everything is green. So is a flaky test: name it, do not rerun it until it passes.
 
