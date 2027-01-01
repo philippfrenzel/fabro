@@ -8,6 +8,8 @@ Never delete, skip or loosen an existing test, add a sleep or retry until it pas
 
 Fix every one of them: reproduce with a failing test where possible, fix, run the affected tests. Leave Optional findings and items that are not fixable here alone. If a finding is wrong, do not change the code; note why in `.kiss/review.md` under `## Rebuttals`.
 
+Run only the tests that cover your fix, never the whole suite: Verify checks the rest.
+
 Commit each fix by itself, staging files by name (never `git add -A`, never `.kiss/`, `.agents/`, `.codex/`). If the analysis names an issue, end each commit message with `Refs #<number>`.
 
 Reply with each finding, what you changed and the commit. End your reply with exactly one of these JSON objects (keep the label in English):

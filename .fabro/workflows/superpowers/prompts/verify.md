@@ -10,15 +10,18 @@ The run's working files live in `.superpowers/run/` (git ignores that directory,
 
 Follow the skill **verification-before-completion**.
 
-Do not change any code in this stage. Run, fresh and in full, whatever the project provides: the test suite, the build, the linter and the type check (the plan in `.superpowers/run/plan.md` names the commands; otherwise find them in the manifest and scripts). Then check every requirement of `.superpowers/run/design.md` and every task in `.superpowers/run/plan.md` against a passing test or an observed result. On the bug lane, the test the debugging stage committed must now pass.
+Do not change any code in this stage. Run the project's checks within the limits of "How to run the checks" below (the plan in `.superpowers/run/plan.md` names the commands; otherwise find them in the manifest and scripts). Then check every requirement of `.superpowers/run/design.md` and every task in `.superpowers/run/plan.md` against a passing test or an observed result. On the bug lane, the test the debugging stage committed must now pass.
 
 ## How to run the checks
 
-These rules keep the stage to minutes instead of hours. They apply wherever this prompt says to run the full test suite, build, linter and type check.
-- **Fast checks run in full**: unit and integration tests, the build, the linter and the type check.
-- **Slow suites run scoped**: browser and end-to-end tests (Playwright, Cypress, Selenium), visual or WebGL tests, and any suite that took more than about 10 minutes before. Run only the specs that cover what this run changed and the specs that cover an acceptance criterion. Run the whole slow suite only when the spec or plan explicitly asks for it, or when the change touches something every spec uses (shared fixtures, test config, the app shell). List the specs you left out and why.
-- **Time budget**: plan for about 30 minutes of command time in this stage. Use limited parallelism on slow suites (for example `--workers 2`), because other agents share this host. If a command would run past the budget, stop it and narrow it; record what stays unverified as Blocked instead of waiting.
-- **Known failures are not rerun**: if the previous report (`.superpowers/run/verify.md`) lists failures that also fail on the base commit, do not run them again to confirm; list them under Blocked as pre-existing, with a pointer to that report. To show that a new failure is pre-existing, run only the failing tests on the base commit, never the whole suite.
+The whole suite runs at most once per run, and only here. Earlier stages ran only the tests of what they touched, and a later visit does not repeat it.
+- **First visit: one full pass.** Run the unit and integration tests, the build, the linter and the type check, each once. Split the test suite only if it does not fit into your tool's time limit.
+- **Documentation only:** if the change touches nothing but documentation that no test or build reads, run the linter and formatter and nothing else.
+- **Later visit** (`.superpowers/run/verify.md` exists from this run): no second full pass. Run the checks that failed, the tests that cover the files changed since its `Commit:` line, and the type check. Take over the other results and name the commit they come from. Only a change to dependencies or to the build or test configuration justifies the full pass again.
+- **Browser and other slow suites** (Playwright, Cypress, visual, WebGL, load tests): only when the change affects what they show or do, then once, at most three spec files that cover the change, in one browser project, with `--workers 2`. Never the whole suite. Name what you left out.
+- **Known failures are not run.** If `~/.fabro/known-test-failures/<owner>-<repo>.md` exists on this host, it lists tests that fail here without any change. Leave them out, do not investigate them, and name them under Blocked. Only read that file, never edit it.
+- **A new failure gets one comparison.** Run just that test once on the base commit, in a temporary worktree. If it fails there too, list it under Blocked as pre-existing. No further reruns, no raised time limits, no experiments to explain it.
+- **30 minutes of command time for the whole stage.** Put `timeout` in front of long commands. When the time is used up, stop and record what is unverified. Tests, build or type check that did not finish are Blocked, not passed.
 - **Never end your turn while a check is still running.** Run every command in the foreground and wait for its result (raise the tool's timeout if needed). Do not start a check in the background and reply in the meantime: the stage ends with your reply, and a reply without the verdict is lost.
 
 Report each command you ran with its real exit status and result. Something that could not be run is not verified: say so plainly.
@@ -27,7 +30,7 @@ Sort every check that did not pass, and every requirement that is not covered, i
 - **Fixable**: a defect a code or test change in this repository can resolve (a failing test caused by the change, a lint or type error, a missing test for a requirement, a broken build).
 - **Blocked**: something no code change in this run can resolve: a tool or toolchain missing on this host, a failure that also happens without this change or comes from the sandbox environment (for example environment variables inherited from the worker), a hosted, manual or third-party acceptance step, or a step the plan leaves to a human decision.
 
-Write the result to `.superpowers/run/verify.md` (overwrite the previous one): the commands with their exit status, then a `## Fixable` section and a `## Blocked` section, one line per item with the evidence (command, error, file). The fix stage reads this file, so put there everything it needs to reproduce a failure. Repeat the two sections in your reply.
+Write the result to `.superpowers/run/verify.md` (overwrite the previous one): first the line `Commit: <git rev-parse HEAD>`, then the commands with their exit status, then a `## Fixable` section and a `## Blocked` section, one line per item with the evidence (command, error, file). The fix stage reads this file, so put there everything it needs to reproduce a failure. Repeat the two sections in your reply.
 
 End your reply with exactly one of these JSON objects (keep the label in English, never translate it):
 - everything ran and passed, and every requirement is covered: {"preferred_next_label": "Pass"}

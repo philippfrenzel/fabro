@@ -71,6 +71,7 @@ Requirements: <ids>
 Rules:
 - **Right-size the tasks.** A task fits one focused session: usually one to five files and one verify command. A simple slice can be one task. Split only where context, ownership or verification boundaries make it necessary.
 - Order the tasks so each one's inputs exist when it runs. Tests come with the code they test, in the same task.
+- Verify commands, for tasks and for the slice, name the test files that cover the change, never the whole suite: the Validate stage runs that once.
 - Verify commands must be safe and repeatable; tests must not read `.gsd-run/` or other git-ignored files.
 - Self-check before you finish: every must-have is produced by some task, every file in the context's scope for this slice appears in a task, every path is real or produced by an earlier task, the verification really proves the demo line.
 
