@@ -8,14 +8,18 @@ If the repository has `.claude/skills/verify/SKILL.md`, it is the project's own 
 
 ## Test budget
 
-The whole suite runs at most once per run, and only here. Earlier stages ran only the tests of what they touched, and a later visit does not repeat it.
+The whole suite runs at most once per run. The stage before your first visit has run it, without an agent: `.kiss/tests.md` has the result, the commit and the duration, `.kiss/tests.log` the output. Earlier stages ran only the tests of what they touched, and nobody repeats the whole suite.
 {% if inputs.base -%}
 - **No full pass in this run.** It is one package of an epic, and the epic's final check runs the whole suite once for all packages. Run the tests that cover the files this run changed, the build, the linter and the type check.
 {%- else -%}
-- **First visit: one full pass.** Run the unit and integration tests, the build, the linter and the type check, each once. Split the test suite only if it does not fit into your tool's time limit.
+- **First visit:** run the build, the linter and the type check, each once. Take the unit and integration tests from `.kiss/tests.md`:
+  - `passed`: check in `.kiss/tests.log` that the suite really ran (number of files and tests), name the numbers, and do not run it again.
+  - `failed`: run just the failing test files once, alone. What fails again is a new failure, see below. If the log shows that the command itself was wrong, run the suite yourself, once.
+  - `timed out`: run only the files without a result.
+  - `not run - no .kiss/tests.sh`, or the file is missing: run the suite yourself, once, if the repository has one.
 {%- endif %}
 - **Documentation only:** if the change touches nothing but documentation that no test or build reads, run the linter and formatter and nothing else.
-- **Later visit** (`.kiss/verify.md` exists from this run): no second full pass. Run the checks that failed or did not finish (for a test suite: only the files without a result), the tests that cover the files changed since its `Commit:` line, and the type check. Take over the other results and name the commit they come from. Only a change to dependencies or to the build or test configuration justifies the full pass again.
+- **Later visit** (`.kiss/verify.md` exists from this run): no second full pass. Run the checks that failed or did not finish (for a test suite: only the files without a result), the tests that cover the files changed since its `Commit:` line, and the type check. Take over the other results and name the commit they come from. `.kiss/tests.md` still describes the first visit. Only a change to dependencies or to the build or test configuration justifies the whole suite again.
 - **Browser and other slow suites** (Playwright, Cypress, visual, WebGL, load tests): only when the change affects what they show or do, then once, at most three spec files that cover the change, in one browser project, with `--workers 2`. Never the whole suite. Name what you left out.
 - **Known failures are not run.** If `~/.fabro/known-test-failures/<owner>-<repo>.md` exists on this host, it lists tests that fail here without any change. Leave them out, do not investigate them, and name them under `## Not fixable here`. Only read that file, never edit it.
 - **A new failure gets one comparison.** Run just that test once on the base commit, in a temporary worktree. If it fails there too, list it under `## Not fixable here` as pre-existing. No further reruns, no raised time limits, no experiments to explain it.
