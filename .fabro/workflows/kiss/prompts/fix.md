@@ -10,9 +10,12 @@ Fix every one of them: reproduce with a failing test where possible, fix, run th
 
 Run only the tests that cover your fix, never the whole suite: Verify checks the rest.
 
+**Slow checks have a limit.** Screenshots, browser checks, rendering and performance measurements get at most 10 minutes of command time in this stage, all together; put `timeout` in front of them. After two failed or stalled attempts at the same one, stop: no third try, no new capture script. This server has no graphics card, so never try to measure frame rates, GPU times or real devices here. Missing evidence does not hold up the code: finish it and record what is missing and how to get it in `.kiss/plan.md` under `## Open evidence`. End only processes you started yourself, by their id, never by name: other runs use the same server.
+
 Commit each fix by itself, staging files by name (never `git add -A`, never `.kiss/`, `.agents/`, `.codex/`). If the analysis names an issue, end each commit message with `Refs #<number>`.
 
 Reply with each finding, what you changed and the commit. End your reply with exactly one of these JSON objects (keep the label in English):
 - you committed at least one fix: {"preferred_next_label": "Fixed"}
+- there is no defect to fix, but `.kiss/verify.md` says "Fail" because checks did not finish or stayed unverified: {"preferred_next_label": "Fixed"}. Change nothing, count the round, and do not run those checks yourself: only Verify can record them, and without its "Pass" the change is not merged
 - three rounds are used up: {"preferred_next_label": "Give up"}
-- there was nothing you could fix with a code change: {"preferred_next_label": "Nothing to fix"}
+- there was nothing you could fix with a code change, and no check is open: {"preferred_next_label": "Nothing to fix"}

@@ -103,11 +103,11 @@ BASE={{ inputs.base }} EPIC={{ inputs.epic }} python3 -I .kiss/epic.py {{ goal }
 
     analyse [acp.command="codex-acp", label="Analyse", prompt="@prompts/analyse.md", max_visits=2]
     plan [acp.command="codex-acp", label="Plan", prompt="@prompts/plan.md", max_visits=2]
-    implement [acp.command="agy acp", label="Implement", prompt="@prompts/implement.md", max_visits=2]
+    implement [acp.model="claude-opus-5-6", label="Implement", prompt="@prompts/implement.md", max_visits=2]
     verify [label="Verify", prompt="@prompts/verify.md", max_visits=8]
     fix [acp.command="agy acp", label="Fix", prompt="@prompts/fix.md", max_visits=7]
-    // Models: Codex analyses and plans, Antigravity implements, fixes and reviews; Claude
-    // Code (graph default) verifies and ships.
+    // Models: Codex analyses and plans, Claude Opus 5.6 implements, Antigravity fixes and
+    // reviews; Claude Code (graph default) verifies and ships.
     review [acp.command="agy acp", label="Review", prompt="@prompts/review.md", max_visits=5]
     // No human gate, so a script and not an agent decides whether merging is allowed: verify and
     // review must have passed, both for exactly the code at HEAD. Refused: ship opens a draft only.
