@@ -10,6 +10,8 @@ You are here because verification failed, the review found Critical or Required 
 
 Follow **debugging-and-error-recovery** for failures and **test-driven-development** for every fix: reproduce the problem with a failing test first (the Prove-It pattern), then fix it, then run the tests of the area you changed (never the whole suite: Verify checks the rest). If a finding is one case of a pattern, fix every case. Never make a check pass by deleting, skipping or loosening it. Fix every Critical and Required finding and every failing check. Leave Optional and Nit findings alone unless the human asked for them. Keep each fix in its own commit; never `git add -A`.
 
+**Slow checks have a limit.** Screenshots, browser checks, rendering and performance measurements get at most 10 minutes of command time in this stage, all together; put `timeout` in front of them. After two failed or stalled attempts at the same one, stop: no third try, no new capture script. This server has no graphics card, so never try to measure frame rates, GPU times or real devices here. Missing evidence does not hold up the code: finish it and record what is missing and how to get it in your final list, for the `## Blocked` section of Verify. End only processes you started yourself, by their id, never by name: other runs use the same server.
+
 Read `tasks/triage.md` and keep following the skills listed under `Build skills` while you fix (for example **frontend-ui-engineering** or **doubt-driven-development**); the same hard stop as in the Build stage applies to anything that cannot be undone with `git revert`.
 
 If a finding is wrong, do not change the code: explain why with evidence.

@@ -10,6 +10,8 @@ Change only what the proven root cause requires: no refactoring, no new features
 
 Do not touch authentication, permissions, secrets, payments, destructive data changes or deployments unless the report explicitly approves that change.
 
+**Slow checks have a limit.** Screenshots, browser checks, rendering and performance measurements get at most 10 minutes of command time in this stage, all together; put `timeout` in front of them. After two failed or stalled attempts at the same one, stop: no third try, no new capture script. This server has no graphics card, so never try to measure frame rates, GPU times or real devices here. Missing evidence does not hold up the code: finish it and record what is missing and how to get it in your report. The reproduction of the bug itself does not count towards the 10 minutes. End only processes you started yourself, by their id, never by name: other runs use the same server.
+
 Commit only the files you changed (never `git add -A`). If `.bugfix/run/debug.md` has a `Source issue: #<number>` line, end the commit message with `Refs #<number>` (never `Closes` or `Fixes`).
 
 Report what you changed, the commands you ran and what they showed.

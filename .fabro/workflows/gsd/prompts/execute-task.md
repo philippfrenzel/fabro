@@ -40,6 +40,8 @@ If a check fails, debug one hypothesis at a time: state it, test it, change one 
 
 Run the task's `Verify` command and the checks its `Done when` needs. Run only the test files that cover this task. Leave the slice verification to the Complete slice stage and the whole suite to the Validate stage, which runs it once. Record each command with its real exit status. Something you could not run is not verified: say so.
 
+**Slow checks have a limit.** Screenshots, browser checks, rendering and performance measurements get at most 10 minutes of command time in this stage, all together; put `timeout` in front of them. After two failed or stalled attempts at the same one, stop: no third try, no new capture script. This server has no graphics card, so never try to measure frame rates, GPU times or real devices here. Missing evidence does not hold up the code: finish it and record what is missing and how to get it in the task summary. End only processes you started yourself, by their id, never by name: other runs use the same server.
+
 ## 4. Commit and record
 
 - Commit only the files this task touched (never `git add -A`), with a message `S<nn>/T<nn>: <what changed>`. If `CONTEXT.md` has a `Source issue: #<number>` line, end the message with `Refs #<number>` (never `Closes` or `Fixes`).

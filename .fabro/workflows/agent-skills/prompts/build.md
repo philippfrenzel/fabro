@@ -21,6 +21,8 @@ For each task you build yourself, in dependency order:
 
 After the last task run the type check and the linter once, and fix what they show. Do not run the whole test suite, the build or browser tests in this stage, and do not rerun tests that already passed: the Verify stage runs the whole suite, once.
 
+**Slow checks have a limit.** Screenshots, browser checks, rendering and performance measurements get at most 10 minutes of command time in this stage, all together; put `timeout` in front of them. After two failed or stalled attempts at the same one, stop: no third try, no new capture script. This server has no graphics card, so never try to measure frame rates, GPU times or real devices here. Missing evidence does not hold up the code: finish it and record what is missing and how to get it in your summary, for the `## Blocked` section of Verify. End only processes you started yourself, by their id, never by name: other runs use the same server.
+
 **Tests judge the work, so do not bend them.** A test that existed before this run, or that the Reproduce stage committed, may only change when the spec, plan or goal changes the behaviour it checks; say which one and why in your summary. Never delete, skip or loosen a test, add a sleep or retry until it passes. Solve the real problem, not only the cases the tests cover. If a test looks wrong, leave it and report it.
 
 **Independent tasks run in parallel on subagents.** Use this when it saves real time; for small tasks do them yourself. You have the `Agent` tool (subagent type `general-purpose`). Before the first task, sort the pending tasks into batches:
